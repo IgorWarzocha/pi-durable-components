@@ -31,11 +31,11 @@ export class NativeCodexRealtimePeer implements CodexRealtimeWebRtcPeer {
 
 	async start(config: GippityControlConfig): Promise<string> {
 		await this.helper.start();
-		if (this.helper.protocolVersion !== 6) {
+		if (this.helper.protocolVersion !== 8) {
 			const actualVersion = this.helper.protocolVersion ?? "unknown";
 			await this.helper.close();
 			throw new Error(
-				`Incompatible Codex voice helper protocol ${actualVersion}; expected 6`,
+				`Incompatible Codex voice helper protocol ${actualVersion}; expected 8`,
 			);
 		}
 		const offer = deferred<string>();
@@ -99,7 +99,8 @@ function toPeerEvent(
 		event.type === "state" ||
 		event.type === "data" ||
 		event.type === "error" ||
-		event.type === "playback_activity"
+		event.type === "playback_activity" ||
+		event.type === "audio_diagnostics"
 	)
 		return event;
 	return undefined;

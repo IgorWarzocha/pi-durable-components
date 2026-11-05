@@ -50,9 +50,15 @@ export async function observeCellProgress(
 		return work;
 	};
 	const live = await api.watchDoc(LiveDoc, api.conversationId, context);
-	cell.start((value) => own(() => publish(value)));
-	live?.start(() =>
+	cell.start((call) =>
 		own(async () => {
+			if (call.kind === "failed") throw call.error;
+			await publish(call.value);
+		}),
+	);
+	live?.start((call) =>
+		own(async () => {
+			if (call.kind === "failed") throw call.error;
 			await api.commit(async (tx) => {
 				const record = await tx.task(id);
 				if (record === undefined || record.state.status === "terminal") return;
@@ -72,6 +78,7 @@ export async function observeCellProgress(
 		const endings = await Promise.all([cell.stop(), live?.stop()]);
 		await Promise.all([...pending]);
 		for (const ending of endings)
-			if (ending?.reason === "listener_error") throw ending.error;
+			if (ending?.kind === "listener_error" || ending?.kind === "failed")
+				throw ending.error;
 	};
 }

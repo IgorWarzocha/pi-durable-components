@@ -7,12 +7,12 @@ The host supplies named profiles as Durable `AgentChange` presets. This package 
 ## Install in a host
 
 ```sh
-npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.10.0/howaboua-pi-durable-agents-0.10.0.tgz
+npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-agents-0.11.0.tgz
 ```
 
 Upgrading from 0.5.0? Board is now a separate package. Follow the migration section below before resuming saved conversations.
 
-Use Durable 1.4.0 and a persistent storage backend for restart recovery. Create a fresh component for each Harness. Install the extension before opening the Harness, then bind it before enabling scheduling.
+Use Durable 1.5.0 and a persistent storage backend for restart recovery. Create a fresh component for each Harness. Install the extension before opening the Harness, then bind it before enabling scheduling.
 
 ```ts
 import { createAgents } from "@howaboua/pi-durable-agents";
@@ -57,7 +57,7 @@ Call `agents` with `{}` for the current profiles and action arguments. For examp
 }
 ```
 
-An asynchronous call returns a stable conversation `target`, worker `name`, and durable `dispatch` and `reporter` task IDs. Completion arrives as an attributed user-input submission. Blocking calls return the worker's reply directly. Use `assign` for another task and `send` for a message without waiting or adding monitoring.
+`spawn` and `assign` return after dispatch by default. Set `blocking: true` to await the reply. A spawn profile's explicit setting overrides the call. An asynchronous call returns a stable conversation `target`, worker `name`, and durable `dispatch` and `reporter` task IDs. Completion arrives as an attributed user-input submission. Use `assign` for another task and `send` for a message without waiting or adding monitoring.
 
 To enable `board_thread_id` on spawn, pass the Board component as `createAgents({ profiles, board })` and install, select and bind both extensions. Admission validates the thread before creating the worker and adds a `board read_thread` reference to its task. Without that explicit integration, a thread handoff fails before admitting work. Ordinary delegation does not need Board.
 

@@ -173,14 +173,22 @@ export async function until<T extends JsonObject>(
 		await new Promise<void>((resolve, reject) => {
 			abort = () => reject(signal.reason);
 			signal.addEventListener("abort", abort, { once: true });
-			watch.start(async (value) => {
-				if (value && predicate(value)) resolve();
+			watch.start(async (call) => {
+				if (call.kind === "failed") {
+					reject(call.error);
+					return;
+				}
+				if (predicate(call.value)) resolve();
 			});
 			if (signal.aborted) abort();
 			else if (watch.value && predicate(watch.value)) resolve();
 			void watch.closed.then((end) => {
-				if (end.reason !== "stopped")
-					reject(new Error(`Context watch ended: ${end.reason}`));
+				if (end.kind !== "stopped")
+					reject(
+						end.kind === "failed" || end.kind === "listener_error"
+							? end.error
+							: new Error(`Context watch ended: ${end.kind}`),
+					);
 			});
 		});
 	} finally {

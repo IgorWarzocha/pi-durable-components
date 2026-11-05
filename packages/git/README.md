@@ -3,7 +3,7 @@
 Git diff, statistics, full-text context and image reads for Pi Durable and trusted application hosts. No browser or React dependency.
 
 ```sh
-npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.10.0/howaboua-pi-durable-git-0.10.0.tgz
+npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-git-0.11.0.tgz
 ```
 
 ```ts
@@ -21,7 +21,7 @@ The default compares tracked worktree files against HEAD, including staged and u
 
 ## Durable registration
 
-Install matching `@earendil-works/pi-durable`, `@earendil-works/pi-ai` and `@earendil-works/chord` 1.4.0 peers for the root registration entry.
+Install matching `@earendil-works/pi-durable`, `@earendil-works/pi-ai` and `@earendil-works/chord` 1.5.0 peers for the root registration entry.
 
 ```ts
 import { createGitDiffTool } from "@howaboua/pi-durable-git";

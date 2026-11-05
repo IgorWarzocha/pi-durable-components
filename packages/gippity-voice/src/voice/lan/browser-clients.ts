@@ -10,7 +10,7 @@ import { decodeLanVoiceBrowserInput, errorMessage } from "./browser-wire.ts";
 export { MAX_CONTROL_BYTES } from "./browser-wire.ts";
 
 export class LanVoiceBrowserClients {
-	private readonly connections = new LanVoiceBrowserConnections();
+	private readonly connections: LanVoiceBrowserConnections;
 	private readonly session: LanVoiceBrowserSession;
 	private takeoverAck:
 		| {
@@ -22,6 +22,9 @@ export class LanVoiceBrowserClients {
 		| undefined;
 
 	constructor(options: LanVoiceBrowserClientsOptions) {
+		this.connections = new LanVoiceBrowserConnections(
+			options.onAudioDiagnostics,
+		);
 		this.session = new LanVoiceBrowserSession(options, this.connections);
 	}
 
@@ -35,7 +38,14 @@ export class LanVoiceBrowserClients {
 				this.receive(clientId, socket, data, isBinary),
 			onReplaced: (previous) =>
 				this.session.releaseStarting(clientId, previous),
-			onClose: () => this.session.release(clientId, socket),
+			onClose: () => {
+				void this.session.release(clientId, socket).catch((error: unknown) =>
+					this.connections.sendControl(clientId, {
+						type: "error",
+						message: errorMessage(error),
+					}),
+				);
+			},
 		});
 	}
 
@@ -114,8 +124,8 @@ export class LanVoiceBrowserClients {
 		clientId: string,
 		socket?: WebSocket,
 		terminateConversation = false,
-	): void {
-		this.session.release(clientId, socket, terminateConversation);
+	): Promise<boolean> {
+		return this.session.release(clientId, socket, terminateConversation);
 	}
 
 	heartbeat(): void {
@@ -164,7 +174,9 @@ export class LanVoiceBrowserClients {
 					)
 					.catch((error: unknown) => this.sendSocketError(socket, error));
 			} else if (message.type === "release") {
-				this.session.release(clientId, socket, true);
+				void this.session
+					.release(clientId, socket, true)
+					.catch((error: unknown) => this.sendSocketError(socket, error));
 			} else if (message.type === "mute") {
 				this.session.mute(clientId, socket, message.muted);
 			} else {

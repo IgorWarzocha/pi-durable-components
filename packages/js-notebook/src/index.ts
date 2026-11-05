@@ -19,7 +19,10 @@ import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import { readToolContract } from "../../execution/src/tool-contract.ts";
+import {
+	nestedToolDiscoveryGuidance,
+	readToolContract,
+} from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import {
 	notebookCellTaskId,
@@ -287,11 +290,7 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 					.map(readToolContract)
 					.filter((contract) => !contract.nativeOnly && !contract.deferLoading)
 					.map((contract) => contract.prompt);
-				return [
-					base,
-					"For tools listed without a call signature, call with no arguments to get usage without performing an operation. Structured calls use {}.",
-					...promoted,
-				].join("\n");
+				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
 			}),
 		],
 	});

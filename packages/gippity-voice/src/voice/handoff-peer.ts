@@ -10,6 +10,7 @@ import {
 	isRecord,
 	type VoiceHandoffLink,
 } from "./handoff-wire.ts";
+import { parseVoiceHelperEvent } from "./helper-protocol.ts";
 
 export interface CapturedHandoffAudio {
 	readonly inputMuted: boolean;
@@ -265,6 +266,10 @@ function validSdp(value: unknown): value is string {
 
 function readPeerEvent(value: unknown): CodexRealtimePeerEvent {
 	if (isRecord(value)) {
+		if (value["type"] === "audio_diagnostics") {
+			const event = parseVoiceHelperEvent(value);
+			if (event.type === "audio_diagnostics") return event;
+		}
 		if (value["type"] === "playback_activity")
 			return { type: "playback_activity" };
 		if (

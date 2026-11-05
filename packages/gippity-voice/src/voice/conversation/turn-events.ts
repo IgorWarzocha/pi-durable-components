@@ -145,7 +145,13 @@ export class ConversationTurns {
 			this.onFailure(new Error("Codex voice delegation was empty"));
 			return;
 		}
-		const delegated = this.turnTracker.delegated(input, delegationId);
+		const delegated = this.turnTracker.delegated(
+			input,
+			delegationId,
+			typeof record["user_bidi_turn_id"] === "string"
+				? record["user_bidi_turn_id"]
+				: undefined,
+		);
 		this.callbacks.onEvent?.(
 			realtimeEventDetails(this.callId, event, input, Boolean(delegated)),
 		);

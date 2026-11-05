@@ -53,7 +53,7 @@ export function createHistoryTool(options: {
 }) {
 	const tool = defineTool({
 		name: "history",
-		description: "Search earlier conversation",
+		description: "Search past chat",
 		parameters: historyParameters,
 		structuredOutputSchema: Type.Object({}, { additionalProperties: true }),
 		prepareArguments: prepareHistoryArguments,

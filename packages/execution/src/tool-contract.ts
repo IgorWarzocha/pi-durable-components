@@ -1,6 +1,8 @@
 import { copyJson, type JsonValue } from "@earendil-works/chord";
-import type { TSchema } from "@earendil-works/pi-ai";
 import type { ToolRegistration } from "@earendil-works/pi-durable";
+
+export const nestedToolDiscoveryGuidance =
+	"Tools without a shown call signature: help is required only while their current arguments are unknown. Call with no arguments and read the result before composing an operation. Reuse known arguments without repeating help. Structured discovery uses {}";
 
 /** Optional runtime presentation and observation policy on an ordinary registration. */
 export interface ExecutionToolHints {
@@ -16,7 +18,7 @@ export interface ExecutionToolHints {
 }
 
 export type ExecutionToolRegistration<
-	T extends TSchema = TSchema,
+	T extends object = object,
 	D extends JsonValue = JsonValue,
 > = ToolRegistration<T, D> & {
 	readonly executionHints?: ExecutionToolHints;

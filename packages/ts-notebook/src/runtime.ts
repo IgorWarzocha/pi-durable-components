@@ -70,7 +70,7 @@ export async function loadTsRuntime(
 	signal?.throwIfAborted();
 	const compiler = await runtimePackage(
 		"tsrs",
-		"0.20.0-ts7.1.0-beta",
+		"0.21.0-ts7.1.0-beta",
 		stateDirectory,
 		signal,
 	);

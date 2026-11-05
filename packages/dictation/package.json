@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-dictation",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"description": "Portable local Whisper dictation with the sherpa-onnx native runtime",
 	"type": "module",
 	"license": "MIT",
@@ -46,7 +46,7 @@
 	"sideEffects": false,
 	"dependencies": {
 		"sherpa-onnx-node": "1.13.8",
-		"@howaboua/pi-durable-components": "0.10.0"
+		"@howaboua/pi-durable-components": "0.11.0"
 	},
 	"publishConfig": {
 		"access": "public"

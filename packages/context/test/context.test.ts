@@ -151,7 +151,7 @@ async function fixture(path: string, state: ReturnType<typeof driver>) {
 			registry,
 			now: () => state.now,
 			settings: { retry: { enabled: false } },
-			onReport: (error) => failures.push(error),
+			onReport: (report) => failures.push(report),
 		},
 		context,
 	);
@@ -213,8 +213,8 @@ async function blocked(f: Awaited<ReturnType<typeof fixture>>) {
 	assert.ok(watch);
 	try {
 		await new Promise<void>((resolve) => {
-			watch.start(async (value) => {
-				if (value?.blocked) resolve();
+			watch.start(async (call) => {
+				if (call.kind === "value" && call.value.blocked) resolve();
 			});
 			if (watch.value?.blocked) resolve();
 		});

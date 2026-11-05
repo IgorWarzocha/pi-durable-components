@@ -129,8 +129,17 @@ test("native context rollover and mode switching preserve isolated V8 and Deno s
 				}
 				if (
 					trigger ===
-					"Read your saved notes with the notes tool and resume the task."
+					"[Context management request] Resume from your saved checkpoint."
 				) {
+					assert.ok(
+						request.messages.some(
+							(message) =>
+								message.role === "system" &&
+								messageText(message) ===
+									"Read your saved notes with the notes tool and resume the task.",
+						),
+						"checkpoint instructions must retain their trusted system role",
+					);
 					assert.equal(
 						request.messages.some(
 							(message) =>
@@ -213,7 +222,11 @@ test("native context rollover and mode switching preserve isolated V8 and Deno s
 				JSON.stringify(rolloverResult.state.outcome),
 			);
 			if (rolloverResult.state.outcome.status === "completed")
-				assert.equal(rolloverResult.state.outcome.result.status, "done");
+				assert.equal(
+					rolloverResult.state.outcome.result.status,
+					"done",
+					JSON.stringify(rolloverResult.state.outcome.result),
+				);
 			const rolloverOutput = observed.map(messageText).join("\n");
 			assert.match(rolloverOutput, /false/);
 			assert.doesNotMatch(rolloverOutput, /nested rollover escaped/);

@@ -121,9 +121,10 @@ export function createWatch(binding: () => AgentsBinding) {
 				};
 				live.start(change);
 				inbox.start(change);
-				fleet.start(async (value) => {
+				fleet.start(async (call) => {
+					if (call.kind === "failed") throw call.error;
 					await change();
-					if (value?.watches[task.input.key] !== task.id) withdraw?.();
+					if (call.value.watches[task.input.key] !== task.id) withdraw?.();
 				});
 				runtime.signal.addEventListener("abort", cancel, { once: true });
 				try {

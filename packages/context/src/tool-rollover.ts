@@ -18,7 +18,7 @@ import {
 	prepareRole,
 	roleSourceMatches,
 } from "./model-roles.ts";
-import { notesAreFresh } from "./note-store.ts";
+import { notesAreFresh, notesPrecedeRequest } from "./note-store.ts";
 import {
 	type BeforeRollover,
 	latestContextEntry,
@@ -63,7 +63,7 @@ export function createToolRollover(
 	const tool = defineTool({
 		name: "new_context",
 		description:
-			"Start fresh from saved notes; recover earlier conversation through history. Save notes first and call alone",
+			"Start fresh context window. Must save notes first and call alone",
 		parameters: newContextParameters,
 		prepareArguments: prepareNewContextArguments,
 		replay: "safe",
@@ -137,7 +137,10 @@ export function createToolRollover(
 					throw new Error(
 						"The model settings changed. Continue here and request a new role handoff if still needed.",
 					);
-				if (!(await notesAreFresh(tx, api.conversationId)))
+				if (
+					!(await notesAreFresh(tx, api.conversationId)) ||
+					!(await notesPrecedeRequest(tx, api.conversationId, api.taskId))
+				)
 					return {
 						status: "checkpoint_required",
 						message:
@@ -185,6 +188,11 @@ export function createToolRollover(
 						!state.transition &&
 						state.window?.id === receipt.request.window.previous &&
 						(await notesAreFresh(tx, api.conversationId)) &&
+						(await notesPrecedeRequest(
+							tx,
+							api.conversationId,
+							receipt.request.tool,
+						)) &&
 						(!receipt.request.role ||
 							(await roleSourceMatches(
 								tx,
@@ -251,6 +259,16 @@ export function createToolRollover(
 										"Context rollover was skipped because the conversation changed or foreground work is still running. The window is unchanged. Save fresh notes and retry new_context after that work settles."),
 								timestamp: now(),
 							},
+							...(safe
+								? [
+										{
+											role: "user" as const,
+											content:
+												"[Context management request] Resume from your saved checkpoint.",
+											timestamp: now(),
+										},
+									]
+								: []),
 						],
 					});
 				}, context);

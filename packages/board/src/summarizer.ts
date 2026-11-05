@@ -67,6 +67,7 @@ export function createSummaryTask(options: BoardSummaryOptions = {}) {
 				);
 				if (!watch) throw new Error("Missing Board thread state");
 				const cancelled = new AbortController();
+				let observationFailure: { error: unknown } | undefined;
 				const current = (value: typeof watch.value) => {
 					const state = value?.threads[input.thread];
 					return (
@@ -76,8 +77,13 @@ export function createSummaryTask(options: BoardSummaryOptions = {}) {
 					);
 				};
 				if (!current(watch.value)) cancelled.abort();
-				watch.start(async (value) => {
-					if (!current(value)) cancelled.abort();
+				watch.start(async (call) => {
+					if (call.kind === "failed") {
+						observationFailure = { error: call.error };
+						cancelled.abort(call.error);
+						throw call.error;
+					}
+					if (!current(call.value)) cancelled.abort();
 				});
 				const signal = AbortSignal.any([
 					runtime.signal,
@@ -136,6 +142,7 @@ export function createSummaryTask(options: BoardSummaryOptions = {}) {
 						};
 					}, context);
 				} catch (error) {
+					if (observationFailure) throw observationFailure.error;
 					if (!cancelled.signal.aborted || runtime.signal.aborted) throw error;
 					await runtime.commit(
 						() => ({

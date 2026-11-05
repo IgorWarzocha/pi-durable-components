@@ -5,22 +5,6 @@ import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 import { normalizeQueryInput } from "./query-input.ts";
 
-const HISTORY_ACTIONS = [
-	"help",
-	"list_windows",
-	"list",
-	"read",
-	"search",
-] as const;
-const NOTES_ACTIONS = [
-	"help",
-	"list",
-	"read",
-	"search",
-	"append",
-	"write",
-] as const;
-
 /** Source results are complete. Override Durable's configurable truncation defaults. */
 export const contextOutputLimits = { maxBytes: Infinity, maxLines: Infinity };
 
@@ -64,7 +48,13 @@ const target = Type.Optional(
 export const historyParameters = Type.Object(
 	{
 		action: Type.Optional(
-			Type.Union(HISTORY_ACTIONS.map((action) => Type.Literal(action))),
+			Type.Union([
+				Type.Literal("help"),
+				Type.Literal("list_windows"),
+				Type.Literal("list"),
+				Type.Literal("read"),
+				Type.Literal("search"),
+			]),
 		),
 		target,
 		item_id: Type.Optional(Type.String()),
@@ -99,7 +89,14 @@ export const historyParameters = Type.Object(
 export const notesParameters = Type.Object(
 	{
 		action: Type.Optional(
-			Type.Union(NOTES_ACTIONS.map((action) => Type.Literal(action))),
+			Type.Union([
+				Type.Literal("help"),
+				Type.Literal("list"),
+				Type.Literal("read"),
+				Type.Literal("search"),
+				Type.Literal("append"),
+				Type.Literal("write"),
+			]),
 		),
 		target,
 		agent_name: Type.Optional(nullableString),
@@ -117,7 +114,8 @@ export const notesParameters = Type.Object(
 		max_matches_per_file: Type.Optional(positiveInteger),
 		path: Type.Optional(
 			Type.Union([Type.String(), Type.Null()], {
-				description: "File for read/write/append; prefix for list/search",
+				description:
+					"Virtual note path, not a project file; prefix for list/search",
 			}),
 		),
 		query: Type.Optional(Type.String()),
@@ -135,7 +133,15 @@ export type NotesArguments = Static<typeof notesParameters>;
 export type HistoryArguments = Static<typeof historyParameters>;
 
 export const newContextParameters = Type.Object(
-	{ role: Type.Optional(Type.String({ minLength: 1 })) },
+	{
+		role: Type.Optional(
+			Type.String({
+				minLength: 1,
+				description:
+					"Configured model-role ID, not an agent name or handoff text",
+			}),
+		),
+	},
 	{ additionalProperties: false },
 );
 
@@ -143,7 +149,7 @@ export function prepareNewContextArguments(input: unknown) {
 	const args = input ?? {};
 	if (!Check(newContextParameters, args))
 		throw new Error(
-			'Use {} to keep the current model, or {role: "name"} for a configured role.',
+			'Use {} to keep the current role, or {role: "name"} for a configured model-role ID.',
 		);
 	return args;
 }
@@ -210,6 +216,9 @@ export function contextToolHelp(
 		throw new Error("Help accepts only action: help");
 	const fields = namespace === "notes" ? notesFields : historyFields;
 	return {
+		...(namespace === "notes"
+			? { results: "read: file.content; write/append: file.path" }
+			: {}),
 		actions: Object.fromEntries(
 			Object.entries(fields).map(([action, names]) => [
 				action,
@@ -231,7 +240,7 @@ export function contextToolHelp(
 			? {
 					writes: "write replaces; append adds",
 					paths:
-						"Paths are relative to /notes; target selects a conversation, read-only unless your own",
+						"Virtual note paths, inaccessible to filesystem tools. Relative to /notes; target selects a conversation, read-only unless your own",
 					usage: '{ "action": "read", "path": "checkpoint" }',
 					ranges:
 						"start_line/stop_line inclusive, 1-based; negative counts from end; 0/null/omitted uses first/last line; out-of-range clamps; reversed range returns empty content",
@@ -242,7 +251,7 @@ export function contextToolHelp(
 				}
 			: {
 					usage:
-						"Search earlier conversation, don't browse it. Pass returned IDs unchanged",
+						"With query, action defaults to search. Search past chat, don't browse it. Pass returned IDs unchanged",
 					search: rankedHistory
 						? "Own earlier conversation: user/assistant visible text, all keywords, case/accent-insensitive, relevance order. Explicit live/tool/metadata scopes or agent_name: case-sensitive literal substring. list/read retain the full transcript. recent_first=true uses newest first"
 						: "Case-sensitive literal substring. recent_first=true uses newest first",

@@ -176,7 +176,7 @@ async function fixture(path: string, controls: Controls = {}) {
 			models,
 			registry,
 			settings: { retry: { enabled: false } },
-			onReport: (error) => failures.push(error),
+			onReport: (report) => failures.push(report),
 		},
 		context,
 	);

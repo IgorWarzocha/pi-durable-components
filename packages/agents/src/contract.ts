@@ -1,11 +1,10 @@
-import { StringEnum, Type } from "@earendil-works/pi-ai";
 import type {
 	AgentChange,
 	ConversationId,
 	JsonObject,
 	Tx,
 } from "@earendil-works/pi-durable";
-import type { Static } from "typebox";
+import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 
 export type AgentProfile = {
@@ -37,15 +36,15 @@ const object = { additionalProperties: false };
 export const AgentsParameters = Type.Object(
 	{
 		action: Type.Optional(
-			StringEnum([
-				"help",
-				"list",
-				"find",
-				"spawn",
-				"send",
-				"assign",
-				"watch",
-				"unwatch",
+			Type.Union([
+				Type.Literal("help"),
+				Type.Literal("list"),
+				Type.Literal("find"),
+				Type.Literal("spawn"),
+				Type.Literal("send"),
+				Type.Literal("assign"),
+				Type.Literal("watch"),
+				Type.Literal("unwatch"),
 			]),
 		),
 		target: Type.Optional(target),
@@ -151,7 +150,7 @@ export function help(options: AgentsOptions) {
 			prompt:
 				"Give each worker a distinct scope, desired outcome, relevant project context and issue references. Describe success rather than lists of forbidden investigations",
 			blocking:
-				"Defaults true; spawn profile policy overrides. Await blocking calls; use await Promise.allSettled for parallel calls, including failures. Use false only to continue other work. Background reports arrive automatically: do other work or end this turn, never poll or await timers or extra Promises for reports",
+				"Defaults false; spawn profile policy overrides. Set true to await the result; use await Promise.allSettled for parallel blocking calls, including failures. Background reports arrive automatically: do other work or end this turn, never poll or await timers or extra Promises for reports",
 			send: "Admits a message, wakes idle recipients, steers active work. No wait or implicit watch",
 			watch: "Persists until unwatch; delegation reports are task-scoped",
 			board_thread_id:

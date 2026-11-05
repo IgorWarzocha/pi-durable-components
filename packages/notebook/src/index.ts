@@ -19,7 +19,10 @@ import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import { readToolContract } from "../../execution/src/tool-contract.ts";
+import {
+	nestedToolDiscoveryGuidance,
+	readToolContract,
+} from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import { canExecuteNotebookControlInsideExec } from "./control-contract.ts";
 import { createNotebookEngine, type NotebookEngineOptions } from "./engine.ts";
@@ -297,11 +300,7 @@ export function createNotebookMode(options: NotebookModeOptions) {
 					.map(readToolContract)
 					.filter((contract) => !contract.nativeOnly && !contract.deferLoading)
 					.map((contract) => contract.prompt);
-				return [
-					base,
-					"For tools listed without a call signature, call with no arguments to get usage without performing an operation. Structured calls use {}.",
-					...promoted,
-				].join("\n");
+				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
 			}),
 		],
 	});

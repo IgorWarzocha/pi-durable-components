@@ -1,5 +1,11 @@
 # JS Notebook parity
 
+## PR #575 runtime alignment
+
+Pi Stuff `1eb7fb0c9424246272dc4871426ce5f719f56ca3` advances Pi Codemode to 1.5.0. The package dependency and exact-version runtime cache now agree on that version. The explicit QuickJS 3.6.3 dependency and its existing declaration exception remain unchanged.
+
+The supported filtered package build passed. A disposable candidate bundle ran through a real Durable 1.5 Harness and SQLite storage. Plain JSON Schema nested arguments were coerced and the structured result remained usable. An isolated candidate did not change live state. A full component and Harness reopen restored a closure over its committed object without replaying the nested effect. No permanent test was added. [Shared execution](execution.md#pr-575-and-durable-15-alignment) records discovery and schema changes.
+
 ## PR #561 alignment
 
 The read-only comparison `84bd5bce60a77c4298484d4b7c810d4fe5220a1b..e4aa5bb43c560b722829a5123b3f2e05d3d9a19d` carries PR #561 input normalisation through the shared ordinary nested-registration path. The source's injected validator avoids Pi loader aliases, which are absent here. No JS-specific bridge is needed. A disposable actual Durable and native JS VM probe accepted JSON object strings, help, literal strings and configured command objects and arrays. Notebook help, status, list and diagnostics remained callable through ordinary registrations. Blocked restart preserved the live value. VM persistence and project-sharing contracts are unchanged.
@@ -45,4 +51,4 @@ No permanent test was added. Focused formatting passed. Focused Knip passed afte
 
 The published `quickjs-wasi@3.6.3` declaration defines `JSException extends Error` with `stack: string | undefined`. This fails TS2415 under strict exact-optional-property checking. Version 3.6.3 is the registry latest. Pi Codemode's public facade does not expose the complete snapshot and handle APIs needed to replace the direct QuickJS boundary.
 
-With Igor's approval, only the JS Notebook package's separate TypeScript compilation uses `skipLibCheck`. Its own source remains strictly checked. The normal repository typecheck runs both the ordinary compilation and this package compilation. This exception skips all dependency declaration checks in the JS Notebook compilation, not only QuickJS. Remove it when upstream publishes a compatible declaration. No installed dependency is patched.
+At the original JS Notebook release, Igor approved `skipLibCheck` only for this package's separate TypeScript compilation. The current Durable 1.5 alignment extends that dependency exception to the workspace for Chord's declaration defect, as recorded in the main parity ledger. Its own source remains strictly checked. The normal repository typecheck runs both the ordinary compilation and this package compilation. This exception skips all dependency declaration checks in the JS Notebook compilation, not only QuickJS. Remove it when upstream publishes a compatible declaration. No installed dependency is patched.

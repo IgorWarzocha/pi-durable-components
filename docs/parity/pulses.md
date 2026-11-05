@@ -1,5 +1,11 @@
 # Pulses parity
 
+## PR #575 and Durable 1.5 alignment
+
+Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d..1eb7fb0c9424246272dc4871426ce5f719f56ca3` changes only punctuation in Pulses result guidance. Native scheduling, admission and result ownership remain unchanged.
+
+The capacity-release subscription now uses Durable 1.5 `observeCommits`. Its explicit detach belongs to binding failure, Harness closure and admission retirement. A disposable real SQLite/Harness probe filled the one-run concurrency limit, held a second due pulse, then observed completion automatically admit that pulse without another manual scan. Retiring admission during the second run stopped further scans while its already accepted work completed. Orderly shutdown reported no errors. No permanent test was added.
+
 ## PR #558 to #570 reconciliation
 
 Read-only comparison of Pi Stuff `84bd5bce..e4aa5bb43c560b722829a5123b3f2e05d3d9a19d` found only Pulses package metadata changes. Shepherdr's new process-worker ownership checks validate pane, terminal and saved-session identity. Native Pulses already owns exact Durable task and conversation IDs with admission receipts and task-scoped cancellation. No terminal worker service or host transport is imported, and the native scheduler remains unchanged.

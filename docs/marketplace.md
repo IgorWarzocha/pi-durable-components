@@ -2,7 +2,7 @@
 
 An app can list these components, inspect their requirements without executing package code, and activate approved packages through one public contract. Howcode uses the same contract. No Howcode package, adapter format or settings path is required.
 
-Release 0.10.0 provides 23 activation entries and three libraries: the component SDK, UI SDK and Settings. Existing package-root APIs remain available for direct integration.
+Release 0.11.0 provides 23 activation entries and three libraries: the component SDK, UI SDK and Settings. Existing package-root APIs remain available for direct integration.
 
 ## Discover and inspect
 
@@ -11,7 +11,7 @@ The official catalogue is [marketplace.json](https://raw.githubusercontent.com/I
 Install the host SDK with the matching runtime peers:
 
 ```sh
-npm install @howaboua/pi-durable-components@0.10.0 @earendil-works/pi-durable@1.4.0 @earendil-works/pi-ai@1.4.0 @earendil-works/chord@1.4.0
+npm install @howaboua/pi-durable-components@0.11.0 @earendil-works/pi-durable@1.5.0 @earendil-works/pi-ai@1.5.0 @earendil-works/chord@1.5.0
 ```
 
 Read remote catalogue data with `parseComponentCatalog`. In a Node host, inspect a chosen entry before installing it:

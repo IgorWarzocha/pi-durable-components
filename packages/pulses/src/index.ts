@@ -309,17 +309,23 @@ export function createPulses(options: PulsesOptions) {
 				unsubscribeCommits?.();
 				unsubscribeCommits = undefined;
 			});
-			unsubscribeCommits = value.subscribeCommits((publication) => {
-				if (
-					publication.changes.some(
-						(change) =>
-							change.type === "task" &&
-							change.value.kind === "howaboua.pulses.run" &&
-							change.value.state.status === "terminal",
+			const commits = value.observeCommits({
+				advance(publication) {
+					if (
+						publication.changes.some(
+							(change) =>
+								change.type === "task" &&
+								change.value.kind === "howaboua.pulses.run" &&
+								change.value.state.status === "terminal",
+						)
 					)
-				)
-					releaseCapacity(context);
+						releaseCapacity(context);
+				},
+				end(end) {
+					if (end.kind === "failed" && accepting) options.onError(end.error);
+				},
 			});
+			unsubscribeCommits = () => commits.detach();
 			timer = setInterval(() => {
 				void scan(context).catch(options.onError);
 			}, 300_000);

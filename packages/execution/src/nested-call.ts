@@ -1,5 +1,5 @@
 import type { JsonValue } from "@earendil-works/chord";
-import type { ToolCall, TSchema } from "@earendil-works/pi-ai";
+import type { ToolCall } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import {
 	type Agent,
@@ -13,7 +13,7 @@ import {
 	type ToolRegistration,
 	ToolTask,
 } from "@earendil-works/pi-durable";
-import { Compile } from "typebox/compile";
+import { compile } from "@earendil-works/pi-schema";
 import { readToolContract } from "./tool-contract.ts";
 export type NestedInput = {
 	name: string;
@@ -64,8 +64,12 @@ export function prepareNestedInput(
 	if (typeof input !== "string") return input;
 	const contract = readToolContract(tool);
 	if (
-		Boolean(Compile(tool.parameters).Check(input)) ||
-		Boolean(Compile(contract.inputSchema as TSchema).Check(input))
+		Boolean(compile(tool.parameters).check(input)) ||
+		((typeof contract.inputSchema === "boolean" ||
+			(typeof contract.inputSchema === "object" &&
+				contract.inputSchema !== null &&
+				!Array.isArray(contract.inputSchema))) &&
+			Boolean(compile(contract.inputSchema).check(input)))
 	)
 		return input;
 	const text = input.trim();

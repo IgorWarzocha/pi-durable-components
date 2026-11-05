@@ -5,7 +5,7 @@ Component-owned preferences with global and project overrides. Components valida
 The core package has no filesystem dependency. The `/node` entry provides JSON persistence for Node 22.19 or later.
 
 ```sh
-npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.10.0/howaboua-pi-durable-settings-0.10.0.tgz
+npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-settings-0.11.0.tgz
 ```
 
 ## Connect a component

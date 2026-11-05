@@ -42,8 +42,7 @@ export function createNotesTool(options: {
 }) {
 	const tool = defineTool({
 		name: "notes",
-		description:
-			"Persistent notes for handing off task state between context windows",
+		description: "Virtual filesystem task checkpoints",
 		parameters: notesParameters,
 		structuredOutputSchema: Type.Object({}, { additionalProperties: true }),
 		prepareArguments: prepareNotesArguments,

@@ -6,7 +6,10 @@ import {
 	INITIAL_STREAM_RETRY_DELAY_MS,
 	MAX_STREAM_MAX_RETRIES,
 } from "./constants.ts";
-import { NonRetryableProviderError } from "./errors.ts";
+import {
+	buildProviderErrorMessage,
+	NonRetryableProviderError,
+} from "./errors.ts";
 import { combineAbortSignals, sleep } from "./sse.ts";
 import {
 	codexOverloadRetryDelay,
@@ -49,6 +52,7 @@ export function retryAdviceRecoveryBudgetError(
 }
 
 export class CodexRecoveryBudget {
+	private lastTransportFailure: string | undefined;
 	private overloadRetryCount = 0;
 	private adviceStartedAt: number | undefined;
 	private adviceController: AbortController | undefined;
@@ -89,10 +93,20 @@ export class CodexRecoveryBudget {
 			DEFAULT_TRANSPORT_RECOVERY_BUDGET_MS,
 		);
 	};
+	recordTransportFailure = (error: unknown) => {
+		this.lastTransportFailure =
+			error === undefined ? undefined : buildProviderErrorMessage(error);
+	};
+	exhaustedError = (message: string) =>
+		new NonRetryableProviderError(
+			this.lastTransportFailure
+				? `${message} Last transport failure: ${this.lastTransportFailure}`
+				: message,
+		);
 	deadlineError = () =>
 		this.adviceExpired()
 			? retryAdviceRecoveryBudgetError(undefined)
-			: new NonRetryableProviderError(
+			: this.exhaustedError(
 					"Codex could not complete transport recovery within five minutes; the request was stopped before an answer completed. Retry the request.",
 				);
 	private adviceExpired = () =>
@@ -177,9 +191,11 @@ export class CodexRecoveryBudget {
 			this.recoveryDeadlineAt !== undefined &&
 			delayMs > Math.max(0, this.recoveryDeadlineAt - performance.now())
 		) {
-			throw new NonRetryableProviderError(
-				"Codex retry advice exceeds the remaining transport recovery window; retry the request later.",
-			);
+			const message =
+				"Codex retry advice exceeds the remaining transport recovery window; retry the request later.";
+			throw plan.serverDirected || plan.overload
+				? new NonRetryableProviderError(message)
+				: this.exhaustedError(message);
 		}
 		const retrySignal = this.signal();
 		try {

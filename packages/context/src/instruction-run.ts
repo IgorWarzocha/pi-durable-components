@@ -20,7 +20,16 @@ export async function startInstruction(
 	if (!(await nativeIdle(tx, id))) return;
 	await tx.appendEntry(id, {
 		kind,
-		model: [{ role: "system", content, timestamp: now }],
+		model: [
+			{ role: "system", content, timestamp: now },
+			// Durable 1.5 requires an answerable tail, not trailing system instructions.
+			{
+				role: "user",
+				content:
+					"[Context management request] Carry out the context instructions above.",
+				timestamp: now,
+			},
+		],
 	});
 	const generation = await tx.createTask(
 		GenerationTask,
@@ -31,7 +40,11 @@ export async function startInstruction(
 		},
 	);
 	// Public native run state: instructions need no invented user submission.
-	(await tx.doc(LiveDoc, id)).run = { taskId: generation, inputs: [] };
+	(await tx.doc(LiveDoc, id)).run = {
+		taskId: generation,
+		inputs: [],
+		turns: 0,
+	};
 	return generation;
 }
 

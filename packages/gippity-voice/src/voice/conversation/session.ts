@@ -32,6 +32,9 @@ export interface CodexConversationCallbacks {
 	onUserTranscript(transcript: string): void;
 	onTranscriptTail(transcriptDelta: string): void;
 	onEvent?(event: RealtimeVoiceEventDetails): void;
+	onAudioDiagnostics?(
+		diagnostics: import("../helper-protocol.ts").VoiceAudioDiagnostics,
+	): void;
 }
 
 export class CodexRealtimeConversation {
@@ -353,6 +356,8 @@ export class CodexRealtimeConversation {
 			else this.fail(error);
 			return;
 		}
+		if (event.type === "audio_diagnostics")
+			this.callbacks.onAudioDiagnostics?.(event.diagnostics);
 		if (event.type === "playback_activity") {
 			if (this.turns instanceof PublicRealtimeTurns) this.turns.audioActivity();
 			else this.turns.playback.audioActivity();

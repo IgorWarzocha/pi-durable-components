@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { Context } from "@earendil-works/chord";
-import type { AgentEvent } from "@earendil-works/pi-durable";
+import type { EntryRecord } from "@earendil-works/pi-durable";
 import { WebSocket, WebSocketServer } from "ws";
 import type { GippityControlConfig } from "../../config.ts";
 import {
@@ -50,7 +50,8 @@ export interface GippityLanServer {
 	releaseForTakeover(): Promise<void>;
 	publish(event: GippityPresentation): void;
 	broadcast(event: unknown): void;
-	agentEvent(event: AgentEvent): void;
+	agentState(working: boolean): void;
+	agentEntry(entry: EntryRecord): void;
 	sessionEvent(event: string, data: unknown): void;
 	close(): Promise<void>;
 }
@@ -67,6 +68,9 @@ export async function startGippityLanServer(options: {
 	context: Context;
 	resolveAuth(): Promise<CodexVoiceAuth>;
 	remoteApps: GippityRemoteApps;
+	onAudioDiagnostics?(
+		diagnostics: import("./browser-connections.ts").LanPlaybackDiagnostics,
+	): void;
 	takeoverToken?: string;
 	startConversation?(
 		factory: () => LanHostRealtimePeer,
@@ -130,6 +134,9 @@ export async function startGippityLanServer(options: {
 		},
 	});
 	clients = new LanVoiceBrowserClients({
+		...(options.onAudioDiagnostics
+			? { onAudioDiagnostics: options.onAudioDiagnostics }
+			: {}),
 		async ensureConversation(takeoverToken) {
 			if (closing) throw new Error("LAN server is closing");
 			if (browserVoice && controls.active) return;
@@ -192,7 +199,7 @@ export async function startGippityLanServer(options: {
 		},
 		async onConversationActivity(active) {
 			if (releasing) return;
-			if (!active && browserVoice) {
+			if (!active && (browserVoice || browserStarting)) {
 				browserVoice = false;
 				browserPeer = undefined;
 				await controls.stopVoice();
@@ -507,7 +514,7 @@ export async function startGippityLanServer(options: {
 			return send(response, 200, { ok: true });
 		}
 		if (path === "/api/stop") {
-			clients.release(
+			await clients.release(
 				client,
 				undefined,
 				body["terminateConversation"] === true,
@@ -636,29 +643,24 @@ export async function startGippityLanServer(options: {
 			else if (event.type === "lifecycle" && !event.active)
 				clients.broadcastControl({ type: "stop", reason: "voice-ended" });
 		},
-		agentEvent(event) {
-			if (event.type === "snapshot") {
-				if (event.run) activity.working();
-				else activity.settled();
-				return;
-			}
+		agentState(working) {
+			if (working) activity.working();
+			else if (activity.snapshot().state === "working") activity.settled();
+		},
+		agentEntry(entry) {
 			clients.broadcastControl({
 				type: "durable.event",
-				event: event.type,
-				data: remoteJsonValue(event),
+				event: "message_end",
+				data: remoteJsonValue({ type: "message_end", entry }),
 			});
-			if (event.type === "run_start") activity.working();
-			if (event.type === "run_end") activity.settled();
-			if (event.type === "message_end") {
-				const text = boundedAssistantText(
-					(event.entry.model ?? []).flatMap((message) =>
-						message.role === "assistant" && message.stopReason !== "toolUse"
-							? message.content
-							: [],
-					),
-				);
-				if (text) activity.settled(text);
-			}
+			const text = boundedAssistantText(
+				(entry.model ?? []).flatMap((message) =>
+					message.role === "assistant" && message.stopReason !== "toolUse"
+						? message.content
+						: [],
+				),
+			);
+			if (text) activity.settled(text);
 		},
 	};
 }

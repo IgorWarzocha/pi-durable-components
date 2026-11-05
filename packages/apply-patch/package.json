@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-apply-patch",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"description": "Codex-style patches for Pi Durable",
 	"type": "module",
 	"license": "Apache-2.0 AND MIT",
@@ -37,16 +37,17 @@
 	],
 	"sideEffects": false,
 	"peerDependencies": {
-		"@earendil-works/chord": "1.4.0",
-		"@earendil-works/pi-ai": "1.4.0",
-		"@earendil-works/pi-durable": "1.4.0",
+		"@earendil-works/chord": "1.5.0",
+		"@earendil-works/pi-ai": "1.5.0",
+		"@earendil-works/pi-durable": "1.5.0",
 		"@modelcontextprotocol/sdk": ">=1.25.2 <2"
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"dependencies": {
-		"@howaboua/pi-durable-components": "0.10.0"
+		"@howaboua/pi-durable-components": "0.11.0",
+		"typebox": "1.3.27"
 	},
 	"durable": {
 		"schemaVersion": 1,

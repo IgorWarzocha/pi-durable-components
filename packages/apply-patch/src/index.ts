@@ -1,5 +1,5 @@
-import { Type } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import { Type } from "typebox";
 import { executePatch } from "./executor.ts";
 import {
 	ExecutePatchError,

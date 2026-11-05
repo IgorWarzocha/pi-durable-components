@@ -67,7 +67,7 @@ async function admitWork(
 	if (!args.message.trim()) throw new Error("message must not be blank");
 	let targetId;
 	let name;
-	let blocking = args.blocking ?? true;
+	let blocking = args.blocking ?? false;
 	let message = args.message;
 	if (args.action === "spawn") {
 		const profile = Object.hasOwn(options.profiles, args.agent_type)

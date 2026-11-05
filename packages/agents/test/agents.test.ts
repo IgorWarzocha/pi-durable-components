@@ -124,21 +124,24 @@ async function fixture(storage: Storage = new MemoryStorage(), hold = gate()) {
 			models,
 			registry,
 			settings: { retry: { enabled: false } },
-			onReport: (error) => failures.push(error),
+			onReport: (report) => failures.push(report),
 		},
 		context,
 	);
 	component.bind(harness, storage);
-	harness.subscribeCommits((publication) => {
-		for (const change of publication.changes) {
-			if (
-				change.type === "submission" &&
-				change.value.requestId?.startsWith("agents:report:")
-			) {
-				if (!reports.includes(change.value.requestId))
-					reports.push(change.value.requestId);
+	harness.observeCommits({
+		advance(publication) {
+			for (const change of publication.changes) {
+				if (
+					change.type === "submission" &&
+					change.value.requestId?.startsWith("agents:report:")
+				) {
+					if (!reports.includes(change.value.requestId))
+						reports.push(change.value.requestId);
+				}
 			}
-		}
+		},
+		end() {},
 	});
 	const root = await harness.root(context, {
 		agent: {
@@ -188,24 +191,27 @@ async function reportEntries(root: Conversation) {
 
 function watchDelivery(harness: Harness, id: TaskId) {
 	return new Promise<string>((resolve) => {
-		const unsubscribe = harness.subscribeCommits((publication) => {
-			for (const change of publication.changes) {
-				if (
-					change.type === "submission" &&
-					change.value.requestId?.startsWith("agents:report:")
-				) {
-					unsubscribe();
-					resolve("reported");
+		const observation = harness.observeCommits({
+			advance(publication) {
+				for (const change of publication.changes) {
+					if (
+						change.type === "submission" &&
+						change.value.requestId?.startsWith("agents:report:")
+					) {
+						observation.detach();
+						resolve("reported");
+					}
+					if (
+						change.type === "task" &&
+						change.value.id === id &&
+						change.value.state.status === "terminal"
+					) {
+						observation.detach();
+						resolve(change.value.state.outcome.status);
+					}
 				}
-				if (
-					change.type === "task" &&
-					change.value.id === id &&
-					change.value.state.status === "terminal"
-				) {
-					unsubscribe();
-					resolve(change.value.state.outcome.status);
-				}
-			}
+			},
+			end() {},
 		});
 	});
 }
@@ -224,6 +230,7 @@ test("a reopened watch reports only the settled input answer, not an intermediat
 			action: "spawn",
 			agent_type: "general",
 			label: "Continuing worker",
+			blocking: true,
 			message: "first",
 		});
 		const receipt = await latestDelegation(f.harness);
@@ -278,6 +285,7 @@ test("ordinary controller abort detaches blocking work and reports its eventual 
 					action: "spawn",
 					agent_type: "general",
 					label: "Detached worker",
+					blocking: true,
 					message: "hold",
 				}),
 			},
@@ -316,6 +324,7 @@ test("reopen resumes the blocking tool and child without duplicate children, tas
 					action: "spawn",
 					agent_type: "general",
 					label: "Recovery worker",
+					blocking: true,
 					message: "hold",
 				}),
 			},
@@ -365,6 +374,7 @@ test("explicit watches survive reopen, dedupe delegation reports, and unwatch st
 			action: "spawn",
 			agent_type: "general",
 			label: "Watched worker",
+			blocking: true,
 			message: "first",
 		});
 		const initial = await latestDelegation(f.harness);

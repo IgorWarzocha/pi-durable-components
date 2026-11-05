@@ -536,9 +536,9 @@ export function createCodexTransportStream<TApi extends Api>(
 							(sent, id) => observe(sent, id, "websocket"),
 						);
 						if (callerSignal?.aborted) throw new Error("Request was aborted");
-						if (recovery.expired()) throw recovery.deadlineError();
 						finalizeUsage(output);
 						assertSuccessfulCodexOutput(output);
+						if (recovery.expired()) throw recovery.deadlineError();
 						recordUsage(diagnostics, lane, "websocket", output);
 						await runCodexCompletionObserver("usage", () =>
 							deps.recordUsage?.(
@@ -567,6 +567,22 @@ export function createCodexTransportStream<TApi extends Api>(
 							isRetryableCodexStreamError(error);
 						const connectionFailure =
 							!isCodexApiError(error) && isWebSocketConnectionError(error);
+						if (
+							recovery.expired() &&
+							!retryableWebSocketError &&
+							(error instanceof CodexProtocolError || isCodexApiError(error))
+						)
+							throw error;
+						if (!recovery.expired())
+							recovery.recordTransportFailure(
+								retryableWebSocketError &&
+									connectionFailure &&
+									!upgradeRequired &&
+									!messageTooBig &&
+									!unauthorized
+									? error
+									: undefined,
+							);
 						if (retryableWebSocketError && connectionFailure) recovery.start();
 						const retryPlan = recovery.planRetry(error, attempt + 1);
 						const websocketRecoveryExhausted =
@@ -800,8 +816,8 @@ export function createCodexTransportStream<TApi extends Api>(
 					);
 					finalizeUsage(output);
 					if (callerSignal?.aborted) throw new Error("Request was aborted");
-					if (recovery.expired()) throw recovery.deadlineError();
 					assertSuccessfulCodexOutput(output);
+					if (recovery.expired()) throw recovery.deadlineError();
 					if (completedId && completedId === output.responseId)
 						await observe(bodyJson, completedId, "sse");
 					recordUsage(diagnostics, lane, "sse", output);
@@ -835,14 +851,25 @@ export function createCodexTransportStream<TApi extends Api>(
 					return;
 				} catch (error) {
 					if (callerSignal?.aborted) throw error;
+					const retryable =
+						!(error instanceof NonRetryableProviderError) &&
+						isRetryableCodexStreamError(error);
+					// Recovery aborts preserve the bounded cause that started recovery.
+					if (!recovery.expired() || isCodexApiError(error) || !retryable)
+						recovery.recordTransportFailure(
+							retryable && !isCodexApiError(error) ? error : undefined,
+						);
 					if (recovery.expired()) {
+						// Terminal responses and exposed tool calls must never become replayable transport failures.
+						if (!retryable) throw error;
+						if (toolOutputStarted)
+							throw new NonRetryableProviderError(
+								"The response was interrupted while composing tool calls. Unfinished calls were discarded. Retry your request.",
+							);
 						const deadlineError = recovery.deadlineError();
 						recordFailure("sse", deadlineError);
 						throw deadlineError;
 					}
-					const retryable =
-						!(error instanceof NonRetryableProviderError) &&
-						isRetryableCodexStreamError(error);
 					if (retryable) recovery.start();
 					const retryPlan = recovery.planRetry(error, attempt + 1);
 					const overloadBudgetExhausted =
@@ -896,7 +923,7 @@ export function createCodexTransportStream<TApi extends Api>(
 					}
 					recordFailure("sse", error);
 					if (retryable)
-						throw new NonRetryableProviderError(
+						throw recovery.exhaustedError(
 							"Codex stream retry budget was exhausted before a response completed.",
 						);
 					throw error;

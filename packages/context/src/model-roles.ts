@@ -1,4 +1,4 @@
-// Adapted from Pi Stuff e4aa5bb4, Copyright (c) 2026 Igor Warzocha, MIT.
+// Adapted from Pi Stuff 1eb7fb0c, Copyright (c) 2026 Igor Warzocha, MIT.
 import type { Context } from "@earendil-works/chord";
 import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import {
@@ -72,6 +72,7 @@ async function readRoles(
 export async function renderModelRoles(
 	catalog: ContextModelRoles | undefined,
 	id: ConversationId,
+	agent: Pick<Agent, "model" | "thinkingLevel">,
 	context: Context,
 ) {
 	let roles: readonly ContextModelRole[];
@@ -83,8 +84,23 @@ export async function renderModelRoles(
 	}
 	if (!roles.length)
 		return "No model roles are available. Call new_context without role.";
+	const matching = roles
+		.filter(
+			(role) =>
+				role.provider === agent?.model?.provider &&
+				role.model === agent?.model?.modelId &&
+				role.reasoning === (agent?.thinkingLevel ?? "off"),
+		)
+		.map((role) => role.id);
+	const currentRole =
+		matching.length === 0
+			? "none (no matching preset)"
+			: matching.length === 1
+				? matching.join(", ")
+				: `ambiguous (${matching.join(", ")})`;
 	return [
-		'Roles are user preferences, not capability limits. Switch only for a clear, sustained change of task or scope, not a single specialised prompt. Any model can do general work. Consider an available subagent for a bounded specialist detour. Save notes, then call new_context({role: "name"}); omit role to keep the current model.',
+		`Current role: ${currentRole}`,
+		'Roles are user preferences, not capability limits. Switch for a clear, sustained change of task or scope, not a single specialised prompt. Any role can do general work. Consider an available subagent for a bounded specialist detour. Save notes, then call new_context({role: "name"}); omit role to keep the current role.',
 		...roles.map((role) => `- ${role.id}: ${role.description}`),
 	].join("\n");
 }

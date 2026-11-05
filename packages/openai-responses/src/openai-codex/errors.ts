@@ -196,7 +196,7 @@ export function isRetryableStreamStatus(status: number): boolean {
 	);
 }
 
-function buildProviderErrorMessage(error: unknown): string {
+export function buildProviderErrorMessage(error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error);
 	const code = isRecord(error) ? asString(error["code"]!) : undefined;
 	if (code === "invalid_prompt") {
@@ -209,9 +209,17 @@ function buildProviderErrorMessage(error: unknown): string {
 			message,
 		)
 	) {
-		return `Connection error: ${message}`;
+		return boundedProviderErrorText(`Connection error: ${message}`);
 	}
-	return message;
+	return boundedProviderErrorText(message);
+}
+
+function boundedProviderErrorText(text: string): string {
+	const maxChars = 4000;
+	if (text.length <= maxChars) return text;
+	// Own the excerpt: a V8 substring would otherwise retain the complete response body.
+	const excerpt = `${text.slice(0, maxChars)} `.slice(0, -1);
+	return `${excerpt}... [truncated ${text.length - maxChars} chars]`;
 }
 
 export function createErrorMessage(
@@ -219,11 +227,6 @@ export function createErrorMessage(
 	error: unknown,
 	aborted: boolean,
 ): AssistantMessage {
-	for (const block of message.content) {
-		if (typeof block === "object" && block !== null && "partialJson" in block) {
-			delete (block as { partialJson?: string | undefined }).partialJson;
-		}
-	}
 	message.stopReason = aborted ? "aborted" : "error";
 	message.errorMessage = buildProviderErrorMessage(error);
 	return message;
@@ -311,5 +314,9 @@ export async function parseErrorResponse(
 		// ignore malformed error bodies
 	}
 
-	return { message, friendlyMessage, ...(code ? { code } : {}) };
+	return {
+		message: boundedProviderErrorText(message),
+		friendlyMessage,
+		...(code ? { code } : {}),
+	};
 }

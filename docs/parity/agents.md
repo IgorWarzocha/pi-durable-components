@@ -1,5 +1,15 @@
 # Agents parity
 
+## PR #575 and Durable 1.5 alignment
+
+Traced read-only Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d..1eb7fb0c`. Spawn and assign now default to nonblocking. A spawn profile's explicit blocking policy still overrides the call. Help advertises automatic background reports and explicit blocking fan-out. Blocking cancellation and replay workflows now request blocking explicitly, preserving their original boundary rather than weakening assertions.
+
+The source fleet suppresses duplicate monitor-state journal writes. Native Fleet is already an atomic document with task-keyed admission receipts, not an appended monitor journal. Source monitor changes preserve initial instructions plus the latest follow-up in process rollover briefings. Native `send` and `assign` preserve attributed input submissions and task-scoped receipts without accumulating such a monitor field. The source's process briefing, pane-closure error handling and machine connection state remain excluded; this change does not invent a native worker briefing. Agents discovery continues through ordinary registration with help-first guidance.
+
+Source attachment changes remap structured public Notes fields and preserve captured read-only warnings. Native Context already owns ordinary structured note results, conversation targets, visibility and fork-position snapshots. No Pi attachment envelope, encrypted projection or second result owner is imported. TypeBox schemas now import TypeBox directly rather than the removed Pi AI `Type` re-export. Persistent watches consume tagged value calls, and existing commit observers use `observeCommits` with explicit detach.
+
+All six retained real-Harness workflows pass on Durable 1.5, covering blocking cancellation, background-inclusive ownership, blocking replay, repeated asynchronous reopen, watch deduplication and settled-answer delivery. A removed disposable SQLite/Harness probe verified default nonblocking spawn, both profile override directions, authorised same-group reads, isolated Notes and History rejection, and persistence of isolation after reopen. No permanent test was added. The final workspace gate passes with the approved upstream declaration exception recorded in the main parity ledger.
+
 ## Pinned references and approved scope
 
 The source is [`@howaboua/pi-shepherdr` 0.2.12](https://github.com/IgorWarzocha/howaboua-pi-stuff/tree/b2006db9def12c373ae48e70044d30f7d6b7e34f/packages/pi-shepherdr), revision `b2006db9def12c373ae48e70044d30f7d6b7e34f`. Its `agents-tool.ts`, `agents-contract.ts`, `agents-discovery.ts`, `agents-spawn.ts`, `agents-work.ts`, and monitoring owners establish the action, delegation, delivery, and watch contracts.

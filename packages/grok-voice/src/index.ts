@@ -7,11 +7,14 @@ import {
 import type { Models } from "@earendil-works/pi-ai";
 import {
 	type ConversationId,
+	type ConversationWatch,
 	defineExtension,
 	defineTask,
 	type Harness,
+	InboxDoc,
+	LiveDoc,
+	type LiveState,
 	type TaskId,
-	watchEvents,
 } from "@earendil-works/pi-durable";
 import { createSettingsContribution } from "../../../internal/settings/index.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
@@ -819,7 +822,7 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 					context,
 				);
 				let failure: unknown;
-				let activityWatch: Awaited<ReturnType<typeof watchEvents>> | undefined;
+				let activityWatch: ConversationWatch | undefined;
 				try {
 					const grant = await capabilities(runtime, context);
 					await refreshSettings();
@@ -895,18 +898,37 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 					});
 					const server = lan;
 					request.cleanup = () => server.close();
-					activityWatch = await watchEvents(
-						request.harness,
+					const conversation = await request.harness.conversation(
 						runtime.conversationId,
 						context,
 					);
-					activity(Boolean(activityWatch.snapshot.run));
-					activityWatch.start(async (events) => {
-						for (const event of events) {
-							if (event.type === "run_start") activity(true);
-							else if (event.type === "run_end") activity(false);
-							else if (event.type === "snapshot") activity(Boolean(event.run));
-						}
+					if (!conversation)
+						throw new Error("Voice conversation no longer exists");
+					activityWatch = await conversation.watch(context);
+					activity(
+						Boolean(
+							(
+								activityWatch.value.docs[LiveDoc.definition.kind] as
+									| LiveState
+									| undefined
+							)?.run,
+						),
+					);
+					activityWatch.start(async (call) => {
+						if (call.kind === "failed") throw call.error;
+						activity(
+							Boolean(
+								(
+									call.value.docs[LiveDoc.definition.kind] as
+										| LiveState
+										| undefined
+								)?.run,
+							),
+						);
+					});
+					void activityWatch.closed.then((end) => {
+						if (end.kind === "failed" || end.kind === "listener_error")
+							request.ended.reject(end.error);
 					});
 					present("lan", { urls: server.urls });
 					request.ready.resolve();
@@ -1053,15 +1075,11 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 					async release(callbacks, controls) {
 						if (active !== request || request.binding?.call !== call)
 							throw new Error("Source voice changed during transfer");
-						const snapshot = await watchEvents(
-							request.harness,
-							request.conversationId,
-							BACKGROUND_CONTEXT,
-						);
-						const busy =
-							Boolean(snapshot.snapshot.run) ||
-							snapshot.snapshot.inbox.length > 0;
-						await snapshot.stop();
+						const busy = await request.harness.commit(async (tx) => {
+							const live = await tx.doc(LiveDoc, request.conversationId);
+							const inbox = await tx.doc(InboxDoc, request.conversationId);
+							return Boolean(live.run) || inbox.items.length > 0;
+						}, BACKGROUND_CONTEXT);
 						if (busy)
 							throw new Error(
 								"Source agent started working again before transfer",

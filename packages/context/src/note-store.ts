@@ -28,6 +28,7 @@ export type NoteMetadata = {
 type NoteFreshness = {
 	windowId: string;
 	userEntry: EntryId | null;
+	assistantEntry?: EntryId;
 	taskId: TaskId;
 	updatedAt: number;
 };
@@ -214,6 +215,83 @@ export async function notesAreFresh(
 	return true;
 }
 
+/** A requested cut needs a completed save in the immediately preceding native tool round. */
+export async function notesPrecedeRequest(
+	tx: Tx,
+	id: ConversationId,
+	request: TaskId,
+): Promise<boolean> {
+	const saved = (await tx.doc(NotesState, id)).lastWrite;
+	const requesting = await tx.task(request);
+	if (!saved || requesting?.kind !== ToolTask.definition.name) return false;
+	const input = requesting.input as ToolTaskInput;
+	if (input.kind === "nested") return false;
+	let owner: TaskId | undefined = saved.taskId;
+	let savedAssistant = saved.assistantEntry;
+	while (owner !== undefined) {
+		const task = await tx.task(owner);
+		if (!task || task.kind === GenerationTask.definition.name) break;
+		if (task.kind === ToolTask.definition.name) {
+			const call = task.input as ToolTaskInput;
+			if (call.kind !== "nested") savedAssistant = call.assistant;
+		}
+		owner = task.owner;
+	}
+	if (savedAssistant === undefined) return false;
+	const completed = new Map<string, boolean>();
+	let cursor;
+	do {
+		const page = await tx.scanEntries(
+			{ conversationId: id, maxEntryId: input.assistant },
+			64,
+			cursor,
+		);
+		for (const entry of page.items) {
+			if (entry.id === input.assistant) continue;
+			for (const message of entry.model ?? []) {
+				if (message.role === "toolResult")
+					completed.set(message.toolCallId, !message.isError);
+				if (message.role !== "assistant") continue;
+				const calls = message.content.filter(
+					(block) => block.type === "toolCall",
+				);
+				if (calls.length)
+					return (
+						entry.id === savedAssistant &&
+						calls.every(
+							(call) =>
+								completed.has(call.id) &&
+								(call.name !== "notes" ||
+									!isNoteWrite(call.arguments) ||
+									completed.get(call.id) === true),
+						)
+					);
+			}
+		}
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return false;
+}
+
+/** Conversation-owned cells need the native round, not a guessed task-owner link. */
+async function currentToolRound(tx: Tx, id: ConversationId) {
+	let cursor;
+	do {
+		const page = await tx.scanEntries({ conversationId: id }, 64, cursor);
+		for (const entry of page.items) {
+			const assistant = entry.model?.findLast(
+				(message) => message.role === "assistant",
+			);
+			if (assistant?.role === "assistant")
+				return assistant.content.some((block) => block.type === "toolCall")
+					? entry.id
+					: undefined;
+		}
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return undefined;
+}
+
 /** Commit before validation/mutation so a rejected replacement cannot reuse an older save. */
 export async function beginNoteWrite(
 	tx: Tx,
@@ -263,9 +341,11 @@ export async function mutateNote(
 	const nextCatalog = [...catalog.files];
 	if (index < 0) nextCatalog.push(metadata);
 	else nextCatalog[index] = metadata;
+	const assistantEntry = await currentToolRound(tx, input.conversationId);
 	const freshness: NoteFreshness = {
 		windowId,
 		userEntry,
+		...(assistantEntry === undefined ? {} : { assistantEntry }),
 		taskId: input.taskId,
 		updatedAt,
 	};
@@ -299,7 +379,7 @@ export async function renderNotesThreadHint(
 			right.updatedAt - left.updatedAt || left.path.localeCompare(right.path),
 	);
 	const header =
-		"Recent notes (up to 5, most-recent first). More may exist; use notes list or search:";
+		"Recent notes in virtual storage (up to 5, most-recent first). More may exist; use notes list or search:";
 	const lines: string[] = [];
 	for (const file of files) {
 		if (lines.length >= 5) break;

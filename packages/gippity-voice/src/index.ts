@@ -46,7 +46,11 @@ export type {
 	TransferredVoiceControls,
 	VoiceHandoffChannel,
 } from "./voice/handoff-contract.ts";
-export type { VoiceDevice } from "./voice/helper-protocol.ts";
+export type {
+	VoiceAudioDiagnostics,
+	VoiceDevice,
+} from "./voice/helper-protocol.ts";
+export type { LanPlaybackDiagnostics } from "./voice/lan/browser-connections.ts";
 export type {
 	GippityRemoteAppMessage,
 	GippityRemoteAppProvider,

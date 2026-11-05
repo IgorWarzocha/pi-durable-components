@@ -18,20 +18,22 @@ export async function waitForInputPlacement(
 		wake?.();
 	};
 	// Subscribe before reading. Native placement can commit before the task observes it.
-	const unsubscribe = host.harness.subscribeCommits((publication) => {
-		if (
-			publication.changes.some(
-				(change) =>
-					(change.type === "task" && change.value.id === id) ||
-					(change.type === "submission" &&
-						change.value.requestId === requestId),
+	const observation = host.harness.observeCommits({
+		advance(publication) {
+			if (
+				publication.changes.some(
+					(change) =>
+						(change.type === "task" && change.value.id === id) ||
+						(change.type === "submission" &&
+							change.value.requestId === requestId),
+				)
 			)
-		)
+				changed();
+		},
+		end() {
+			closing = true;
 			changed();
-	});
-	const stopClose = host.harness.subscribeClose(() => {
-		closing = true;
-		changed();
+		},
 	});
 	try {
 		while (true) {
@@ -88,7 +90,6 @@ export async function waitForInputPlacement(
 			});
 		}
 	} finally {
-		unsubscribe();
-		stopClose();
+		observation.detach();
 	}
 }

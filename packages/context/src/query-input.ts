@@ -1,4 +1,4 @@
-// Adapted from Pi Stuff e4aa5bb4, Copyright (c) 2026 Igor Warzocha, MIT.
+// Adapted from Pi Stuff 1eb7fb0c, Copyright (c) 2026 Igor Warzocha, MIT.
 
 const actions = {
 	notes: {
@@ -57,12 +57,21 @@ export function normalizeQueryInput(
 	if (!input || typeof input !== "object" || Array.isArray(input))
 		throw new Error("Supply an action object; use {} for help");
 	const params: Record<string, unknown> = { ...input };
+	if (
+		namespace === "history" &&
+		params["action"] === undefined &&
+		"query" in params
+	)
+		params["action"] = "search";
 	const aliases: Record<string, string> = actions[namespace];
 	const action = aliases[String(params["action"])] ?? params["action"];
 	if (action !== undefined) params["action"] = action;
 	if (namespace === "notes") {
-		if (action === "write" || action === "append")
+		alias(params, "address", "path");
+		if (action === "write" || action === "append") {
 			alias(params, "content", "text");
+			alias(params, "body", "text");
+		}
 		if (action === "list" || action === "search") {
 			alias(params, "prefix", "path");
 			alias(params, "path_prefix", "path");
@@ -75,6 +84,8 @@ export function normalizeQueryInput(
 		alias(params, "max_results", "limit");
 	}
 	const used = usedPresentation[`${namespace}:${String(action)}`] ?? [];
+	if (namespace === "history" && action !== "read")
+		delete params["offset_chars"];
 	for (const hint of presentation)
 		if (!used.includes(hint)) delete params[hint];
 	return params;

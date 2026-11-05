@@ -6,7 +6,7 @@ Use Node.js 22.19 or newer. Copy `main.mjs` into a new directory, then run:
 
 ```sh
 npm init -y
-npm install --ignore-scripts @howaboua/pi-durable-components@0.10.0 @howaboua/pi-durable-apply-patch@0.10.0 @howaboua/pi-durable-context@0.10.0 @earendil-works/pi-durable@1.4.0 @earendil-works/pi-ai@1.4.0 @earendil-works/chord@1.4.0 @modelcontextprotocol/sdk@1.32.0
+npm install --ignore-scripts @howaboua/pi-durable-components@0.11.0 @howaboua/pi-durable-apply-patch@0.11.0 @howaboua/pi-durable-context@0.11.0 @earendil-works/pi-durable@1.5.0 @earendil-works/pi-ai@1.5.0 @earendil-works/chord@1.5.0 @modelcontextprotocol/sdk@1.32.0
 node main.mjs
 ```
 

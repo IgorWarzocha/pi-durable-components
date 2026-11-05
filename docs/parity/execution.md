@@ -1,5 +1,13 @@
 # Shared execution
 
+## PR #575 and Durable 1.5 alignment
+
+Compared read-only Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d..1eb7fb0c9424246272dc4871426ce5f719f56ca3`. Code, Deno Notebook, TS Notebook, JS Notebook and Worker Code share one discovery instruction: obtain help while current arguments are unknown, then reuse known arguments. Tool schemas and callable selection remain unchanged.
+
+Ordinary registrations now accept Durable 1.5 JSON Schema contracts without TypeBox-only markers. Shared argument admission, omitted-input checks and structured-output validation use published `pi-schema`. Component-owned TypeBox schemas remain supported. Tagged watch calls preserve progress ownership and propagate observation failures. No component-specific bridge or Pi extension adapter is introduced.
+
+The existing real V8 workflow passed after validator migration. Disposable real SQLite/Harness probes invoked plain JSON Schema registrations through TS and JS, preserved structured results and coercion, isolated candidate mutations, and reopened committed state without replaying the nested effect. TS rejected an invalid whole cell before its effect and resolved a Node import. JS restored a closure over retained state. Nine retained Board, Code and shell workflows passed on 1.5. No permanent test was added.
+
 ## PR #561 alignment
 
 The read-only comparison covers Pi Stuff `84bd5bce60a77c4298484d4b7c810d4fe5220a1b..e4aa5bb43c560b722829a5123b3f2e05d3d9a19d`, including PR #561. Nested function calls decode JSON object or array strings before registration preparation, validation and hooks. Help-backed `"help"` becomes `{}`. Schema-valid strings remain literal. Explicit native `prepareArguments` handlers retain their existing non-JSON string inputs rather than losing accepted functionality. Configured commands serialise object and array input to JSON, preserving literal strings and the existing native `{input:string}` envelope.

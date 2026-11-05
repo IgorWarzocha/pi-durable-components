@@ -44,6 +44,14 @@ export interface GippityLanPermission {
 
 export type GippityPresentation =
 	| { type: "voice-event"; event: RealtimeVoiceEventDetails }
+	| {
+			type: "audio-diagnostics";
+			diagnostics: import("./voice/helper-protocol.ts").VoiceAudioDiagnostics;
+	  }
+	| {
+			type: "lan-playback-diagnostics";
+			diagnostics: import("./voice/lan/browser-connections.ts").LanPlaybackDiagnostics;
+	  }
 	| { type: "status"; status: string }
 	| { type: "error"; message: string }
 	| { type: "transcript"; role: "user" | "assistant"; text: string }

@@ -7,7 +7,7 @@ import {
 	type ToolExecutionResult,
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { Compile } from "typebox/compile";
+import { compile } from "@earendil-works/pi-schema";
 import { forwardCall } from "./forwarding.ts";
 import {
 	boundResult,
@@ -80,8 +80,8 @@ export function createNestedToolTask(name: string) {
 					// The V8 host encodes omitted input as null. Do not replace schema-valid nulls.
 					const supplied =
 						task.input.arguments === null &&
-						!Compile(tool.parameters).Check(null) &&
-						Compile(tool.parameters).Check({})
+						!compile(tool.parameters).check(null) &&
+						compile(tool.parameters).check({})
 							? undefined
 							: task.input.arguments;
 					const prepared =
@@ -91,7 +91,7 @@ export function createNestedToolTask(name: string) {
 					args = checked(
 						tool,
 						call,
-						prepared === undefined && Compile(tool.parameters).Check({})
+						prepared === undefined && compile(tool.parameters).check({})
 							? {}
 							: prepared,
 					);
@@ -322,7 +322,7 @@ function finishResult(
 			if (!final.isError)
 				throw new Error(`Tool ${name} returned no structuredOutput`);
 		} else if (
-			!Compile(tool.structuredOutputSchema).Check(final.structuredOutput)
+			!compile(tool.structuredOutputSchema).check(final.structuredOutput)
 		) {
 			throw new Error(
 				`Tool ${name} returned structuredOutput that does not match its schema`,

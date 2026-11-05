@@ -16,7 +16,10 @@ import {
 	CODE_MODE_EXEC_CONSTRAINED_SAMPLING,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
-import { readToolContract } from "../../execution/src/tool-contract.ts";
+import {
+	nestedToolDiscoveryGuidance,
+	readToolContract,
+} from "../../execution/src/tool-contract.ts";
 import {
 	interpreterBudget,
 	WORKER_CODE_ISOLATE_BUDGET,
@@ -151,6 +154,7 @@ export function createWorkerCode(options: WorkerCodeOptions) {
 			sections: [
 				section("worker-code", (input) =>
 					[
+						nestedToolDiscoveryGuidance,
 						"exec runs fresh bounded JavaScript. Await tools[name](args) and emit with text(value) or image({data,mimeType}). ALL_TOOLS lists callable contracts with original names. await yield_control() wakes the observer. Use wait for running cells. Guest globals and imports do not persist. No shell, ambient network or native globals.",
 						...input.agent.callable
 							.filter((tool) => tool.name !== "exec" && tool.name !== "wait")

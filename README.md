@@ -14,17 +14,17 @@ The [component SDK](packages/components) adds a shared catalogue, verified packa
 
 ## Install
 
-Release 0.10.0 publishes 26 packages individually to npm and targets Pi Durable, pi-ai and Chord 1.4.0. It includes 23 activation entries and three libraries. Most components require Node.js 22.19 or newer. Worker Code and the OpenAI Responses provider also support Cloudflare Workers with the configuration in their guides. A browser-only app needs a backend for native components.
+Release 0.11.0 publishes 26 packages individually to npm and targets Pi Durable, pi-ai and Chord 1.5.0. It includes 23 activation entries and three libraries. Most components require Node.js 22.19 or newer. Worker Code and the OpenAI Responses provider also support Cloudflare Workers with the configuration in their guides. A browser-only app needs a backend for native components.
 
 Durable 1.4 automatically migrates SQLite storage to schema version 2. Older Durable versions cannot reopen it. Upgrade the host and its components together, and plan recovery before opening an existing database. Older versions also cannot resume the new sleeping tasks in JSONL storage.
 
 For example, install Apply Patch with its matching runtime peers:
 
 ```sh
-npm install @howaboua/pi-durable-apply-patch@0.10.0 @earendil-works/pi-durable@1.4.0 @earendil-works/pi-ai@1.4.0 @earendil-works/chord@1.4.0
+npm install @howaboua/pi-durable-apply-patch@0.11.0 @earendil-works/pi-durable@1.5.0 @earendil-works/pi-ai@1.5.0 @earendil-works/chord@1.5.0
 ```
 
-All 26 packages are also available as [GitHub release archives](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.10.0). Their package guides include archive install commands. Neither installation method uses `pi install`.
+All 26 packages are also available as [GitHub release archives](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.11.0). Their package guides include archive install commands. Neither installation method uses `pi install`.
 
 ## Connect a Durable host
 
@@ -134,5 +134,7 @@ Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without 
 ## Local delivery
 
 Run `bun run check` to validate and build all packages, then `bun run pack` to write content-hashed archives under `dist/`. `dist/artifacts.json` records each package name, version, archive filename and full SHA-256. Consume the indexed filenames rather than selecting older archives by version alone.
+
+Source checking remains strict, including exact optional properties. Dependency declaration checking uses the approved `skipLibCheck` exception for Chord 1.5.0's optional-property constraint errors and the existing QuickJS declaration defect. Strict consumers need the same exception until those upstream declarations are corrected.
 
 Ported from [Howaboua Pi Stuff](https://github.com/IgorWarzocha/howaboua-pi-stuff). [Parity notes](docs/parity.md) record the supported behavior and remaining platform limits.

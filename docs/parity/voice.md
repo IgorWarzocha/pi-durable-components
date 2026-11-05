@@ -132,3 +132,39 @@ Focused package TypeScript, Biome, scoped Knip, emitted builds and public-entry 
 The HTTP and WebSocket fixtures validate owned protocol handling and lifecycle, not provider compatibility. No live provider, microphone or speaker was used. Browser audio was represented by native loopback clients, not a browser microphone acceptance session. Acoustic behaviour, entitlement, remote routing and execution on foreign platforms remain unverified.
 
 All 36 tracked GipPity Rust, lockfile and notice files match the immutable target byte-for-byte. All six shipped helpers match that target's SHA256 values. Linux x64 is `8a8489a54ddd74accaec76a4fa281ea32713879bf0543d5b9904cded44b9cf11` and still requires at most glibc `2.34`. The carried executable itself passed a real credential-free WebRTC bridge offer, input mute, stop and shutdown without opening audio devices. No helper was rebuilt on this server. The native delta reports oversized data-channel events as errors instead of silently dropping the request. No permanent tests, framework edits, public release or install-link changes were added by this alignment.
+
+## PR #575 and Durable 1.5
+
+Compared immutable Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d` with `1eb7fb0c9424246272dc4871426ce5f719f56ca3`. The source checkout and its dirty Linux helpers were not modified or copied. Host settings persistence and Herdr pane shutdown remain host responsibilities. Neither package emulates Pi extensions or writes Pi diagnostic entries. Bundled and user-owned realtime system prompts are unchanged.
+
+### Admission and Stop
+
+Public GipPity opens one task-admission interval on new user speech. Delegation consumes that interval. An ordinary conversational response closes an unused interval. Fresh function-call IDs from work updates or late transcription cannot reopen it. Rejected progress-triggered delegation does not demand another response. Displayed transcription remains the provider's actual transcript, not the model's rewritten task.
+
+Codex additionally deduplicates identical delegation input within its provider user-turn ID, even after the first task settles. A later user turn can intentionally repeat the request. Captured speech remains in the preparation interval when a delegation contains only a suffix. The task-preparation prompt preserves tone, register and emphasis, and recognises natural call wrap-ups without treating thanks alone or task completion as end intent.
+
+LAN WebSocket release and HTTP Stop share the actual stop promise. HTTP success waits for completion, and teardown failures remain failures. Stop cancels a pending conversation startup before joining its operation queue. Browser-session closure also cancels startup before waiting. These operations do not reopen audio or replay work.
+
+### Native audio and diagnostics
+
+GipPity carries the target's Rust playout, packet diagnostics and Opus recovery. Short or resumed packet tails flush after a bounded buffering wait. A missed frame rebases the playout clock rather than emitting a catch-up burst. A missing slot can use a compatible successor packet's in-band FEC without consuming that successor's own slot. Incompatible or unavailable redundancy uses Opus packet-loss concealment. The JSONL contract is version 8 throughout native and LAN peers, including authenticated handoff validation.
+
+Content-free native counters and LAN playback backlog reports are explicit `GippityPresentation` events: `audio-diagnostics` and `lan-playback-diagnostics`. The host chooses whether to retain them. Transcript plaintext is not included. Diagnostics do not append model input or use Pi's `appendEntry`. Grok carries the source's 60 ms playback startup and depletion buffer, bounded tail wait, immediate drain handling and opt-in native playback counters.
+
+### Native Durable observation
+
+Both packages use public `Conversation.watch()` handles and tagged watch calls instead of the removed experimental `watchEvents`. They project the public built-in live documents and read missed committed entries through the conversation's native paginated history. A folded watch revision can omit arbitrarily many entries from its bounded window, so the window alone is not delivery evidence. Existing history is skipped at attachment, and stop joins the owned in-flight observer callback.
+
+Final assistant entries are forwarded before run-end settlement, preserving answer-before-end when both arrive together. A committed `CompactionEntry` triggers context refresh even if the entire compaction occurred between watch revisions. Failed watches remain visible rather than silently dropping observation. Grok's transfer readiness reads native live work and inbox state together in a host transaction. Tool schemas follow the public arbitrary-object tool contract, not a TypeBox-only assumption.
+
+### Validation and artifact provenance
+
+Disposable Node probes exercised real SQLite and memory Harnesses, native service tasks, loopback WebSockets and the shipped Linux helper. They verified a 261-entry folded-window gap without loss or duplicate delivery, final-entry ordering, committed compaction refresh and joined observer shutdown. Public task admission reached ordinary Durable submissions while progress-triggered calls were rejected. Late transcription stayed verbatim. Real LAN sockets verified cancellation during startup and duplicate Stop sharing the same completion. Grok's real service invocation delivered the final result across a trimmed window, refreshed compaction context and joined provider, audio and observer teardown.
+
+The Linux protocol-8 helper completed three credential-free WebRTC bridge offers, PCM submission, input muting, speaker epochs, stop and shutdown. A disposable Rust executable exercised the production tail timeout, clock rebase and Grok buffering modules. The existing five playout checks also passed through that temporary crate. No permanent tests, provider traffic, microphones or speakers were added. These checks do not establish acoustic quality, provider entitlement or foreign-platform execution.
+
+Grok's six helpers and six notices were downloaded from successful official workflow [41856088842](https://github.com/IgorWarzocha/howaboua-pi-stuff/actions/runs/41856088842), whose source is `2b902097ae11608b18e61384c8f115841a5638d9`. Every byte matches the committed `1eb7fb0c` manifest. All ten Rust, manifest, lockfile and build-resource files match that immutable target, including its pinned `serde_json` `1.0.154`. Its upstream input fingerprint is `4fef632645a9c44034395852a6f41193e81b1e608b22a59908feeabea5ae1ea0`. Linux x64 passed the helper's device-free `--check` and requires at most glibc `2.34`.
+
+The original GipPity FEC workflow had a cancelled Darwin ARM64 job. Supported recovery workflow [41928487606](https://github.com/IgorWarzocha/howaboua-pi-stuff/actions/runs/41928487606) successfully rebuilt the exact `1eb7fb0c` source on all six official targets and committed the assets as `aef34e51f9871b3d3e41441aa3b64166a88b2704`. All six shipped helpers were downloaded from that run and match the committed Git blobs, not rebuilt on this server. Linux x64 is `4aee86377d48d47b5382efd4d52c45660e33ce88f13ee31de5dee6ec74902abf`, reports protocol 8 and requires at most glibc `2.34`. The 36 GipPity Rust, lockfile and notice files match the immutable target byte-for-byte.
+
+Focused strict TypeScript reports no voice-package diagnostics. The final workspace gate passes with the approved dependency declaration exception recorded in the main parity ledger. This does not establish strict validity of Chord 1.5's published declarations.

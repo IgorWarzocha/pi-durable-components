@@ -3,14 +3,13 @@ import {
 	type Api,
 	type AssistantMessage,
 	calculateCost,
-	type JsonObject,
 	type Model,
-	parseStreamingJson,
-	parseToolCallArguments,
+	ToolCallArgumentsStream,
 } from "@earendil-works/pi-ai";
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import {
 	appendGrammarToolInputJsonDelta,
+	closeGrammarToolInputJson,
 	type GrammarToolInputJsonBuffer,
 } from "../constrained-sampling.ts";
 import {
@@ -45,7 +44,7 @@ export async function processResponsesStream<TApi extends Api>(
 		AssistantMessage["content"][number],
 		{ type: "text" }
 	>;
-	type ToolCallBlock = ResponsesToolCall & { partialJson?: string | undefined };
+	type ToolCallBlock = ResponsesToolCall;
 
 	type ReasoningState = {
 		kind: "reasoning";
@@ -64,12 +63,13 @@ export async function processResponsesStream<TApi extends Api>(
 		kind: "function_call";
 		blockIndex: number;
 		block: ToolCallBlock;
+		arguments: ToolCallArgumentsStream;
 	};
 	type CustomToolCallState = {
 		kind: "custom_tool_call";
 		blockIndex: number;
 		block: ToolCallBlock;
-		input: string;
+		unsent: string;
 		property: string;
 		jsonBuffer: GrammarToolInputJsonBuffer;
 	};
@@ -85,21 +85,24 @@ export async function processResponsesStream<TApi extends Api>(
 		output.stopReason = "error";
 		output.errorMessage = `Invalid Responses tool stream: ${message}`;
 	};
-	const appendCustomInput = (
+	const sendCustomInput = (
 		state: CustomToolCallState,
-		nextInput: string,
-		close: boolean,
+		delta: string | undefined,
 	): string | undefined => {
-		const delta = appendGrammarToolInputJsonDelta(
-			state.jsonBuffer,
-			state.property,
-			nextInput,
-			close,
-		);
-		state.input = nextInput;
-		state.block.arguments = { [state.property]: nextInput };
-		return delta;
+		state.block.arguments = { [state.property]: state.jsonBuffer.input };
+		if (state.unsent === "") return delta;
+		const sent = state.unsent + (delta ?? "");
+		state.unsent = "";
+		return sent;
 	};
+	const closeCustomInput = (
+		state: CustomToolCallState,
+		finalInput: string | undefined,
+	): string | undefined =>
+		sendCustomInput(
+			state,
+			closeGrammarToolInputJson(state.jsonBuffer, state.property, finalInput),
+		);
 
 	const renderReasoningParts = (parts: Map<number, { text: string }>): string =>
 		Array.from(parts.entries())
@@ -182,10 +185,13 @@ export async function processResponsesStream<TApi extends Api>(
 		if (event.type === "response.custom_tool_call_input.delta") {
 			const state = outputStates.get(event.output_index);
 			if (state?.kind === "custom_tool_call") {
-				const delta = appendCustomInput(
+				const delta = sendCustomInput(
 					state,
-					state.input + event.delta,
-					false,
+					appendGrammarToolInputJsonDelta(
+						state.jsonBuffer,
+						state.property,
+						event.delta,
+					),
 				);
 				if (delta !== undefined)
 					stream.push({
@@ -200,7 +206,7 @@ export async function processResponsesStream<TApi extends Api>(
 		if (event.type === "response.custom_tool_call_input.done") {
 			const state = outputStates.get(event.output_index);
 			if (state?.kind === "custom_tool_call") {
-				const delta = appendCustomInput(state, event.input, true);
+				const delta = closeCustomInput(state, event.input);
 				if (delta !== undefined)
 					stream.push({
 						type: "toolcall_delta",
@@ -237,13 +243,15 @@ export async function processResponsesStream<TApi extends Api>(
 						: {}),
 				};
 				output.content.push(currentBlock);
+				const jsonBuffer = { input: "", started: false, closed: false };
 				outputStates.set(event.output_index, {
 					kind: "custom_tool_call",
 					blockIndex: blockIndex(),
 					block: currentBlock,
-					input,
 					property,
-					jsonBuffer: { input: "", started: false, closed: false },
+					jsonBuffer,
+					unsent:
+						appendGrammarToolInputJsonDelta(jsonBuffer, property, input) ?? "",
 				});
 				stream.push({
 					type: "toolcall_start",
@@ -280,20 +288,21 @@ export async function processResponsesStream<TApi extends Api>(
 					partial: output,
 				});
 			} else if (item.type === "function_call") {
+				const args = new ToolCallArgumentsStream();
 				const namespace = (item as unknown as { namespace?: string }).namespace;
 				const currentBlock: ToolCallBlock = {
 					type: "toolCall",
 					id: `${item.call_id}|${item.id ?? ""}`,
 					name: item.name,
-					arguments: {},
+					arguments: item.arguments ? args.append(item.arguments) : {},
 					...(namespace !== undefined ? { namespace } : {}),
-					partialJson: item.arguments || "",
 				};
 				output.content.push(currentBlock);
 				outputStates.set(event.output_index, {
 					kind: "function_call",
 					blockIndex: blockIndex(),
 					block: currentBlock,
+					arguments: args,
 				});
 				stream.push({
 					type: "toolcall_start",
@@ -407,10 +416,7 @@ export async function processResponsesStream<TApi extends Api>(
 		} else if (event.type === "response.function_call_arguments.delta") {
 			const state = outputStates.get(event.output_index);
 			if (state?.kind === "function_call") {
-				state.block.partialJson = (state.block.partialJson ?? "") + event.delta;
-				state.block.arguments = parseStreamingJson<JsonObject>(
-					state.block.partialJson,
-				);
+				state.block.arguments = state.arguments.append(event.delta);
 				stream.push({
 					type: "toolcall_delta",
 					contentIndex: state.blockIndex,
@@ -421,22 +427,15 @@ export async function processResponsesStream<TApi extends Api>(
 		} else if (event.type === "response.function_call_arguments.done") {
 			const state = outputStates.get(event.output_index);
 			if (state?.kind === "function_call") {
-				const previousPartialJson = state.block.partialJson ?? "";
-				state.block.partialJson = event.arguments;
-				state.block.arguments = parseStreamingJson<JsonObject>(
-					state.block.partialJson,
-				);
-				if (event.arguments.startsWith(previousPartialJson)) {
-					const delta = event.arguments.slice(previousPartialJson.length);
-					if (delta.length > 0) {
-						stream.push({
-							type: "toolcall_delta",
-							contentIndex: state.blockIndex,
-							delta,
-							partial: output,
-						});
-					}
-				}
+				const replaced = state.arguments.replace(event.arguments);
+				state.block.arguments = replaced.arguments;
+				if (replaced.delta)
+					stream.push({
+						type: "toolcall_delta",
+						contentIndex: state.blockIndex,
+						delta: replaced.delta,
+						partial: output,
+					});
 			}
 		} else if (event.type === "response.output_item.done") {
 			const item = event.item;
@@ -456,14 +455,16 @@ export async function processResponsesStream<TApi extends Api>(
 				: undefined;
 			const customInput =
 				customItem?.input ??
-				(customState?.kind === "custom_tool_call" ? customState.input : "");
+				(customState?.kind === "custom_tool_call"
+					? customState.jsonBuffer.input
+					: "");
 			options?.onOutputItemDone?.(
 				customItem ? { ...customItem, input: customInput } : item,
 			);
 			if (customItem) {
 				const state = customState;
 				if (state?.kind === "custom_tool_call") {
-					const delta = appendCustomInput(state, customInput, true);
+					const delta = closeCustomInput(state, customItem.input);
 					if (delta !== undefined)
 						stream.push({
 							type: "toolcall_delta",
@@ -586,17 +587,16 @@ export async function processResponsesStream<TApi extends Api>(
 			} else if (item.type === "function_call") {
 				const state = outputStates.get(event.output_index);
 				const namespace = (item as unknown as { namespace?: string }).namespace;
-				const parsed = parseToolCallArguments(
-					item.arguments ||
-						(state?.kind === "function_call"
-							? state.block.partialJson
-							: undefined),
-				);
+				const args =
+					state?.kind === "function_call"
+						? state.arguments
+						: new ToolCallArgumentsStream();
+				if (item.arguments) args.replace(item.arguments);
+				const parsed = args.finish();
 				let toolCall: ToolCallBlock;
 				if (state?.kind === "function_call") {
 					Object.assign(state.block, parsed);
 					if (namespace !== undefined) state.block.namespace = namespace;
-					delete state.block.partialJson;
 					toolCall = state.block;
 				} else {
 					toolCall = {

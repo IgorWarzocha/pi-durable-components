@@ -1,5 +1,11 @@
 # TypeScript Notebook parity
 
+## PR #575 runtime alignment
+
+Pi Stuff `1eb7fb0c9424246272dc4871426ce5f719f56ca3` advances the compiler to `tsrs@0.21.0-ts7.1.0-beta`. The package dependency and exact-version runtime cache now use that same release. The native runtime, cancellation and portable checkpoint owners are unchanged.
+
+A disposable candidate bundle ran through an actual Durable 1.5 Harness and SQLite storage. It compiled and executed retained state, invoked an ordinary plain JSON Schema tool once, rejected a whole-cell type error before another effect, resolved `node:path`, kept an isolated candidate out of live state, and restored the committed value after full component and Harness reopen without repeating the tool effect. This establishes local Node runtime behaviour, not foreign-platform or live-provider acceptance. [Shared execution](execution.md#pr-575-and-durable-15-alignment) records discovery and schema changes.
+
 ## PR #561 alignment
 
 Compared read-only Pi Stuff `84bd5bce60a77c4298484d4b7c810d4fe5220a1b..e4aa5bb43c560b722829a5123b3f2e05d3d9a19d`, including PR #561. Retained destructured variables receive individual declarations. Inferred types use their binding location and fully qualified names. Tool declarations accept JSON strings as well as schema-shaped inputs. Configured command schemas also expose object and array input, serialised by ordinary registration preparation.

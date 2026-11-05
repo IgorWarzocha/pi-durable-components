@@ -39,9 +39,9 @@ function checkpointGuidance(
 				? "Request a new context window only when the host reports eligible history."
 				: "Before requesting a new context window, save current state and wait for the write to succeed.";
 	return [
-		"Notes are recovery state, not a diary. Write checkpoints and reports to relative paths in your own notes. Delegates do likewise and return their note paths. Keep one concise, authoritative note per task or topic at a stable path. Task checkpoints cover request, constraints, decisions, status, next steps and history IDs. Use write to replace stale state and mark completion. Link to existing notes instead of copying or summarising their contents. Recording isn't permission to implement.",
-		`Batch saves at meaningful milestones, not every reply or intermediate step. ${rollover} For handoffs, save current state and wait for success; include the checkpoint path. After rollover, read the checkpoint, then only needed links. Don't reread notes still in context unless they may have changed. Use history for missing details. If no checkpoint is available, use history to recover missing context.`,
-		"Previous skill reads don't carry into this window. Read the skills needed for the current task.",
+		"Notes are recovery state, not a diary. Virtual note paths are inaccessible to filesystem tools. Do not store project files or deliverables there. Create notes with relative paths. Maintain one authoritative checkpoint per task or topic with request, constraints, decisions, status, next steps and relevant history IDs. Use notes write to create or replace stale state at milestones, task switches and completion; use append to add to it. Link existing notes instead of duplicating content. Recording does not authorise implementation.",
+		`Do not save every reply or intermediate step. ${rollover} Before handoffs, save the checkpoint and wait for success; include its path. Subagents must maintain their own notes and return paths. After rollover, use notes read to recover the checkpoint, then only necessary links. Do not reread unchanged notes. Use history for missing details.`,
+		"Skill reads do not survive rollover. Reread required skills.",
 	].join("\n\n");
 }
 
@@ -78,8 +78,13 @@ export function createContextPolicy(options: {
 		...(options.newContextRequests === "off" || !options.modelRoles
 			? []
 			: [
-					section("context-roles", (input, context) =>
-						renderModelRoles(options.modelRoles, input.conversationId, context),
+					section("context-roles", async (input, context) =>
+						renderModelRoles(
+							options.modelRoles,
+							input.conversationId,
+							input.agent,
+							context,
+						),
 					),
 				]),
 		section("context-state", async (input, context) => {

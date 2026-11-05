@@ -6,19 +6,19 @@ import {
 	withAbortSignal,
 } from "@earendil-works/chord/context";
 import {
-	type AgentEvent,
-	type AgentEventStream,
-	type CompactionResult,
+	AgentDoc,
+	type AgentState,
+	CompactionEntry,
 	type ContextView,
 	type Conversation,
 	type ConversationId,
 	defineExtension,
 	defineTask,
+	type EntryRecord,
 	type Harness,
 	type TaskId,
 	type TaskRuntime,
 	UserEntry,
-	watchEvents,
 } from "@earendil-works/pi-durable";
 import {
 	createSettingsContribution,
@@ -27,6 +27,7 @@ import {
 } from "../../../internal/settings/index.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
+import { observeVoiceAgent } from "./agent-observation.ts";
 import {
 	DEFAULT_GIPPITY_CONTROL_CONFIG,
 	GIPPITY_VOICE_MODELS,
@@ -236,7 +237,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 	let activeConfig: GippityControlConfig | undefined;
 	let muted = false;
 	let lan: GippityLanServer | undefined;
-	let events: AgentEventStream | undefined;
+	let events: Awaited<ReturnType<typeof observeVoiceAgent>> | undefined;
 	let closing = false;
 	let summary: string | undefined;
 	let alternateVoice = false;
@@ -470,10 +471,31 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						);
 						saved = true;
 					}
-					events = await watchEvents(harness, conversationId, context);
-					working = Boolean(events.snapshot.run);
-					events.start(async (batch) => {
-						for (const event of batch) handleEvent(event);
+					events = await observeVoiceAgent(conversation, context, {
+						state(value) {
+							if (transferred) return;
+							const changed = working !== value;
+							working = value;
+							lan?.agentState(working);
+							if (!changed) return;
+							const type = working ? "run_start" : "run_end";
+							for (const listener of listeners) listener(type, { type });
+							if (working) {
+								session?.agentStarted();
+								session?.resumeAgentWork();
+							} else session?.settleAgentTurn();
+						},
+						entry: handleEntry,
+						partial(delta, active) {
+							if (transferred) return;
+							if (delta) session?.streamAgentDelta(delta);
+							if (active) session?.resumeAgentWork();
+						},
+						compacting: (reason) => session?.announceCompactionStart(reason),
+						failed(error) {
+							report(error);
+							void enqueue(stopSession).catch(report);
+						},
 					});
 					ready?.resolve();
 					await new Promise<void>((resolve) => {
@@ -741,6 +763,8 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					delegations.push(turn, callId);
 				},
 				onEvent: (event) => publish({ type: "voice-event", event }),
+				onAudioDiagnostics: (diagnostics) =>
+					publish({ type: "audio-diagnostics", diagnostics }),
 				rewriteDelegation: (turn, signal) =>
 					rewriteTaskDelegation(
 						requireRuntime().runtime.models,
@@ -975,100 +999,53 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			releaseDelegations();
 		}
 	}
-	function handleEvent(event: AgentEvent) {
+	function handleEntry(entry: EntryRecord) {
 		if (transferred) return;
-		const notification =
-			event.type === "snapshot"
-				? {
-						type: "snapshot",
-						working: Boolean(event.run),
-						model: event.agent.model ?? null,
-					}
-				: event;
-		for (const listener of listeners) listener(event.type, notification);
-		lan?.agentEvent(event);
-		if (event.type === "snapshot") working = Boolean(event.run);
-		if (event.type === "run_start") working = true;
-		if (event.type === "run_end") working = false;
-		if (event.type === "run_start") {
-			session?.agentStarted();
-			session?.resumeAgentWork();
-		}
-		if (event.type === "run_end") session?.settleAgentTurn();
-		if (event.type === "message_update")
-			for (const change of event.changes)
-				if (change.type === "text_delta")
-					session?.streamAgentDelta(change.delta);
-				else if (
-					change.type === "thinking_start" ||
-					change.type === "toolcall_start"
-				)
-					session?.resumeAgentWork();
+		for (const listener of listeners)
+			listener("message_end", { type: "message_end", entry });
+		lan?.agentEntry(entry);
 		if (
-			event.type === "message_end" &&
-			event.entry.kind === "gippity.voice.delegation" &&
-			isRecord(event.entry.data) &&
-			typeof event.entry.data["id"] === "string"
+			entry.kind === "gippity.voice.delegation" &&
+			isRecord(entry.data) &&
+			typeof entry.data["id"] === "string"
 		)
-			if (event.entry.data["callId"] === activeCallId)
-				session?.activateDelegation(event.entry.data["id"]);
+			if (entry.data["callId"] === activeCallId)
+				session?.activateDelegation(entry.data["id"]);
 			else session?.agentStarted();
-		if (event.type === "message_end")
-			for (const message of event.entry.model ?? []) {
-				if (message.role === "user" && UserEntry.is(event.entry)) {
-					const text =
-						typeof message.content === "string"
-							? message.content
-							: message.content
-									.flatMap((part) => (part.type === "text" ? [part.text] : []))
-									.join("\n");
-					session?.piInput(text, working ? "steer" : undefined);
-					session?.piUserMessage(message);
-				}
-				if (message.role !== "assistant") continue;
-				const text = message.content
-					.flatMap((part) => (part.type === "text" ? [part.text] : []))
-					.join("\n");
-				if (message.stopReason === "toolUse") {
-					session?.agentProgress(
-						text,
-						activeConfig?.voice.forwardReasoningSummaries
-							? completedVoiceReasoningSummary(message)
-							: undefined,
-					);
-				} else session?.agentResult(text, message.stopReason);
+
+		for (const message of entry.model ?? []) {
+			if (message.role === "user" && UserEntry.is(entry)) {
+				const text =
+					typeof message.content === "string"
+						? message.content
+						: message.content
+								.flatMap((part) => (part.type === "text" ? [part.text] : []))
+								.join("\n");
+				session?.piInput(text, working ? "steer" : undefined);
+				session?.piUserMessage(message);
 			}
-		if (event.type === "compaction_start" && event.reason !== "manual")
-			session?.announceCompactionStart(
-				event.reason === "overflow" ? "overflow" : "threshold",
-			);
-		if (
-			event.type === "compaction_end" &&
-			activeConfig?.voice.refreshRealtimeAfterCompaction &&
-			runtime &&
-			runtimeContext
-		) {
-			void runtime
-				.waitForTask(event.taskId as TaskId<CompactionResult>, runtimeContext)
-				.then(async (receipt) => {
-					if (receipt.state.outcome.status !== "completed") return;
-					const result = receipt.state.outcome.result;
-					if (result.submissionId !== undefined && harness && runtimeContext) {
-						const submission = await harness.submission(
-							result.submissionId,
-							runtimeContext,
-						);
-						if (
-							!submission ||
-							(await submission.wait(runtimeContext)).status !== "done"
-						)
-							return;
-					} else if (result.entryId === undefined) return;
-					return enqueue(refreshContext);
-				})
-				.catch(report);
+			if (message.role !== "assistant") continue;
+			const text = message.content
+				.flatMap((part) => (part.type === "text" ? [part.text] : []))
+				.join("\n");
+			if (message.stopReason === "toolUse") {
+				session?.agentProgress(
+					text,
+					activeConfig?.voice.forwardReasoningSummaries
+						? completedVoiceReasoningSummary(message)
+						: undefined,
+				);
+			} else session?.agentResult(text, message.stopReason);
 		}
+		// Entry placement is the completed compaction boundary, even when the
+		// entire compaction began and ended between folded watch revisions.
+		if (
+			CompactionEntry.is(entry) &&
+			activeConfig?.voice.refreshRealtimeAfterCompaction
+		)
+			void enqueue(refreshContext).catch(report);
 	}
+
 	async function ensureLan(
 		context: Context,
 		takeover?: { token: string; startup: PreparedVoiceStartup },
@@ -1095,11 +1072,13 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				context: runtimeContext!,
 				resolveAuth: () => resolveDictationAuth(runtime!.signal),
 				remoteApps,
+				onAudioDiagnostics: (diagnostics) =>
+					publish({ type: "lan-playback-diagnostics", diagnostics }),
 				...(takeover ? { takeoverToken: takeover.token } : {}),
 				startConversation: (factory, token) =>
 					startVoice(runtimeContext!, factory, true, arrival.consume(token)),
 			});
-			if (events) lan.agentEvent(events.snapshot);
+			if (events) lan.agentState(working);
 		});
 		return lan!.urls;
 	}
@@ -1843,7 +1822,12 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					event: "binding",
 					data: {
 						conversationId: runtime.conversationId,
-						model: events?.snapshot.agent.model ?? null,
+						model:
+							(
+								events?.view.docs[AgentDoc.definition.kind] as
+									| AgentState
+									| undefined
+							)?.model ?? null,
 					},
 				});
 				link.notify({

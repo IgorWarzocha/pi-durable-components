@@ -1,6 +1,6 @@
 import type { JsonValue } from "@earendil-works/chord";
-import { Type } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import { Type } from "typebox";
 import { environmentArtifactStore } from "./browser/artifact-store.ts";
 import { isRecordValue } from "./browser/parse-operation.ts";
 import { parseBrowserRequest } from "./browser/request.ts";

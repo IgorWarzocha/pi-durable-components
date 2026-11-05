@@ -1,4 +1,5 @@
-import type { Models, TSchema } from "@earendil-works/pi-ai";
+import type { Models } from "@earendil-works/pi-ai";
+import type { JsonSchema } from "@earendil-works/pi-schema";
 import { normalizeVoiceApiProvider } from "../config.ts";
 import type { CodexVoiceAuth } from "./auth.ts";
 
@@ -8,7 +9,7 @@ export interface PublicRealtimeAccess {
 			type: "function";
 			name: string;
 			description: string;
-			parameters: TSchema;
+			parameters: JsonSchema;
 		}>;
 		execute(
 			name: string,

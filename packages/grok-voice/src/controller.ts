@@ -2,12 +2,16 @@ import type { Context, JsonValue } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
-	type AgentEvent,
-	type AgentEventStream,
+	CompactionEntry,
+	type Conversation,
+	type ConversationView,
+	type ConversationWatch,
+	type EntryId,
 	type Harness,
+	LiveDoc,
+	type LiveState,
 	type TaskId,
 	type ToolExecutionResult,
-	watchEvents,
 } from "@earendil-works/pi-durable";
 import type { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
@@ -50,7 +54,11 @@ export class VoiceCall {
 	private readonly signal: AbortSignal;
 	private session: GrokSession;
 	private tools: GrokToolWireDefinition[] = [];
-	private watch: AgentEventStream | undefined;
+	private watch: ConversationWatch | undefined;
+	private observation = Promise.resolve();
+	private conversation: Conversation | undefined;
+	private observedEntry: EntryId | undefined;
+	private generationKey = "";
 	private muted = false;
 	private busy = false;
 	private ending = 0;
@@ -137,15 +145,29 @@ export class VoiceCall {
 			this.options.audio.setMuted(this.muted);
 			this.session.setMuted(this.muted);
 		}
-		this.watch = await watchEvents(
-			this.options.harness,
+		this.conversation = await this.options.harness.conversation(
 			runtime.conversationId,
 			context,
 		);
-		this.setBusy(Boolean(this.watch.snapshot.run));
-		this.partial = this.watch.snapshot.generation?.message;
-		this.watch.start(async (events) => {
-			for (const event of events) await this.event(event);
+		if (!this.conversation)
+			throw new Error("Voice conversation no longer exists");
+		this.watch = await this.conversation.watch(context);
+		this.observedEntry =
+			this.watch.value.entries.at(-1)?.id ?? this.watch.value.before;
+		const live = (this.watch.value.docs[LiveDoc.definition.kind] ??
+			{}) as LiveState;
+		this.setBusy(Boolean(live.run));
+		this.partial = live.generation?.message;
+		this.watch.start((call) => {
+			this.observation =
+				call.kind === "failed"
+					? Promise.reject(call.error)
+					: this.observe(call.value);
+			return this.observation;
+		});
+		void this.watch.closed.then((end) => {
+			if (end.kind === "failed" || end.kind === "listener_error")
+				this.options.failed(asError(end.error));
 		});
 		await this.options.audio.start({
 			onAudio: (pcm) => {
@@ -312,77 +334,79 @@ export class VoiceCall {
 		this.options.activity(busy);
 	}
 
-	private async event(event: AgentEvent): Promise<void> {
-		if (this.closed) return;
-		switch (event.type) {
-			case "snapshot":
-				this.setBusy(Boolean(event.run));
-				this.partial = event.generation?.message;
-				break;
-			case "run_start":
-				this.setBusy(true);
-				break;
-			case "run_end":
-				this.setBusy(false);
-				break;
-			case "message_start":
-				this.forwarded = 0;
-				this.partial =
-					event.message.role === "assistant"
-						? structuredClone(event.message)
-						: undefined;
-				break;
-			case "message_update":
-				for (const change of event.changes) {
-					if (change.type === "message")
-						this.partial = structuredClone(change.message);
-					else if (this.partial) {
-						if ("block" in change)
-							this.partial.content[change.contentIndex] = structuredClone(
-								change.block,
+	private async observe(view: ConversationView): Promise<void> {
+		if (this.closed || !this.conversation) return;
+		const live = (view.docs[LiveDoc.definition.kind] ?? {}) as LiveState;
+		if (live.run) this.setBusy(true);
+		const newest = view.entries.at(-1)?.id;
+		if (
+			newest !== undefined &&
+			(this.observedEntry === undefined || newest > this.observedEntry)
+		) {
+			const from = this.observedEntry;
+			let cursor: import("@earendil-works/pi-durable").Cursor | undefined;
+			do {
+				const page = await this.conversation.entries(
+					{
+						...(from === undefined ? {} : { minEntryId: from }),
+						maxEntryId: newest,
+						order: "ascending",
+					},
+					128,
+					cursor,
+					this.options.context,
+				);
+				if (this.closed) return;
+				for (const entry of page.items) {
+					if (
+						this.observedEntry !== undefined &&
+						entry.id <= this.observedEntry
+					)
+						continue;
+					this.observedEntry = entry.id;
+					for (const message of entry.model ?? [])
+						if (message.role === "assistant") this.message(message);
+					if (CompactionEntry.is(entry)) {
+						try {
+							const summary = await this.options.prepareContext();
+							if (!this.closed && summary) {
+								this.options.append("grok-realtime-context", { text: summary });
+								this.session.context(
+									`Updated continuity summary after compaction, background only:\n${summary}`,
+									false,
+								);
+							}
+						} catch (error) {
+							this.options.runtime.report(
+								new Error(
+									`Voice context refresh failed; current call retained: ${asError(error).message}`,
+								),
 							);
-						else if (change.type === "text_delta") {
-							const block = this.partial.content[change.contentIndex];
-							if (block?.type === "text") block.text += change.delta;
 						}
 					}
 				}
-				if (this.partial) this.stream(this.partial);
-				break;
-			case "message_end":
-				for (const message of event.entry.model ?? [])
-					if (message.role === "assistant") this.message(message);
-				this.partial = undefined;
-				break;
-			case "compaction_end": {
-				const receipt = await this.options.runtime.waitForTask(
-					event.taskId,
-					this.options.context,
-				);
-				if (receipt.state.outcome.status !== "completed") break;
-				try {
-					const summary = await this.options.prepareContext();
-					if (!this.closed && summary) {
-						this.options.append("grok-realtime-context", { text: summary });
-						this.session.context(
-							`Updated continuity summary after compaction, background only:\n${summary}`,
-							false,
-						);
-					}
-				} catch (error) {
-					this.options.runtime.report(
-						new Error(
-							`Voice context refresh failed; current call retained: ${asError(error).message}`,
-						),
-					);
-				}
-				break;
-			}
-			case "tool_execution_start":
-				this.options.activity(true, `Using ${event.toolName}`);
-				break;
+				cursor = page.next;
+			} while (cursor);
 		}
+		if (!live.run) this.setBusy(false);
+		const key = `${live.run?.taskId}:${live.generation?.attempt}`;
+		if (key !== this.generationKey) {
+			this.forwarded = 0;
+			this.generationKey = key;
+		}
+		this.partial = live.generation?.message;
+		if (this.partial) {
+			const text = this.partial.content
+				.flatMap((part) => (part.type === "text" ? [part.text] : []))
+				.join("\n");
+			if (this.forwarded > text.length) this.forwarded = 0;
+			this.stream(this.partial);
+		}
+		for (const tool of live.tools ?? [])
+			if (tool.status === "running")
+				this.options.activity(true, `Using ${tool.name}`);
 	}
+
 	private stream(message: AssistantMessage): void {
 		const text = message.content
 			.flatMap((part) => (part.type === "text" ? [part.text] : []))
@@ -493,6 +517,7 @@ export class VoiceCall {
 		let watchError: unknown;
 		try {
 			await this.watch?.stop();
+			await this.observation;
 		} catch (error) {
 			watchError = error;
 		}
@@ -524,6 +549,7 @@ export class VoiceCall {
 		this.playback++;
 		this.session.close();
 		await this.watch?.stop();
+		await this.observation;
 		await this.session.shutdown();
 		audio.clear();
 		audio.transfer(callbacks);

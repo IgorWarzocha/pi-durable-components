@@ -1,9 +1,9 @@
 # Grok voice for Pi Durable
 
-Realtime xAI conversation, manual dictation and HTTPS browser controls, with Durable-owned lifecycle and ordinary Durable tools. Requires Node 22.19+, Durable/Models 1.4.0 and an existing xAI credential. Voice is a transport into the selected conversation, not a replacement chat model.
+Realtime xAI conversation, manual dictation and HTTPS browser controls, with Durable-owned lifecycle and ordinary Durable tools. Requires Node 22.19+, Durable/Models 1.5.0 and an existing xAI credential. Voice is a transport into the selected conversation, not a replacement chat model.
 
 ```sh
-npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.10.0/howaboua-pi-durable-grok-voice-0.10.0.tgz
+npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-grok-voice-0.11.0.tgz
 ```
 
 ## Transcribe browser audio
@@ -42,7 +42,7 @@ With preferences enabled, `settingsContribution` exposes `howaboua.grok-voice` f
 
 Dictation returns its finalized transcript once and optionally sends it to the host's editable draft. It never submits a generation automatically. Typed requests and `send_task` use ordinary conversation admission with explicit steering and request IDs. Other provider function calls become owned Durable child tasks invoking the conversation's selected ordinary registrations, including argument validation, hooks, cancellation and replay policy. There is no Code/Notebook bridge or voice-only tool registry. `send_task`, `end_the_call`, `stay_quiet` and `work_landed` are reserved names; native xAI search also conflicts with a local `web_search` when enabled.
 
-Conversation summaries require `allowContext: true`. `contextModel: "off"` disables them. The selected Models chat model performs summarization separately from realtime voice; opaque native compaction checkpoints are rejected rather than silently omitted. Transcript and diagnostic entries are display-only. Live assistant/activity observation uses Durable's public, experimental `watchEvents` stream.
+Conversation summaries require `allowContext: true`. `contextModel: "off"` disables them. The selected Models chat model performs summarization separately from realtime voice; opaque native compaction checkpoints are rejected rather than silently omitted. Transcript and diagnostic entries are display-only. Live assistant/activity observation uses Durable's public `Conversation.watch` stream.
 
 ## Browser control and transfers
 

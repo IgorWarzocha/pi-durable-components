@@ -1,5 +1,15 @@
 # OpenAI Responses provider parity
 
+## PR #575 and released 1.5 alignment
+
+Compared read-only Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d..1eb7fb0c9424246272dc4871426ce5f719f56ca3`. Exhausted transport recovery retains a bounded excerpt of its last connection failure. Recovery-triggered aborts cannot replace that cause. Terminal API and protocol responses win over an expired recovery clock, and server advice does not inherit a stale connection failure. Error text is bounded to 4,000 characters plus its truncation notice. Existing retry counts, five-minute transport windows, shared three-minute advice budget, caller delay limits, cancellation, fallback policy and exposed-tool replay protection remain authoritative.
+
+Function calls now use released pi-ai 1.5's public `ToolCallArgumentsStream`. Each call owns its incremental parser outside assistant content. Final argument replacement and strict parsing preserve malformed-argument reporting without exposing raw argument buffers in partial messages. Grammar input appends only new text and closes separately. Initial custom input is emitted exactly once with subsequent deltas or closure. Missing final input uses the accumulated text, repeated matching closure is harmless, and rewritten final input fails visibly. Tool schemas, grammar declarations and prompt preparation are unchanged.
+
+Released pi-ai 1.5 supplies GPT-6 Astra, Sol and Luna and GPT-6.1 Sol and Terra metadata. The source's duplicate supplements and reasoning overrides are removed. Daybreak and reserve supplements and the GPT-5.6 production context bound remain local policy. This remains a native pi-ai Provider registered in Models, consumed through Durable's public APIs. No Pi extension adapter or outer harness retry classifier is reproduced.
+
+All three retained provider workflows passed on 1.5. A disposable Node probe registered the provider in actual Models against local SSE and WebSockets. Fourteen argument-stream cases covered incremental functions, complete replacement, malformed final JSON, escaped custom input, initial-only input, absent final input and conflicting closure. Six recovery cases used Node's supported timer clock over actual loopback responses to verify terminal API and protocol precedence and retained deadline causes on both transports. Further checks established one-attempt SSE exhaustion, bounded error output and the released catalogue entries. These checks prove owned protocol decisions, not live OpenAI compatibility, billing or Pi harness retry policy. No permanent tests were added. The final workspace gate passes with the approved upstream declaration exception recorded in the main parity ledger.
+
 ## PR #561 alignment
 
 Compared read-only Pi Stuff `84bd5bce60a77c4298484d4b7c810d4fe5220a1b..e4aa5bb43c560b722829a5123b3f2e05d3d9a19d`. Exhausted transient WebSocket recovery now falls back only for that request. Only upgrade-required HTTP 426 and oversized-message close 1009 select session-sticky SSE. Authentication failures remain request-local. Exposed unfinished tool calls still forbid retry and fallback, and transient interruption no longer forces the next request onto SSE.
@@ -26,7 +36,7 @@ The source's Notes namespace routing removal, saved Pi namespace-call decoding, 
 
 The reference is `packages/pi-codex-conversion/src/providers` in `IgorWarzocha/howaboua-pi-stuff` at `5dc8fa4bbded063f9c158e2af7a8a53eeaea7fbb`. The checkout was read-only. Its uncommitted context-management changes did not affect the extracted provider files. The package preserves the source MIT notices and credits the Pi-derived protocol code.
 
-This is a pi-ai 1.4.0 Provider consumed by Durable's Models collection. It is not a Pi ExtensionAPI compatibility layer. Codex remains the default. Explicit direct mode replaces the ordinary `openai` registration only in the host's Models collection.
+This is a pi-ai 1.5.0 Provider consumed by Durable's Models collection. It is not a Pi ExtensionAPI compatibility layer. Codex remains the default. Explicit direct mode replaces the ordinary `openai` registration only in the host's Models collection.
 
 ## Upstream refresh
 
