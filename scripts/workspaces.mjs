@@ -188,7 +188,44 @@ if (command === "test") {
 				"bun",
 			);
 		}
+		if (manifest.name === "@howaboua/pi-durable-sandbox") {
+			await run(
+				[
+					"build",
+					join(directory, "src/daemon.ts"),
+					"--target=node",
+					"--packages=external",
+					`--outfile=${join(directory, "dist/daemon.js")}`,
+				],
+				"bun",
+			);
+		}
 		await buildVoiceAssets(directory, manifest.name);
+		if (manifest.name === "@howaboua/pi-durable-pet") {
+			const output = join(directory, "dist/pet-web");
+			await mkdir(output, { recursive: true });
+			for (const asset of await readdir(join(directory, "src/assets")))
+				await copyFile(
+					join(directory, "src/assets", asset),
+					join(output, asset),
+				);
+			const pet = join(directory, "dist/pets/clawa");
+			await mkdir(pet, { recursive: true });
+			for (const asset of ["pet.json", "spritesheet.webp"])
+				await copyFile(
+					join(directory, "src/pets/clawa", asset),
+					join(pet, asset),
+				);
+			await run(
+				[
+					"build",
+					join(directory, "src/web/main.ts"),
+					"--target=browser",
+					`--outfile=${join(output, "app.js")}`,
+				],
+				"bun",
+			);
+		}
 		if (manifest.name === "@howaboua/pi-durable-context") {
 			await run(
 				[
@@ -255,6 +292,18 @@ if (command === "test") {
 		const [pack] = JSON.parse(output);
 		const paths = new Set(pack.files.map((file) => file.path));
 		await checkVoiceAssets(directory, manifest.name, paths);
+		if (manifest.name === "@howaboua/pi-durable-pet")
+			for (const asset of [
+				"pet-web/index.html",
+				"pet-web/app.js",
+				"pet-web/styles.css",
+				"pet-web/pet-icon.svg",
+				"pet-web/pet.webmanifest",
+				"pets/clawa/pet.json",
+				"pets/clawa/spritesheet.webp",
+			])
+				if (!paths.has("dist/" + asset))
+					throw new Error(`Pet package is missing ${asset}`);
 		for (const required of [
 			"README.md",
 			"LICENSE",
@@ -321,6 +370,10 @@ if (command === "test") {
 		}
 		if (manifest.name === "@howaboua/pi-durable-context")
 			expectedJavaScript.add("dist/history-search-worker.js");
+		if (manifest.name === "@howaboua/pi-durable-sandbox")
+			expectedJavaScript.add("dist/daemon.js");
+		if (manifest.name === "@howaboua/pi-durable-pet")
+			expectedJavaScript.add("dist/pet-web/app.js");
 		if (manifest.name === "@howaboua/pi-durable-ts-notebook")
 			expectedJavaScript.add("dist/worker.js");
 		const actualJavaScript = [...paths].filter((path) => path.endsWith(".js"));

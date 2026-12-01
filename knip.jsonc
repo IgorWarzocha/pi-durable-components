@@ -60,12 +60,26 @@
 			// execution/src is internal source compiled into this public package.
 			"ignoreDependencies": ["@earendil-works/pi-schema"]
 		},
+		"packages/live-voice": {
+			"entry": [],
+			"project": ["src/**/*.ts"],
+			// The shared nested dispatch bundled into this package uses pi-schema.
+			"ignoreDependencies": ["@earendil-works/pi-schema"]
+		},
 		"packages/sites": {
 			"entry": [],
 			"project": ["src/**/*.ts"]
 		},
+		"packages/pet": {
+			"entry": ["src/web/main.ts"],
+			"project": ["src/**/*.ts"]
+		},
 		"packages/settings": {
 			"entry": [],
+			"project": ["src/**/*.ts"]
+		},
+		"packages/sandbox": {
+			"entry": ["src/daemon.ts"],
 			"project": ["src/**/*.ts"]
 		},
 		"packages/nested-agents-md": {
