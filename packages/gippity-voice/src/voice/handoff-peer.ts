@@ -1,4 +1,5 @@
 import type { GippityControlConfig } from "../config.ts";
+import { CANCELLED, interruptible } from "./cancellation.ts";
 import {
 	type CodexRealtimePeer,
 	type CodexRealtimePeerEvent,
@@ -6,6 +7,7 @@ import {
 } from "./conversation/peer.ts";
 import type { TransferredVoiceControls } from "./handoff-contract.ts";
 import {
+	asError,
 	type HandoffNotification,
 	isRecord,
 	type VoiceHandoffLink,
@@ -38,6 +40,7 @@ export class HandoffAudioHost {
 		| {
 				generation: number;
 				peer: CodexRealtimePeer;
+				abort: AbortController;
 				removeEvent(): void;
 				removeExit(): void;
 		  }
@@ -85,7 +88,7 @@ export class HandoffAudioHost {
 		this.released = true;
 	}
 
-	async start(): Promise<{ generation: number; sdp: string }> {
+	async start() {
 		if (this.closed || !this.released || this.current || this.starting)
 			throw new Error("The source audio endpoint is not ready for a new call");
 		this.starting = true;
@@ -102,12 +105,18 @@ export class HandoffAudioHost {
 					this.link.notify({ type: "peer.event", generation, event });
 			});
 			const removeExit = peer.onExit((error) => this.link.fail(error));
-			this.current = { generation, peer, removeEvent, removeExit };
+			this.current = {
+				generation,
+				peer,
+				abort: new AbortController(),
+				removeEvent,
+				removeExit,
+			};
 			this.captured.transferred(peer, this.controls);
 			const sdp = await this.captured.start(peer);
 			if (this.closed || this.current?.generation !== generation)
 				throw new Error("Voice transfer cancelled");
-			return { generation, sdp };
+			return { generation, sdp, finishPlayback: true };
 		} finally {
 			this.starting = false;
 		}
@@ -118,6 +127,21 @@ export class HandoffAudioHost {
 			throw new Error("Invalid voice peer close");
 		if (value["generation"] !== this.current?.generation) return;
 		await this.closeCurrent();
+	}
+
+	async finishPlayback(value: unknown) {
+		const owner = this.current;
+		if (!owner || !isRecord(value) || value["generation"] !== owner.generation)
+			throw new Error("Voice playback owner changed");
+		try {
+			await owner.peer.finishPlayback?.(owner.abort.signal);
+			return { sealed: owner.peer.playbackSealed === true };
+		} catch (error) {
+			return {
+				sealed: owner.peer.playbackSealed === true,
+				error: asError(error).message.slice(0, 4000),
+			};
+		}
 	}
 
 	command(
@@ -143,14 +167,18 @@ export class HandoffAudioHost {
 	async close(error: Error): Promise<void> {
 		if (this.closed) return;
 		this.closed = true;
-		await this.closeCurrent();
-		await this.captured.finished(this.lastPeer, error);
+		try {
+			await this.closeCurrent();
+		} finally {
+			await this.captured.finished(this.lastPeer, error);
+		}
 	}
 
 	private async closeCurrent(): Promise<void> {
 		const current = this.current;
 		this.current = undefined;
 		if (!current) return;
+		current.abort.abort();
 		current.removeEvent();
 		current.removeExit();
 		await current.peer.close();
@@ -165,6 +193,8 @@ export class HandoffRemotePeer implements CodexRealtimePeer {
 	>();
 	private readonly exitListeners = new Set<(error: Error) => void>();
 	private generation: number | undefined;
+	private sealed = false;
+	private canFinishPlayback = false;
 	private starting: Promise<string> | undefined;
 	private closed = false;
 
@@ -198,6 +228,7 @@ export class HandoffRemotePeer implements CodexRealtimePeer {
 		)
 			throw new Error("Source audio did not return a valid voice offer");
 		this.generation = result["generation"];
+		this.canFinishPlayback = result["finishPlayback"] === true;
 		return result["sdp"];
 	}
 	applyAnswer(sdp: string): void {
@@ -212,6 +243,32 @@ export class HandoffRemotePeer implements CodexRealtimePeer {
 	setSpeakerSuppressed(suppressed: boolean): void {
 		this.command("suppress", suppressed);
 	}
+	get playbackSealed(): boolean {
+		return this.sealed;
+	}
+
+	async finishPlayback(signal: AbortSignal): Promise<void> {
+		signal.throwIfAborted();
+		if (this.closed || this.generation === undefined)
+			throw new Error("Voice peer is not connected");
+		// Older source hosts do not recognise peer.finish and close on unknown methods.
+		if (!this.canFinishPlayback) return;
+		const result = await interruptible(
+			this.link.request("peer.finish", { generation: this.generation }),
+			signal,
+		);
+		if (result === CANCELLED) throw new Error("Playback wait cancelled");
+		if (
+			!isRecord(result) ||
+			typeof result["sealed"] !== "boolean" ||
+			(result["error"] !== undefined &&
+				(typeof result["error"] !== "string" || result["error"].length > 4000))
+		)
+			throw new Error("Source audio did not confirm playback completion");
+		this.sealed = result["sealed"];
+		if (typeof result["error"] === "string") throw new Error(result["error"]);
+	}
+
 	private command(command: string, value: unknown): void {
 		if (this.closed) return;
 		if (this.generation === undefined)

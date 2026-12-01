@@ -1,5 +1,5 @@
+import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { GippityControlConfig } from "../../config.ts";
-import { deferred } from "../../deferred.ts";
 import type { GippityAudioHost } from "../../host.ts";
 import { VoiceHelperClient, type VoiceHelperEvent } from "../helper.ts";
 import type {

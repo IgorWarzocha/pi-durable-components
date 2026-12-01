@@ -1,4 +1,4 @@
-export const GROK_AUDIO_WORKLET = String.raw`
+export const PCM_AUDIO_WORKLET = String.raw`
 const TARGET_RATE = 24000;
 const CAPTURE_FRAME_SAMPLES = 480;
 

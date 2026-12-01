@@ -5,8 +5,10 @@ type RequestMethod =
 	| "session.stop"
 	| "session.start"
 	| "lan.verify"
+	| "browser.verify"
 	| "peer.start"
 	| "peer.close"
+	| "peer.finish"
 	| "session.send"
 	| "session.rpc";
 export type HandoffNotification =
@@ -287,10 +289,12 @@ function isStage(value: unknown): value is Stage {
 function isRequestMethod(value: unknown): value is RequestMethod {
 	return (
 		value === "lan.verify" ||
+		value === "browser.verify" ||
 		value === "session.stop" ||
 		value === "session.start" ||
 		value === "peer.start" ||
 		value === "peer.close" ||
+		value === "peer.finish" ||
 		value === "session.send" ||
 		value === "session.rpc"
 	);

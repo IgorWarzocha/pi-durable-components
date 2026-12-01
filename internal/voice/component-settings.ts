@@ -1,9 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { GrokRealtimeConfig } from "./config.ts";
 
 /** Pure construction; the original controller owns settings operation ordering. */
-export function componentSettings(directory: string, initial: unknown) {
+export function componentSettings<T>(directory: string, initial: T) {
 	if (!isAbsolute(directory))
 		throw new Error("Voice state requires an authorised absolute directory");
 	const file = join(directory, "settings.json");
@@ -21,7 +20,7 @@ export function componentSettings(directory: string, initial: unknown) {
 				throw error;
 			}
 		},
-		async save(config: GrokRealtimeConfig) {
+		async save(config: T) {
 			await mkdir(directory, { recursive: true });
 			await writeFile(`${file}.tmp`, JSON.stringify(config), { mode: 0o600 });
 			await rename(`${file}.tmp`, file);

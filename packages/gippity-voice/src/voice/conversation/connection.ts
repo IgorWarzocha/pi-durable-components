@@ -1,6 +1,6 @@
 import { FormData } from "undici";
+import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { GippityControlConfig } from "../../config.ts";
-import { deferred } from "../../deferred.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
 import {

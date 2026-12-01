@@ -12,11 +12,14 @@ export function createRealtimeAccess(
 		context: { signal: AbortSignal; callId: string },
 	) => Promise<ToolExecutionResult>,
 ): PublicRealtimeAccess {
-	const tools = agent.tools.filter(
-		(tool) =>
-			!readToolContract(tool).nativeOnly &&
-			agent.callable.some((candidate) => candidate.name === tool.name),
-	);
+	const tools = agent.tools.filter((tool) => {
+		const contract = readToolContract(tool);
+		return (
+			!contract.nativeOnly &&
+			!contract.nestedHidden &&
+			agent.callable.some((candidate) => candidate.name === tool.name)
+		);
+	});
 	const selected = new Set<string>();
 	for (const tool of tools) {
 		if (

@@ -1,4 +1,5 @@
-import type { AudioCallbacks, RealtimeAudio } from "./audio.ts";
+import type { Pcm24Audio as RealtimeAudio } from "@howaboua/pi-durable-components";
+import type { AudioCallbacks } from "./handoff-contract.ts";
 import {
 	decodePcm,
 	type HandoffNotification,
@@ -55,8 +56,10 @@ export class HandoffAudio implements RealtimeAudio {
 	}
 	private async closeCurrent(): Promise<void> {
 		if (this.closed) return;
+		const started = this.callbacks !== undefined;
 		this.callbacks = undefined;
 		if (this.preserveLink) {
+			if (!started) return;
 			this.paused = true;
 			await this.link.request("audio.close");
 		} else {

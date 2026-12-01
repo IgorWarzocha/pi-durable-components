@@ -1,4 +1,4 @@
-import { deferred } from "../../deferred.ts";
+import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { WebSocketLike } from "../../openai/types.ts";
 import {
 	closeWebSocketSilently,

@@ -1,0 +1,12 @@
+Gemini Live WebSocket, session resumption, function receipts, PCM conversion
+and Transcribe Live adapted from @howaboua/pi-live-voice, copyright Igor
+Warzocha, MIT.
+The browser SDK and shared draft are derived from the same upstream
+Live Voice and GipPity implementations.
+Source: https://github.com/IgorWarzocha/howaboua-agent-stuff
+Revision: e1730759db35bf454d0c86c34a80e63129dd929f
+
+Shared browser PCM worklet and media endpoint derive from @howaboua/pi-grok-realtime,
+copyright Igor Warzocha, MIT.
+Source: https://github.com/IgorWarzocha/howaboua-pi-stuff
+Revision: c988e233932ee8604dff64f59b15618f32b81323

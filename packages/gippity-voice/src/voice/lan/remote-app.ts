@@ -1,4 +1,4 @@
-import { remoteJsonValue } from "./remote-json.ts";
+import { remoteJsonValue } from "../../../../../internal/voice/remote-json.ts";
 
 export interface GippityRemoteAppProvider {
 	id: string;

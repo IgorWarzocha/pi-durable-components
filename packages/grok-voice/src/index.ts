@@ -17,6 +17,24 @@ import {
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { createSettingsContribution } from "../../../internal/settings/index.ts";
+import type { BrowserVoiceProvider } from "../../../internal/voice/browser-provider.ts";
+import {
+	createContextPreparer,
+	type VoiceRuntime,
+} from "../../../internal/voice/context.ts";
+import { HandoffAudio } from "../../../internal/voice/handoff-audio.ts";
+import type {
+	CapturedHandoff,
+	TransferredVoiceControls,
+	VoiceHandoffChannel,
+} from "../../../internal/voice/handoff-contract.ts";
+import { startVoiceDeparture } from "../../../internal/voice/handoff-departure.ts";
+import {
+	asError,
+	isRecord,
+	VoiceHandoffLink,
+} from "../../../internal/voice/handoff-wire.ts";
+import { SwitchableAudio } from "../../../internal/voice/switchable-audio.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
 import type { RealtimeAudio } from "./audio.ts";
 import {
@@ -26,27 +44,22 @@ import {
 	SPEEDS,
 	VOICES,
 } from "./config.ts";
-import { createContextPreparer, type VoiceRuntime } from "./context.ts";
 import { VoiceCall } from "./controller.ts";
 import { type Deferred, deferred } from "./deferred.ts";
 import { GrokDictationController } from "./dictation.ts";
-import { HandoffAudio } from "./handoff-audio.ts";
-import type {
-	CapturedHandoff,
-	TransferredVoiceControls,
-	VoiceHandoffChannel,
-} from "./handoff-contract.ts";
-import { startVoiceDeparture } from "./handoff-departure.ts";
-import { asError, isRecord, VoiceHandoffLink } from "./handoff-wire.ts";
 import type { GrokHostCapabilities, GrokVoiceOptions } from "./host.ts";
 import { startLan as openLan } from "./lan/server.ts";
+import { grokBrowserFields } from "./lan/settings.ts";
 import { DEFAULT_THEME } from "./lan/theme.ts";
 import { grokSettingsDefinition } from "./preferences.ts";
 import { appendVoiceInstructions } from "./prompt.ts";
 import { RetainedVoiceCall } from "./retained-call.ts";
-import { SwitchableAudio } from "./switchable-audio.ts";
 
 export type { DictationReadiness } from "../../../internal/buffered-dictation.ts";
+export type {
+	TransferredVoiceControls,
+	VoiceHandoffChannel,
+} from "../../../internal/voice/handoff-contract.ts";
 export { listAudioDevices } from "./audio/devices.ts";
 export { audioHelperUrl, type NativeAudioProcess } from "./audio/helper.ts";
 export { NativeAudio } from "./audio/native.ts";
@@ -67,10 +80,6 @@ export {
 	VOICES,
 } from "./config.ts";
 export type {
-	TransferredVoiceControls,
-	VoiceHandoffChannel,
-} from "./handoff-contract.ts";
-export type {
 	AudioLease,
 	GrokHostCapabilities,
 	GrokVoiceOptions,
@@ -85,6 +94,8 @@ type Request = {
 	conversationId: ConversationId;
 	id: TaskId<Result> | undefined;
 	audio?: RealtimeAudio;
+	browserOwner?: RealtimeAudio;
+	browserEnvironmentId?: string;
 	ready: Deferred<void>;
 	closed: Deferred<void>;
 	ended: Deferred<void>;
@@ -294,6 +305,11 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 				let clean = false;
 				try {
 					const grant = await capabilities(runtime, context);
+					if (
+						request.browserEnvironmentId &&
+						request.browserEnvironmentId !== grant.environmentId
+					)
+						throw new Error("Browser audio and Grok must share a namespace");
 					await refreshSettings();
 					if (request.arrival) {
 						if (!grant.handoff)
@@ -650,15 +666,28 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 		context: Context,
 		mode: Input["mode"],
 		audio?: RealtimeAudio,
-	): Promise<void> {
+		browserEnvironmentId?: string,
+	): Promise<Request> {
+		if (browserEnvironmentId && (active || listener || pendingStarts))
+			throw new Error("Grok voice or LAN is already active");
 		pendingStarts++;
 		const expected = ++generation;
 		return serialize(async () => {
+			context.abortSignal?.throwIfAborted();
+			if (
+				browserEnvironmentId &&
+				(active || listener || expected !== generation)
+			)
+				throw new Error("Grok voice or LAN is already active");
 			if (active) await abortRequest(active);
 			await dictation.cancel();
 			if (expected !== generation) throw new Error("Grok startup cancelled");
 			const requestId = crypto.randomUUID();
 			const request = makeRequest(harness, conversationId, audio);
+			if (browserEnvironmentId) {
+				request.browserEnvironmentId = browserEnvironmentId;
+				if (audio) request.browserOwner = audio;
+			}
 			requests.set(requestId, request);
 			active = request;
 			try {
@@ -688,6 +717,7 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 				}
 				throw error;
 			}
+			return request;
 		}).finally(() => {
 			pendingStarts--;
 		});
@@ -846,7 +876,7 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 												BACKGROUND_CONTEXT,
 												"voice",
 												audio,
-											),
+											).then(() => {}),
 							startDictation: (audio) =>
 								begin(
 									request.harness,
@@ -854,7 +884,7 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 									BACKGROUND_CONTEXT,
 									"dictation",
 									audio,
-								),
+								).then(() => {}),
 							finishDictation,
 							cancelDictation: stop,
 							cancelStartup: () => {
@@ -996,6 +1026,104 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 			);
 		},
 	});
+	async function arrive(
+		harness: Harness,
+		conversationId: ConversationId,
+		channel: VoiceHandoffChannel,
+		continuity: string,
+		context: Context,
+		browser?: { audio: RealtimeAudio; environmentId: string },
+	) {
+		if (Buffer.byteLength(continuity) > 64 * 1024)
+			throw new Error("Voice arrival context is too large");
+		const previous = active;
+		const returning = Boolean(previous?.transferred && !previous.binding?.call);
+		if ((active && !returning) || pendingStarts || departing)
+			throw new Error("Grok voice or dictation is already active or preparing");
+		const requestId = crypto.randomUUID();
+		const request = makeRequest(harness, conversationId);
+		if (browser) {
+			request.browserOwner = browser.audio;
+			request.browserEnvironmentId = browser.environmentId;
+		}
+		request.arrival = { channel, continuity };
+		if (returning && previous) request.sourceOwner = previous;
+		active = request;
+		requests.set(requestId, request);
+		try {
+			request.id = await harness.commit(
+				(tx) =>
+					tx.createTask(
+						service,
+						{ requestId, mode: "voice" },
+						{
+							conversationId,
+							ownership: { kind: "conversation" },
+							background: true,
+						},
+					),
+				context,
+			);
+			request.created.resolve(request.id);
+			harness.resume();
+			await awaitWithContext(request.ready.promise, context);
+		} catch (error) {
+			try {
+				channel.send({ type: "failure", message: asError(error).message });
+			} catch (sendError) {
+				options.report?.(sendError);
+			} finally {
+				channel.close();
+			}
+			if (request.id !== undefined) await abortRequest(request);
+			else {
+				request.created.reject(error);
+				request.closed.resolve();
+				requests.delete(requestId);
+				if (active === request) active = undefined;
+			}
+			if (previous && [...requests.values()].includes(previous)) {
+				active = previous;
+				setStatus("transferred");
+			}
+			throw error;
+		}
+		return request;
+	}
+	function browserSession(request: Request, mode: Input["mode"]) {
+		const owns = () => {
+			if (active !== request) throw new Error("Grok browser session ended");
+		};
+		return {
+			state: () =>
+				active !== request
+					? { status: "idle", muted: false }
+					: {
+							status:
+								mode === "dictation" ? dictation.state().status : view.status,
+							muted: view.muted,
+							transcript: dictation.state().text,
+						},
+			mute(muted: boolean) {
+				owns();
+				component.mute(muted);
+			},
+			async send(text: string) {
+				owns();
+				await send(text);
+			},
+			async finish() {
+				owns();
+				return finishDictation();
+			},
+			async depart(channel: VoiceHandoffChannel): Promise<void> {
+				owns();
+				return component.handoff.depart(channel, { transport: "pcm24" });
+			},
+			close: () => abortRequest(request),
+		};
+	}
+
 	const component = {
 		extension: defineExtension({
 			name,
@@ -1005,6 +1133,85 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 		settings: () => ({ ...config }),
 		settingsContribution,
 		configure,
+		browserProvider: {
+			async arrive(input) {
+				if (
+					listener ||
+					(active &&
+						(active.harness !== input.harness ||
+							active.conversationId !== input.conversationId ||
+							active.browserOwner !== input.audio))
+				)
+					throw new Error("Browser handoff is outside this Grok conversation");
+				const request = await arrive(
+					input.harness,
+					input.conversationId,
+					input.channel,
+					input.continuity,
+					input.context,
+					input,
+				);
+				return browserSession(request, "voice");
+			},
+			settings: {
+				async read(scope) {
+					if (
+						options.capabilities(scope.environment)?.environmentId !==
+						scope.environment.id
+					)
+						throw new Error(
+							"Browser settings and Grok must share a granted namespace",
+						);
+					await settingsOperation;
+					await refreshSettings();
+					return {
+						scope:
+							options.preferences?.writeScope ??
+							(options.settings ? "Application settings" : "This instance"),
+						fields: grokBrowserFields(
+							config,
+							options.allowContext
+								? scope.models
+										.getModels()
+										.map((model) => `${model.provider}/${model.id}`)
+								: undefined,
+						),
+					};
+				},
+				async write(scope, patch) {
+					if (
+						options.capabilities(scope.environment)?.environmentId !==
+						scope.environment.id
+					)
+						throw new Error(
+							"Browser settings and Grok must share a granted namespace",
+						);
+					const fields = grokBrowserFields(
+						config,
+						options.allowContext ? [] : undefined,
+					);
+					if (
+						Object.keys(patch).some(
+							(name) => !fields.some((field) => field.name === name),
+						)
+					)
+						throw new Error("Grok browser setting is not granted");
+					scope.signal.throwIfAborted();
+					await configure(scope.models, patch);
+				},
+			},
+			async open(input) {
+				const request = await begin(
+					input.harness,
+					input.conversationId,
+					input.context,
+					input.mode,
+					input.audio,
+					input.environmentId,
+				);
+				return browserSession(request, input.mode);
+			},
+		} satisfies BrowserVoiceProvider,
 		async loadSettings() {
 			await refreshSettings();
 			publish();
@@ -1022,12 +1229,12 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 						active.binding?.stopped &&
 						active.startCall
 					? active.startCall()
-					: begin(harness, conversationId, context, "voice"),
+					: begin(harness, conversationId, context, "voice").then(() => {}),
 		startDictation: (
 			harness: Harness,
 			conversationId: ConversationId,
 			context: Context,
-		) => begin(harness, conversationId, context, "dictation"),
+		) => begin(harness, conversationId, context, "dictation").then(() => {}),
 		finishDictation,
 		cancelDictation: stop,
 		stop: stopCall,
@@ -1157,58 +1364,7 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 				continuity: string,
 				context: Context,
 			): Promise<void> {
-				if (Buffer.byteLength(continuity) > 64 * 1024)
-					throw new Error("Voice arrival context is too large");
-				const previous = active;
-				const returning = Boolean(
-					previous?.transferred && !previous.binding?.call,
-				);
-				if ((active && !returning) || pendingStarts || departing)
-					throw new Error(
-						"Grok voice or dictation is already active or preparing",
-					);
-				const requestId = crypto.randomUUID();
-				const request = makeRequest(harness, conversationId);
-				request.arrival = { channel, continuity };
-				if (returning && previous) request.sourceOwner = previous;
-				active = request;
-				requests.set(requestId, request);
-				try {
-					request.id = await harness.commit(
-						(tx) =>
-							tx.createTask(
-								service,
-								{ requestId, mode: "voice" },
-								{
-									conversationId,
-									ownership: { kind: "conversation" },
-									background: true,
-								},
-							),
-						context,
-					);
-					request.created.resolve(request.id);
-					harness.resume();
-					await awaitWithContext(request.ready.promise, context);
-				} catch (error) {
-					try {
-						channel.send({ type: "failure", message: asError(error).message });
-					} finally {
-						channel.close();
-					}
-					if (request.id !== undefined) await abortRequest(request);
-					else {
-						request.created.reject(error);
-						request.closed.resolve();
-						requests.delete(requestId);
-						if (active === request) active = undefined;
-					}
-					if (previous && [...requests.values()].includes(previous)) {
-						active = previous;
-						setStatus("transferred");
-					}
-					throw error;
-				}
+				await arrive(harness, conversationId, channel, continuity, context);
 			},
 		},
 		async startLan(
@@ -1216,7 +1372,10 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 			conversationId: ConversationId,
 			context: Context,
 		): Promise<string[]> {
-			if (listener) throw new Error("Grok LAN control is already active");
+			if (listener || active?.browserEnvironmentId)
+				throw new Error(
+					"Grok LAN control or shared browser voice is already active",
+				);
 			const requestId = crypto.randomUUID();
 			const request = makeRequest(harness, conversationId);
 			listener = request;

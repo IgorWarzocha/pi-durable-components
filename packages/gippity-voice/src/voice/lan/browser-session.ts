@@ -1,11 +1,12 @@
 import { WebSocket } from "ws";
+import type { LanVoiceDraftSelection } from "../../../../../internal/voice/lan-draft.ts";
 import type {
 	LanPlaybackDiagnostics,
 	LanVoiceBrowserConnections,
 } from "./browser-connections.ts";
 import { errorMessage } from "./browser-wire.ts";
-import type { LanVoiceDraftSelection } from "./draft.ts";
 import { MicrophoneLevelMonitor } from "./microphone-level.ts";
+import { LanPlaybackDrain } from "./playback-drain.ts";
 
 export type LanVoiceBrowserMode = "conversation" | "dictation";
 
@@ -22,6 +23,7 @@ type LanVoiceBrowserState =
 			clientId: string;
 			socket: WebSocket;
 			mode: LanVoiceBrowserMode;
+			playbackDrain: boolean;
 	  }
 	| { type: "closed" };
 
@@ -54,6 +56,7 @@ export class LanVoiceBrowserSession {
 		| { clientId: string; promise: Promise<boolean> }
 		| undefined;
 	private conversationSpeakerSuppressed = false;
+	private readonly playbackDrain = new LanPlaybackDrain();
 	private readonly microphoneLevel: MicrophoneLevelMonitor;
 
 	constructor(
@@ -85,6 +88,7 @@ export class LanVoiceBrowserSession {
 
 	setConversationSpeakerSuppressed(suppressed: boolean): void {
 		if (this.conversationSpeakerSuppressed === suppressed) return;
+		this.playbackDrain.cancel();
 		this.conversationSpeakerSuppressed = suppressed;
 		const active = this.state;
 		if (active.type === "active" && active.mode === "conversation") {
@@ -95,6 +99,30 @@ export class LanVoiceBrowserSession {
 		}
 	}
 
+	drainPlayback(signal: AbortSignal, seal: () => Promise<void>): Promise<void> {
+		const active = this.state;
+		if (
+			active.type !== "active" ||
+			active.mode !== "conversation" ||
+			!active.playbackDrain ||
+			!this.connections.isCurrentAudio(active.clientId, active.socket)
+		)
+			throw new Error(
+				"This voice device cannot confirm playback; update or reconnect it, or use Stop",
+			);
+		return this.playbackDrain.wait(active.socket, signal, seal);
+	}
+
+	acknowledgePlayback(socket: WebSocket, id: string): void {
+		if (this.conversationSocket === socket)
+			this.playbackDrain.acknowledge(socket, id);
+	}
+
+	replaceSocket(clientId: string, socket: WebSocket): void {
+		if (this.conversationSocket === socket) this.playbackDrain.cancel();
+		this.releaseStarting(clientId, socket);
+	}
+
 	release(
 		clientId: string,
 		socket?: WebSocket,
@@ -103,6 +131,13 @@ export class LanVoiceBrowserSession {
 		if (terminateConversation && this.stopCompletion?.clientId === clientId)
 			return this.stopCompletion.promise;
 		const starting = this.state;
+		if (
+			starting.type === "active" &&
+			starting.mode === "conversation" &&
+			starting.clientId === clientId &&
+			(!socket || starting.socket === socket)
+		)
+			this.playbackDrain.cancel();
 		const ownsConversation =
 			this.conversationOwnerId === clientId &&
 			(!socket ||
@@ -179,6 +214,7 @@ export class LanVoiceBrowserSession {
 		socket: WebSocket,
 		mode: LanVoiceBrowserMode,
 		takeoverToken?: string,
+		playbackDrain = false,
 	): Promise<void> {
 		const starting = this.state.type === "starting" ? this.state : undefined;
 		if (
@@ -208,6 +244,7 @@ export class LanVoiceBrowserSession {
 				previous.mode === mode
 			)
 				return;
+			this.playbackDrain.cancel();
 			this.state = { type: "idle" };
 			if (previous?.mode === "conversation") this.microphoneLevel.reset();
 			if (previous && previous.socket !== socket) {
@@ -249,7 +286,7 @@ export class LanVoiceBrowserSession {
 				if (mode === "dictation") await this.options.cancelDictation(clientId);
 				return;
 			}
-			this.state = { type: "active", clientId, socket, mode };
+			this.state = { type: "active", clientId, socket, mode, playbackDrain };
 			if (mode === "conversation")
 				await this.options.onConversationActivity(true);
 			socket.send(
@@ -325,6 +362,7 @@ export class LanVoiceBrowserSession {
 	}
 
 	async close(): Promise<void> {
+		this.playbackDrain.cancel();
 		const active = this.state;
 		if (active.type === "closed") {
 			await this.operation;

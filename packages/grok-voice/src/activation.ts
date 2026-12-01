@@ -10,7 +10,7 @@ import {
 	pcm24AudioCapability,
 	stateCapability,
 } from "@howaboua/pi-durable-components";
-import { componentSettings } from "./component-settings.ts";
+import { componentSettings } from "../../../internal/voice/component-settings.ts";
 import { DEFAULT_CONFIG, normalizeConfig } from "./config.ts";
 import type { GrokVoiceOptions } from "./host.ts";
 import { createGrokVoice } from "./index.ts";

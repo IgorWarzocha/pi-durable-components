@@ -13,16 +13,16 @@ import {
 	type TaskId,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
+import type { VoiceRuntime } from "../../../internal/voice/context.ts";
+import type { SwitchableAudio } from "../../../internal/voice/switchable-audio.ts";
 import type { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
 import type { AudioCallbacks, RealtimeAudio } from "./audio.ts";
 import type { GrokRealtimeConfig } from "./config.ts";
-import type { VoiceRuntime } from "./context.ts";
 import { resolveConnection } from "./credentials.ts";
 import type { GrokSocketFactory } from "./host.ts";
 import { completedVoiceReasoningSummary } from "./reasoning-summary.ts";
 import { GrokSession } from "./session.ts";
-import type { SwitchableAudio } from "./switchable-audio.ts";
 import type { GrokToolWireDefinition } from "./tools.ts";
 
 export interface PreparedVoice {
@@ -95,8 +95,10 @@ export class VoiceCall {
 		const { runtime, context, config } = this.options;
 		const agent = await runtime.agent(context);
 		for (const tool of agent.tools) {
+			const contract = readToolContract(tool);
 			if (
-				readToolContract(tool).nativeOnly ||
+				contract.nativeOnly ||
+				contract.nestedHidden ||
 				!agent.callable.some((candidate) => candidate.name === tool.name)
 			)
 				continue;

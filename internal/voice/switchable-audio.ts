@@ -1,10 +1,11 @@
-import type { AudioCallbacks, RealtimeAudio } from "./audio.ts";
+import type { Pcm24Audio } from "@howaboua/pi-durable-components";
+import type { AudioCallbacks } from "./handoff-contract.ts";
 
 /** The departure task continues owning the real capture/playout process during transfer. */
-export class SwitchableAudio implements RealtimeAudio {
-	private readonly audio: RealtimeAudio;
+export class SwitchableAudio implements Pcm24Audio {
+	private readonly audio: Pcm24Audio;
 	private callbacks: AudioCallbacks | undefined;
-	constructor(audio: RealtimeAudio) {
+	constructor(audio: Pcm24Audio) {
 		this.audio = audio;
 	}
 	async start(callbacks: AudioCallbacks): Promise<void> {

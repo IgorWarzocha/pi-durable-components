@@ -1,5 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { deferred } from "../deferred.ts";
+import { deferred } from "../../../../internal/voice/deferred.ts";
 import type { GippityAudioHost } from "../host.ts";
 import {
 	BoundedJsonlReader,

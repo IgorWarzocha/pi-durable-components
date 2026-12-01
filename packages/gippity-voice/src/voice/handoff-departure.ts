@@ -1,3 +1,4 @@
+import type { BrowserDeparture } from "../../../../internal/voice/browser-provider.ts";
 import type {
 	TransferredVoiceControls,
 	VoiceHandoffChannel,
@@ -16,6 +17,7 @@ export function startVoiceDeparture(options: {
 	onReleased(controls: TransferredVoiceControls): void;
 	onClosed(error: Error): void;
 	signal?: AbortSignal;
+	browser?: { transfer: BrowserDeparture; release(): Promise<void> };
 	lanTakeover?(
 		offer: LanTakeoverOffer | undefined,
 		releaseAudio: (beforeStop?: () => Promise<void>) => Promise<void>,
@@ -39,6 +41,7 @@ export function startVoiceDeparture(options: {
 			if (!audio) throw new Error("Source audio is not ready");
 			if (method === "peer.start") return audio.start();
 			if (method === "peer.close") return audio.closePeer(value);
+			if (method === "peer.finish") return audio.finishPlayback(value);
 			throw new Error(
 				"Voice control was sent to the audio host instead of the selected session",
 			);
@@ -99,6 +102,32 @@ export function startVoiceDeparture(options: {
 				link.waitFor("prepared"),
 				options.waitForSettled(abort.signal),
 			]);
+			if (options.browser) {
+				const offer = await options.browser.transfer.authorize(
+					isRecord(prepared) ? prepared["browserTakeover"] : undefined,
+					(proof) => link.request("browser.verify", proof),
+				);
+				await audio.release(abort.signal, () =>
+					options.browser!.transfer.acknowledge(offer, abort.signal),
+				);
+				await options.browser.release();
+				link.stage("activate", {
+					inputMuted: audio.inputMuted,
+					alternateVoice: !options.captured.alternateVoice,
+					browserTakeover: offer.path,
+				});
+				const active = await link.waitFor("active");
+				if (!isRecord(active) || active["browserTakeover"] !== true)
+					throw new Error("Destination did not confirm the browser listener");
+				takenOver = true;
+				link.close();
+				await cleanup;
+				return;
+			}
+			if (isRecord(prepared) && prepared["browserTakeover"] !== undefined)
+				throw new Error(
+					"This source cannot move its paired browser to the destination",
+				);
 			if (options.lanTakeover) {
 				const offered = isRecord(prepared)
 					? prepared["lanTakeover"]

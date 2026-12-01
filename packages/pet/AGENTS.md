@@ -1,0 +1,2 @@
+- Read user pet files through the selected host's bounded reader. Serve only the validated image bytes captured during loading. Never serve files from the user pet root by URL or run its code.
+- Reactions and tool activity belong to the mounted conversation only. Publish through its granted app channel, not globally.

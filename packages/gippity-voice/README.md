@@ -91,6 +91,8 @@ The app's approval UI can call `activityWaiting(title)` and `activityPromptEnded
 
 With source-hosted audio, Stop ends the selected call while retaining its authenticated binding. Start reads fresh destination settings and context. A broken binding reports failure instead of starting on the old conversation. Compatible LAN grants can instead transfer the listener at the same address after certificate, loopback-listener and browser acknowledgement checks. The destination then owns a fresh call independently of the closed handoff channel. An unavailable takeover is reported and leaves LAN hosting at the source.
 
+Voice-requested call completion waits for the connected browser to confirm that the final audio reached its output presentation clock. If the browser cannot confirm playback, reconnect with an updated client or use Stop to end the call immediately.
+
 Call `close(context)` before changing the component's target. Harness shutdown also cancels its background-owned service. Interrupted calls are reported as uncertain and never replayed after reopening storage. Start again explicitly. If process termination cannot be confirmed, ownership is retained and cleanup fails visibly.
 
 To rebuild a helper deliberately, run `npm run build:native` from the installed package with Rust and the platform's audio build dependencies. This builds only the current target. Native source, its lockfile and vendored notices are included. See `NOTICE` for source revisions and attribution.

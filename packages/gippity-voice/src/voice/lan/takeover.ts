@@ -1,5 +1,5 @@
 import { randomUUID, X509Certificate } from "node:crypto";
-import { get } from "node:https";
+import { verifyLanTakeoverListener } from "../../../../../internal/voice/lan-listener-proof.ts";
 import type { GippityLanPermission } from "../../host.ts";
 import { isRecord } from "../handoff-wire.ts";
 
@@ -11,17 +11,46 @@ export interface LanTakeoverOffer extends LanTakeoverIdentity {
 }
 export interface PreparedLanTakeover {
 	offer: LanTakeoverOffer;
-	certificate: GippityLanPermission;
+	verify(value: unknown, signal: AbortSignal): Promise<void>;
+	claim(value: unknown): string;
 }
 
 export function prepareLanTakeover(
 	certificate: GippityLanPermission,
 ): PreparedLanTakeover {
+	const { port, cert } = certificate;
+	const offer = {
+		certificate: new X509Certificate(cert).fingerprint256,
+		token: randomUUID(),
+	};
+	let phase: "offered" | "verifying" | "verified" | "claimed" = "offered";
 	return {
-		certificate,
-		offer: {
-			certificate: new X509Certificate(certificate.cert).fingerprint256,
-			token: randomUUID(),
+		offer,
+		async verify(value, signal) {
+			if (phase !== "offered" || !isRecord(value) || value["port"] !== port)
+				throw new Error(
+					"LAN takeover requires a fresh proof for the granted port",
+				);
+			phase = "verifying";
+			try {
+				await verifyLanTakeoverListener(cert, offer.certificate, value, signal);
+				signal.throwIfAborted();
+				phase = "verified";
+			} catch (error) {
+				phase = "offered";
+				throw error;
+			}
+		},
+		claim(value) {
+			if (
+				phase !== "verified" ||
+				!isRecord(value) ||
+				value["port"] !== port ||
+				value["token"] !== offer.token
+			)
+				throw new Error("Invalid or unverified LAN takeover activation");
+			phase = "claimed";
+			return offer.token;
 		},
 	};
 }
@@ -47,65 +76,6 @@ export function assertLanTakeoverIdentity(
 		throw new Error(
 			"LAN certificates differ; same-address takeover cannot preserve browser trust. The source remains active",
 		);
-}
-
-/** The destination must reach this exact listener through its own loopback. */
-export async function verifyLanTakeoverListener(
-	certificate: string | Buffer,
-	value: unknown,
-	signal?: AbortSignal,
-): Promise<void> {
-	if (
-		!isRecord(value) ||
-		typeof value["port"] !== "number" ||
-		!Number.isInteger(value["port"]) ||
-		value["port"] < 1 ||
-		value["port"] > 65535 ||
-		typeof value["token"] !== "string" ||
-		!/^[a-f0-9-]{36}$/.test(value["token"])
-	)
-		throw new Error("Invalid LAN listener proof");
-	const { port, token } = value;
-	await new Promise<void>((resolve, reject) => {
-		const request = get(
-			{
-				hostname: "127.0.0.1",
-				port,
-				path: `/api/takeover-proof?token=${token}`,
-				ca: certificate,
-				rejectUnauthorized: true,
-				agent: false,
-				signal,
-			},
-			(response) => {
-				let body = "";
-				response.setEncoding("utf8");
-				response.on("data", (chunk: string) => {
-					body += chunk;
-					if (body.length > 256)
-						request.destroy(new Error("Invalid LAN listener proof"));
-				});
-				response.on("error", reject);
-				response.on("end", () =>
-					response.statusCode === 200 && body === token
-						? resolve()
-						: reject(
-								new Error(
-									"The target could not verify the source LAN listener on this machine",
-								),
-							),
-				);
-			},
-		);
-		request.setTimeout(5_000, () =>
-			request.destroy(
-				new Error(
-					"Same-address LAN takeover requires a reachable listener on this machine",
-				),
-			),
-		);
-		request.on("error", reject);
-	});
 }
 
 /** Only the reconnect carrying the source token may use the prepared snapshot. */

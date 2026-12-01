@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { GippityControlConfig } from "../../config.ts";
-import { deferred } from "../../deferred.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import { CANCELLED, interruptible } from "../cancellation.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
@@ -245,13 +245,18 @@ export class CodexRealtimeConversation {
 		this.callbacks.onEndCall?.();
 	}
 
+	get playbackSealed(): boolean {
+		return this.peer.playbackSealed === true;
+	}
+
 	get isEndingCall(): boolean {
 		return this.ending;
 	}
 
 	/** Require the closing response observed since delegation, not an initially idle call. */
-	waitForFinalPlayback(): Promise<void> {
-		return this.waitForPlaybackEnd(this.closing.signal, this.endingOutput);
+	async waitForFinalPlayback(): Promise<void> {
+		await this.waitForPlaybackEnd(this.closing.signal, this.endingOutput);
+		await this.peer.finishPlayback?.(this.closing.signal);
 	}
 
 	/** Quiet peer activity is best-effort: the helper has no speaker-drain acknowledgement. */

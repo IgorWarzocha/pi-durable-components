@@ -1,4 +1,6 @@
-import type { AudioCallbacks, RealtimeAudio } from "./audio.ts";
+import type { Pcm24Audio } from "@howaboua/pi-durable-components";
+
+export type AudioCallbacks = Parameters<Pcm24Audio["start"]>[0];
 
 /** Host-authenticated, ordered, bounded frames. No transport is silently created. */
 export interface VoiceHandoffChannel {
@@ -19,7 +21,7 @@ export interface TransferredVoiceControls {
 	onSessionEvent(listener: (event: string, data: unknown) => void): () => void;
 }
 export interface CapturedHandoff {
-	audio: RealtimeAudio;
+	audio: Pcm24Audio;
 	inputMuted: boolean;
 	alternateVoice: boolean;
 	sourceActive(): boolean;

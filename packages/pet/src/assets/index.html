@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#171815" />
+    <link rel="manifest" href="./pet.webmanifest" />
+    <link rel="icon" href="./pet-icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>Pi Pet</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <a class="wordmark" href="./" aria-label="Pi Pet home">
+          <span class="wordmark-mark">π</span>
+          <span>pet</span>
+        </a>
+        <div class="connection" aria-live="polite">
+          <span id="connection-dot" class="connection-dot"></span>
+          <span id="connection-label">Connecting</span>
+        </div>
+      </header>
+
+      <section class="companion-layout" aria-label="Pi Pet companion">
+        <div id="stage" class="stage">
+          <div id="bubble" class="bubble" hidden></div>
+          <canvas id="pet-canvas" width="384" height="416" role="img" aria-label="Animated Pi Pet"></canvas>
+          <button id="wave-button" class="pet-hit-area" type="button" aria-label="Wave to the pet"></button>
+        </div>
+
+        <aside class="console">
+          <div class="identity">
+            <h1 id="pet-name">Pi Pet</h1>
+            <p id="pet-description" class="description"></p>
+          </div>
+
+          <section aria-labelledby="now-title">
+            <div class="section-heading">
+              <h2 id="now-title">Now</h2>
+              <span id="voice-state" class="quiet">Voice idle</span>
+            </div>
+            <div class="current-state">
+              <span id="action-name" class="action-name">idle</span>
+              <span id="action-note" class="action-note"></span>
+            </div>
+          </section>
+
+          <section aria-labelledby="preview-title">
+            <div class="section-heading">
+              <h2 id="preview-title">Preview</h2>
+              <button id="restore-action" class="text-button" type="button">Follow</button>
+            </div>
+            <div id="quick-actions" class="quick-actions"></div>
+            <label class="select-label" for="action-select">Every action</label>
+            <select id="action-select"><option>Loading actions</option></select>
+          </section>
+
+          <section class="prompt-section" aria-labelledby="prompt-title">
+            <div class="section-heading">
+              <h2 id="prompt-title">Message</h2>
+            </div>
+            <form id="prompt-form">
+              <label class="sr-only" for="prompt-text">Prompt for the connected Pi session</label>
+              <textarea id="prompt-text" maxlength="8000" rows="3"></textarea>
+              <div class="prompt-footer">
+                <span id="prompt-feedback" class="prompt-feedback" aria-live="polite"></span>
+                <div class="prompt-buttons">
+                  <button id="voice-button" class="voice-button" type="button" aria-label="Start call" title="Start call" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 13h3v6H4zm13 0h3v6h-3z"/></svg></button>
+                  <button id="dictation-button" class="voice-button" type="button" aria-label="Dictate" title="Dictate" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4m-3 0h6"/></svg></button>
+                  <button id="prompt-submit" class="send-button" type="submit" aria-label="Send" title="Send" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 16 8-16 8 3-8zm3 8h13"/></svg></button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <script src="/_gippity/client.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -1,10 +1,10 @@
 import type { IncomingMessage as HttpRequest, ServerResponse } from "node:http";
 import { createServer, type Server } from "node:https";
 import { WebSocket, WebSocketServer } from "ws";
+import { RemoteAudio } from "../../../../internal/voice/browser-audio.ts";
+import { PCM_AUDIO_WORKLET } from "../../../../internal/voice/browser-audio-worklet.ts";
 import type { GrokRealtimeConfig } from "../config.ts";
 import { appAsset, manifest } from "./app-assets.ts";
-import { GROK_AUDIO_WORKLET } from "./audio-worklet.ts";
-import { RemoteAudio } from "./remote-audio.ts";
 import type { LanVoiceWebTheme } from "./theme.ts";
 import { resolveLanVoiceWebTheme } from "./theme.ts";
 import { GROK_CLIENT, GROK_PAGE } from "./web-ui.ts";
@@ -143,7 +143,7 @@ export async function startLan(options: LanOptions): Promise<{
 			const assets: Record<string, [string, string]> = {
 				"/": ["text/html; charset=utf-8", GROK_PAGE],
 				"/client.js": ["text/javascript; charset=utf-8", GROK_CLIENT],
-				"/worklet.js": ["text/javascript; charset=utf-8", GROK_AUDIO_WORKLET],
+				"/worklet.js": ["text/javascript; charset=utf-8", PCM_AUDIO_WORKLET],
 				"/theme": [
 					"application/json",
 					JSON.stringify(resolveLanVoiceWebTheme(options.callbacks.theme())),

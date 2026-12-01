@@ -1,0 +1,36 @@
+import type { Models } from "@earendil-works/pi-ai";
+import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+
+type Scalar = string | number | boolean | null;
+export interface BrowserVoiceSetting {
+	readonly name: string;
+	readonly label: string;
+	readonly value: Scalar;
+	readonly choices?: readonly { value: Scalar; label: string }[];
+	readonly min?: number;
+}
+export interface BrowserVoiceSettings {
+	readonly scope: string;
+	readonly fields: readonly BrowserVoiceSetting[];
+}
+export interface BrowserVoiceSettingsScope {
+	readonly models: Models;
+	readonly environment: ExecutionEnv;
+	readonly signal: AbortSignal;
+}
+
+export function setting(
+	name: string,
+	label: string,
+	value: Scalar,
+	list?: readonly Scalar[],
+): BrowserVoiceSetting {
+	// A current value may come from an older config or a host-authorised custom ID.
+	const choices = list
+		? [...new Set([...list, value])].map((entry) => ({
+				value: entry,
+				label: entry === null ? "Off" : String(entry),
+			}))
+		: undefined;
+	return { name, label, value, ...(choices ? { choices } : {}) };
+}

@@ -1,5 +1,10 @@
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	withAbortSignal,
+} from "@earendil-works/chord/context";
+import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { GippityControlConfig } from "../../config.ts";
-import { deferred } from "../../deferred.ts";
 import type { GippityAudioHost } from "../../host.ts";
 import type {
 	CodexRealtimePeerEvent,
@@ -14,20 +19,25 @@ export class LanHostRealtimePeer implements CodexRealtimeWebRtcPeer {
 	private readonly helper: VoiceHelperClient;
 	private readonly onAudio: (pcm: Buffer) => void;
 	private readonly onSpeakerSuppressed: (suppressed: boolean) => void;
+	private readonly drain:
+		| ((signal: AbortSignal, seal: () => Promise<void>) => Promise<void>)
+		| undefined;
 	private playbackEpoch = 0;
 	private speakerSuppressed = false;
-	private inputState: "pending" | "ready" | "closed" = "pending";
+	private inputState: "pending" | "ready" | "finishing" | "closed" = "pending";
 
 	constructor(
 		host: GippityAudioHost,
 		options: {
 			onAudio(pcm: Buffer): void;
 			onSpeakerSuppressed(suppressed: boolean): void;
+			drain?(signal: AbortSignal, seal: () => Promise<void>): Promise<void>;
 		},
 	) {
 		this.helper = new VoiceHelperClient(host);
 		this.onAudio = options.onAudio;
 		this.onSpeakerSuppressed = options.onSpeakerSuppressed;
+		this.drain = options.drain;
 	}
 
 	get isSpeakerSuppressed(): boolean {
@@ -37,11 +47,21 @@ export class LanHostRealtimePeer implements CodexRealtimeWebRtcPeer {
 	onEvent(listener: (event: CodexRealtimePeerEvent) => void): () => void {
 		return this.helper.onEvent((event) => {
 			if (event.type === "pcm") {
-				if (this.speakerSuppressed || event.epoch !== this.playbackEpoch)
+				if (
+					this.inputState === "closed" ||
+					this.speakerSuppressed ||
+					event.epoch !== this.playbackEpoch
+				)
 					return;
 				this.onAudio(Buffer.from(event.audio, "base64"));
 				return;
 			}
+			if (
+				this.inputState === "finishing" &&
+				event.type === "state" &&
+				event.state === "closed"
+			)
+				return;
 			const peerEvent = toPeerEvent(event);
 			if (peerEvent) listener(peerEvent);
 		});
@@ -88,6 +108,7 @@ export class LanHostRealtimePeer implements CodexRealtimeWebRtcPeer {
 	}
 
 	sendData(message: unknown): void {
+		if (this.inputState === "finishing") return;
 		this.helper.send({ type: "send_data", message });
 	}
 
@@ -112,6 +133,24 @@ export class LanHostRealtimePeer implements CodexRealtimeWebRtcPeer {
 		this.playbackEpoch = epoch;
 		this.speakerSuppressed = suppressed;
 		this.onSpeakerSuppressed(suppressed);
+	}
+
+	get playbackSealed(): boolean {
+		return this.inputState === "finishing";
+	}
+
+	async finishPlayback(signal: AbortSignal): Promise<void> {
+		if (!this.drain) return;
+		signal.throwIfAborted();
+		const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+		await awaitWithContext(
+			this.drain(deadline, async () => {
+				deadline.throwIfAborted();
+				this.inputState = "finishing";
+				await this.helper.stop();
+			}),
+			withAbortSignal(deadline, BACKGROUND_CONTEXT),
+		);
 	}
 
 	close(): Promise<void> {

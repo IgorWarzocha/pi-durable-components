@@ -16,6 +16,8 @@ interface CodexRealtimePeerBase {
 	sendData(message: unknown): void;
 	setInputMuted(muted: boolean): void;
 	setSpeakerSuppressed(suppressed: boolean): void;
+	readonly playbackSealed?: boolean;
+	finishPlayback?(signal: AbortSignal): Promise<void>;
 	close(): Promise<void>;
 }
 

@@ -1,0 +1,71 @@
+{
+	"name": "@howaboua/pi-durable-live-voice",
+	"version": "0.11.0",
+	"description": "Gemini Live voice and dictation for Pi Durable",
+	"type": "module",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/IgorWarzocha/pi-durable-components.git",
+		"directory": "packages/live-voice"
+	},
+	"author": "Igor Warzocha",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/packages/live-voice/src/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/packages/live-voice/src/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./component": {
+			"types": "./dist/packages/live-voice/src/activation.d.ts",
+			"import": "./dist/activation.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE",
+		"NOTICE"
+	],
+	"sideEffects": false,
+	"dependencies": {
+		"ws": "8.21.3",
+		"@types/ws": "8.18.1",
+		"@howaboua/pi-durable-components": "0.11.0",
+		"@earendil-works/pi-schema": "1.5.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/chord": "1.5.0",
+		"@earendil-works/pi-ai": "1.5.0",
+		"@earendil-works/pi-durable": "1.5.0",
+		"@modelcontextprotocol/sdk": ">=1.25.2 <2"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"durable": {
+		"schemaVersion": 1,
+		"kind": "extension",
+		"entry": "./component",
+		"runtimes": [
+			"node"
+		],
+		"requires": [
+			"howaboua.audio.lease.v1",
+			"durable.audio.pcm24.v1",
+			"durable.models.v1",
+			"durable.network.v1",
+			"durable.state.v1"
+		],
+		"permissions": [
+			"audio",
+			"network",
+			"models",
+			"storage"
+		]
+	}
+}

@@ -4,6 +4,16 @@ import { createServer } from "node:https";
 import type { Context } from "@earendil-works/chord";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { WebSocket, WebSocketServer } from "ws";
+import {
+	boundedAssistantText,
+	LanVoiceActivity,
+} from "../../../../../internal/voice/lan-activity.ts";
+import {
+	LanVoiceDraft,
+	LanVoiceDraftConflictError,
+	LanVoiceDraftError,
+} from "../../../../../internal/voice/lan-draft.ts";
+import { remoteJsonValue } from "../../../../../internal/voice/remote-json.ts";
 import type { GippityControlConfig } from "../../config.ts";
 import {
 	GIPPITY_VOICE_MODELS,
@@ -19,7 +29,6 @@ import type {
 	GippityPresentation,
 } from "../../host.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
-import { boundedAssistantText, LanVoiceActivity } from "./activity.ts";
 import {
 	createLanVoiceWebManifest,
 	getLanVoiceAppAsset,
@@ -32,13 +41,7 @@ import { LanHostRealtimePeer } from "./browser-peer.ts";
 import { LAN_REMOTE_CLIENT_SCRIPT } from "./client-sdk-script.ts";
 import { LanVoiceDictation } from "./dictation.ts";
 import { LAN_REMOTE_CLIENT_PATH } from "./discovery.ts";
-import {
-	LanVoiceDraft,
-	LanVoiceDraftConflictError,
-	LanVoiceDraftError,
-} from "./draft.ts";
 import type { GippityRemoteApps } from "./remote-app.ts";
-import { remoteJsonValue } from "./remote-json.ts";
 import { createLanVoiceWebUi } from "./web-ui.ts";
 
 export interface GippityLanServer {
@@ -147,6 +150,7 @@ export async function startGippityLanServer(options: {
 						onAudio: (pcm) => clients.sendConversationAudio(pcm),
 						onSpeakerSuppressed: (suppressed) =>
 							clients.setConversationSpeakerSuppressed(suppressed),
+						drain: (signal, seal) => clients.drainPlayback(signal, seal),
 					});
 					return browserPeer;
 				};

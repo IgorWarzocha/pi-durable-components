@@ -3,9 +3,9 @@ import type { ContextView, ConversationId } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { ClientOptions, WebSocket } from "ws";
 import type { SettingsStorage } from "../../../internal/settings/index.ts";
+import type { VoiceHandoffChannel } from "../../../internal/voice/handoff-contract.ts";
 import type { RealtimeAudio } from "./audio.ts";
 import type { GrokRealtimeConfig } from "./config.ts";
-import type { VoiceHandoffChannel } from "./handoff-contract.ts";
 import type { LanOptions } from "./lan/server.ts";
 import type { LanVoiceWebTheme } from "./lan/theme.ts";
 

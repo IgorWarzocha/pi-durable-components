@@ -36,8 +36,7 @@ export class LanVoiceBrowserClients {
 		this.connections.connectAudio(clientId, socket, this.session.closed, {
 			onMessage: (data, isBinary) =>
 				this.receive(clientId, socket, data, isBinary),
-			onReplaced: (previous) =>
-				this.session.releaseStarting(clientId, previous),
+			onReplaced: (previous) => this.session.replaceSocket(clientId, previous),
 			onClose: () => {
 				void this.session.release(clientId, socket).catch((error: unknown) =>
 					this.connections.sendControl(clientId, {
@@ -112,6 +111,10 @@ export class LanVoiceBrowserClients {
 		this.session.sendConversationAudio(pcm);
 	}
 
+	drainPlayback(signal: AbortSignal, seal: () => Promise<void>): Promise<void> {
+		return this.session.drainPlayback(signal, seal);
+	}
+
 	setConversationSpeakerSuppressed(suppressed: boolean): void {
 		this.session.setConversationSpeakerSuppressed(suppressed);
 	}
@@ -161,8 +164,16 @@ export class LanVoiceBrowserClients {
 			const message = input.command;
 			if (message.type === "start") {
 				void this.session
-					.claim(clientId, socket, message.mode, message.takeoverToken)
+					.claim(
+						clientId,
+						socket,
+						message.mode,
+						message.takeoverToken,
+						message.playbackDrain,
+					)
 					.catch((error: unknown) => this.sendSocketError(socket, error));
+			} else if (message.type === "drained") {
+				this.session.acknowledgePlayback(socket, message.id);
 			} else if (message.type === "finish") {
 				void this.session
 					.finish(

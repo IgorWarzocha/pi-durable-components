@@ -10,7 +10,7 @@ import {
 
 /** Call-local observation, never replayed as conversation input. */
 export async function observeVoiceAgent(
-	conversation: Conversation,
+	conversation: Pick<Conversation, "watch" | "entries">,
 	context: Context,
 	callbacks: {
 		state(working: boolean): void;

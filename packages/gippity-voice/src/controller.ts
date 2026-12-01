@@ -25,9 +25,15 @@ import {
 	type SettingsStorage,
 	settingsObject,
 } from "../../../internal/settings/index.ts";
+import { observeVoiceAgent } from "../../../internal/voice/agent-observation.ts";
+import type {
+	BrowserDeparture,
+	BrowserVoiceProvider,
+	BrowserVoiceSession,
+} from "../../../internal/voice/browser-provider.ts";
+import { deferred } from "../../../internal/voice/deferred.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
-import { observeVoiceAgent } from "./agent-observation.ts";
 import {
 	DEFAULT_GIPPITY_CONTROL_CONFIG,
 	GIPPITY_VOICE_MODELS,
@@ -37,7 +43,6 @@ import {
 	REALTIME_V3_VOICES,
 	VOICE_CONTEXT_REASONING_LEVELS,
 } from "./config.ts";
-import { deferred } from "./deferred.ts";
 import type {
 	AudioLease,
 	GippityAppFiles,
@@ -52,6 +57,10 @@ import {
 	validateGippityPreferences,
 } from "./preferences.ts";
 import { resolveCodexVoiceAuth } from "./voice/auth.ts";
+import {
+	type BrowserReservation,
+	prepareBrowserReservation,
+} from "./voice/browser-reservation.ts";
 import type { RealtimeInitialMessageItem } from "./voice/context.ts";
 import {
 	initialVoiceItems,
@@ -75,6 +84,7 @@ import { startVoiceDeparture } from "./voice/handoff-departure.ts";
 import { HandoffRemotePeer } from "./voice/handoff-peer.ts";
 import { isRecord, VoiceHandoffLink } from "./voice/handoff-wire.ts";
 import { VoiceHelperClient, type VoiceHelperEvent } from "./voice/helper.ts";
+import { GippityBrowserAudio } from "./voice/lan/pcm-bridge.ts";
 import {
 	type GippityRemoteAppProvider,
 	GippityRemoteApps,
@@ -87,8 +97,11 @@ import {
 	assertLanTakeoverIdentity,
 	LanTakeoverArrival,
 	prepareLanTakeover,
-	verifyLanTakeoverListener,
 } from "./voice/lan/takeover.ts";
+import {
+	decodeGippityBrowserSettings,
+	gippityBrowserFields,
+} from "./voice/lan/unified-settings.ts";
 import {
 	renderRealtimeTranscriptTail,
 	renderRealtimeUserInput,
@@ -232,6 +245,11 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 	let session: CodexRealtimeConversation | undefined;
 	let activeCallId: string | undefined;
 	let dictation: CodexDictationSession | undefined;
+	let browserAudio: GippityBrowserAudio | undefined;
+	const preparedBrowsers = new WeakMap<
+		object,
+		{ epoch: number; startup: PreparedVoiceStartup }
+	>();
 	let lease: Awaited<ReturnType<AudioLease["acquire"]>> | undefined;
 	let peerFactory: (() => CodexRealtimePeer) | undefined;
 	let activeConfig: GippityControlConfig | undefined;
@@ -257,6 +275,12 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 	const contextSummaryCache = new VoiceContextSummaryCache();
 	const listeners = new Set<(event: string, data: unknown) => void>();
 	const publish = (event: GippityPresentation) => {
+		if (browserAudio?.mode === "voice") {
+			if (event.type === "status") browserAudio.status = event.status;
+			else if (event.type === "transcript" && event.role === "user")
+				browserAudio.transcript = event.text;
+			else if (event.type === "error") browserAudio.error = event.message;
+		}
 		options.present?.(event);
 		for (const listener of listeners) listener(event.type, event);
 		lan?.publish(event);
@@ -301,6 +325,18 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			}
 		}
 	};
+	const loadConfig = async () => {
+		await loadPreferences();
+		if (!saved && options.settings) {
+			const loaded = normalizeGippityControlConfig(
+				await options.settings.read(),
+			);
+			if (!saved) {
+				config = loaded;
+				saved = true;
+			}
+		}
+	};
 	const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
 		const result = serial.then(work);
 		serial = result.then(
@@ -311,7 +347,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 	};
 	const changeConfig = (create: () => unknown) => {
 		const result = configSerial.then(async () => {
-			await loadPreferences();
+			await loadConfig();
 			if (settingsContribution && options.preferences) {
 				const next = mergeGippityPreferences(
 					validateGippityPreferences(create()),
@@ -389,6 +425,8 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			[...incomingBindings].map((binding) => binding.grant.release()),
 		);
 		incomingBindings.clear();
+		await browserAudio?.close();
+		browserAudio = undefined;
 		session = undefined;
 		activeCallId = undefined;
 		dictation = undefined;
@@ -464,13 +502,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					runtimeContext = context;
 					closing = false;
 					await configSerial;
-					await loadPreferences();
-					if (!saved && options.settings) {
-						config = normalizeGippityControlConfig(
-							await options.settings.read(),
-						);
-						saved = true;
-					}
+					await loadConfig();
 					events = await observeVoiceAgent(conversation, context, {
 						state(value) {
 							if (transferred) return;
@@ -776,9 +808,16 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				onEndCall: () => {
 					void current
 						.waitForFinalPlayback()
+						.catch((error: unknown) => {
+							if (!current.playbackSealed) throw error;
+							report(error);
+						})
 						.then(() =>
 							enqueue(async () => {
-								if (session === current && current.isEndingCall)
+								if (
+									session === current &&
+									(current.isEndingCall || current.playbackSealed)
+								)
 									await stopSession(true);
 							}),
 						)
@@ -873,7 +912,10 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			new NativeCodexRealtimePeer(options.audio),
 		replace = false,
 		startup?: PreparedVoiceStartup,
+		browser?: GippityBrowserAudio,
 	) {
+		if (browserAudio !== browser)
+			throw new Error("Stop the shared browser session first");
 		if (!startup && transferred) return transferred.startCall();
 		if (!startup && selectedCall) return selectedCall.start();
 		const requestedEpoch = startEpoch;
@@ -881,6 +923,8 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		return enqueue(async () => {
 			if (requestedEpoch !== startEpoch)
 				throw new Error("Voice startup cancelled");
+			if (browserAudio !== browser)
+				throw new Error("Stop the shared browser session first");
 			if (
 				dictation ||
 				(transferring && !startup) ||
@@ -1053,6 +1097,8 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		await ensureService(context);
 		if (!options.lan) throw new Error("HTTPS LAN permission was not supplied");
 		await enqueue(async () => {
+			if (browserAudio)
+				throw new Error("Stop the shared browser session first");
 			if (lan) {
 				if (takeover) throw new Error("LAN takeover requires a free listener");
 				return;
@@ -1128,7 +1174,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			lan?.broadcast({ type: "mute", muted });
 		},
 		get active() {
-			return Boolean(session || dictation || transferred);
+			return Boolean(session || dictation || transferred || browserAudio);
 		},
 		async startDictation(context: Context) {
 			const requestedEpoch = startEpoch;
@@ -1136,7 +1182,14 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			await enqueue(async () => {
 				if (requestedEpoch !== startEpoch)
 					throw new Error("Dictation startup cancelled");
-				if (session || dictation || lease || transferring || transferred)
+				if (
+					session ||
+					dictation ||
+					lease ||
+					transferring ||
+					transferred ||
+					browserAudio
+				)
 					throw new Error("Voice or dictation is already active");
 				const { runtime } = requireRuntime();
 				startAbort = new AbortController();
@@ -1413,7 +1466,10 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			channel: VoiceHandoffChannel,
 			context: Context,
 			transport: "pcm24" | "webrtc" = "webrtc",
+			browser?: { owner: GippityBrowserAudio; transfer: BrowserDeparture },
 		) {
+			if (browser && browserAudio !== browser.owner)
+				throw new Error("Browser call changed before departure");
 			if (transport !== "webrtc")
 				throw new Error(
 					"GipPity handoff requires WebRTC; PCM conversion is not available",
@@ -1523,6 +1579,22 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						transferred = value;
 					},
 					onClosed: report,
+					...(browser
+						? {
+								browser: {
+									transfer: browser.transfer,
+									async release() {
+										if (browserAudio !== browser.owner || session)
+											throw new Error("Browser call changed during departure");
+										// Listener cleanup may now close the old selection without closing this handoff channel.
+										browserAudio = undefined;
+										await browser.owner.close();
+										await releaseLease();
+										await browser.transfer.releaseListener();
+									},
+								},
+							}
+						: {}),
 					...(lan?.hasConversation()
 						? {
 								lanTakeover: async (offer, releaseAudio, verify) => {
@@ -1581,6 +1653,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			continuity: string,
 			context: Context,
 			transport: "pcm24" | "webrtc" = "webrtc",
+			reservation?: BrowserReservation,
 		) {
 			if (transport !== "webrtc")
 				throw new Error(
@@ -1597,7 +1670,6 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				throw new Error("Destination voice is busy or handoff is unauthorized");
 			if (Buffer.byteLength(continuity) > 64 * 1024)
 				throw new Error("Voice handoff continuity is oversized");
-			transferring = true;
 			let remote: HandoffRemotePeer | undefined;
 			let removeStartupAbort: (() => void) | undefined;
 			let lanCommitted = false;
@@ -1610,6 +1682,22 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			const previousIncoming = handoffLink;
 			const previousGrant = handoffGrant;
 			const previousAbort = startAbort;
+			if (
+				reservation &&
+				(returning ||
+					!harness ||
+					!conversationId ||
+					!reservation.ownsBrowserProvider(
+						harness,
+						conversationId,
+						browserProvider,
+					))
+			) {
+				throw new Error(
+					"OpenAI browser reservation belongs to a different destination",
+				);
+			}
+			transferring = true;
 			try {
 				await ensureService(context);
 				const { runtime } = requireRuntime();
@@ -1629,8 +1717,14 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				const prepared = await prepareSummary(signal);
 				await resolveAuth(signal);
 				let lanPreparation: ReturnType<typeof prepareLanTakeover> | undefined;
+				const browserPreparation =
+					reservation &&
+					prepareBrowserReservation(
+						reservation,
+						withAbortSignal(signal, context),
+					);
 				try {
-					if (options.lan && !lan)
+					if (!reservation && options.lan && !lan)
 						lanPreparation = prepareLanTakeover(options.lan);
 				} catch {
 					// Optional LAN preparation must not break an ordinary native transfer.
@@ -1638,6 +1732,8 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				}
 				const link = new VoiceHandoffLink(channel, {
 					async request(method, value) {
+						if (method === "browser.verify" && browserPreparation)
+							return browserPreparation.verify(value);
 						if (method === "session.stop" || method === "session.start") {
 							if (transferred)
 								return method === "session.stop"
@@ -1650,19 +1746,11 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 								: selectedCall.start();
 						}
 						if (method === "lan.verify") {
-							if (
-								!lanPreparation ||
-								!isRecord(value) ||
-								value["port"] !== lanPreparation.certificate.port
-							)
+							if (!lanPreparation)
 								throw new Error(
 									"LAN takeover requires permission for the source listener's port",
 								);
-							await verifyLanTakeoverListener(
-								lanPreparation.certificate.cert,
-								value,
-								signal,
-							);
+							await lanPreparation.verify(value, signal);
 							return;
 						}
 						if (method === "session.send" && typeof value === "string")
@@ -1698,7 +1786,11 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				signal.throwIfAborted();
 				link.stage(
 					"prepared",
-					lanPreparation ? { lanTakeover: lanPreparation.offer } : undefined,
+					reservation
+						? { browserTakeover: reservation.identity }
+						: lanPreparation
+							? { lanTakeover: lanPreparation.offer }
+							: undefined,
 				);
 				const activation = await link.waitFor("activate");
 				if (
@@ -1730,16 +1822,32 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					},
 				];
 				const takeover = activation["lanTakeover"];
+				if (browserPreparation) {
+					preparedBrowsers.set(browserPreparation.handle, {
+						epoch: startEpoch,
+						startup: {
+							settings,
+							summary: prepared,
+							items,
+							inputMuted: muted,
+							alternateVoice,
+						},
+					});
+					await browserPreparation.activate(activation["browserTakeover"]);
+					signal.throwIfAborted();
+					lanCommitted = true;
+					handoffLink = undefined;
+					await arrivedGrant.release();
+					handoffGrant = undefined;
+					incomingBindings.delete(incoming);
+					link.stage("active", { browserTakeover: true });
+					return;
+				}
 				if (takeover !== undefined) {
-					if (
-						!lanPreparation ||
-						!isRecord(takeover) ||
-						takeover["token"] !== lanPreparation.offer.token ||
-						takeover["port"] !== lanPreparation.certificate.port
-					)
+					if (!lanPreparation)
 						throw new Error("Invalid LAN takeover activation");
 					await ensureLan(context, {
-						token: lanPreparation.offer.token,
+						token: lanPreparation.claim(takeover),
 						startup: {
 							settings,
 							summary: prepared,
@@ -1841,6 +1949,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				try {
 					channel.close();
 				} finally {
+					if (reservation) await reservation.cancel().catch(report);
 					if (returning && !arrivalActivated) {
 						await arrivedGrant?.release();
 						if (incoming) incomingBindings.delete(incoming);
@@ -1857,7 +1966,173 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			}
 		},
 	};
-	return { extension, controls, settingsContribution };
+	const browserProvider: BrowserVoiceProvider = {
+		settings: {
+			async read(scope) {
+				if (scope.environment.id !== options.namespace)
+					throw new Error(
+						"Browser settings and GipPity must share a namespace",
+					);
+				await configSerial;
+				await loadConfig();
+				const models = await scope.models.getAvailable(undefined, {
+					signal: scope.signal,
+				});
+				return {
+					scope:
+						options.preferences?.writeScope ??
+						(options.settings ? "Application settings" : "This instance"),
+					fields: gippityBrowserFields(
+						config.voice,
+						models.map((model) => ({
+							provider: model.provider,
+							modelId: model.id,
+						})),
+						options.allowContextSummary === true,
+					),
+				};
+			},
+			async write(scope, patch) {
+				if (scope.environment.id !== options.namespace)
+					throw new Error(
+						"Browser settings and GipPity must share a namespace",
+					);
+				const models = (
+					await scope.models.getAvailable(undefined, { signal: scope.signal })
+				).map((model) => ({ provider: model.provider, modelId: model.id }));
+				await changeConfig(() => {
+					scope.signal.throwIfAborted();
+					const values = decodeGippityBrowserSettings(
+						patch,
+						config.voice,
+						models,
+						options.allowContextSummary === true,
+					);
+					return { ...config, voice: { ...config.voice, ...values } };
+				});
+			},
+		},
+		resume(input, handle) {
+			const prepared = preparedBrowsers.get(handle);
+			preparedBrowsers.delete(handle);
+			if (!prepared || prepared.epoch !== startEpoch || input.mode !== "voice")
+				throw new Error("Prepared browser session no longer available");
+			return openBrowser(input, prepared.startup);
+		},
+		open(input) {
+			return openBrowser(input);
+		},
+	};
+	async function openBrowser(
+		input: Parameters<BrowserVoiceProvider["open"]>[0],
+		startup?: PreparedVoiceStartup,
+	): Promise<BrowserVoiceSession> {
+		if (input.environmentId !== options.namespace)
+			throw new Error("Browser audio and GipPity must share a namespace");
+		if (harness === undefined && conversationId === undefined)
+			controls.bindHarness(input.harness, input.conversationId);
+		if (harness !== input.harness || conversationId !== input.conversationId)
+			throw new Error("GipPity is bound to a different conversation");
+		if (
+			browserAudio ||
+			session ||
+			dictation ||
+			lease ||
+			(!startup && startAbort?.signal.aborted === false) ||
+			lan ||
+			(!startup && transferring) ||
+			transferred ||
+			selectedCall
+		)
+			throw new Error("GipPity voice, dictation or LAN is already active");
+		const browser = new GippityBrowserAudio(
+			input.mode,
+			input.audio,
+			(error) => {
+				if (browserAudio !== browser) return;
+				report(error);
+				startAbort?.abort(error);
+				void close().catch(report);
+			},
+		);
+		const close = () =>
+			enqueue(async () => {
+				if (browserAudio === browser) await stopSession();
+			});
+		browserAudio = browser;
+		try {
+			if (input.mode === "voice") {
+				await startVoice(
+					input.context,
+					() => browser.createPeer(options.audio),
+					false,
+					startup,
+					browser,
+				);
+				input.context.abortSignal?.throwIfAborted();
+				if (startup) browser.setMuted(startup.inputMuted);
+				await browser.startCapture();
+			} else {
+				await ensureService(input.context);
+				await enqueue(async () => {
+					if (browserAudio !== browser)
+						throw new Error("Browser dictation cancelled");
+					const { runtime } = requireRuntime();
+					startAbort = new AbortController();
+					const signal = AbortSignal.any([
+						runtime.signal,
+						startAbort.signal,
+						...(input.context.abortSignal ? [input.context.abortSignal] : []),
+					]);
+					lease = await options.lease.acquire(
+						{
+							owner: `${leaseOwner}:${runtime.conversationId}`,
+							mode: "dictation",
+						},
+						signal,
+					);
+					await browser.startDictation(
+						await resolveDictationAuth(signal),
+						signal,
+					);
+				});
+			}
+			input.context.abortSignal?.throwIfAborted();
+		} catch (error) {
+			await close();
+			throw error;
+		}
+		return {
+			state: () => ({
+				status: browser.status,
+				muted: browserAudio === browser && controls.inputMuted,
+				transcript: browser.transcript,
+				...(browser.error ? { error: browser.error } : {}),
+			}),
+			mute(value) {
+				if (browserAudio !== browser)
+					throw new Error("GipPity browser call ended");
+				controls.setInputMuted(value);
+				browser.setMuted(value);
+			},
+			async send(text) {
+				if (browserAudio !== browser)
+					throw new Error("GipPity browser call ended");
+				await controls.sendText(text, BACKGROUND_CONTEXT);
+			},
+			finish: () => browser.finish(),
+			departBrowser(channel, context, transfer) {
+				if (browserAudio !== browser || input.mode !== "voice")
+					throw new Error("OpenAI browser call ended");
+				return controls.depart(channel, context, "webrtc", {
+					owner: browser,
+					transfer,
+				});
+			},
+			close,
+		};
+	}
+	return { extension, controls, settingsContribution, browserProvider };
 }
 
 export type GippityVoiceControls = ReturnType<

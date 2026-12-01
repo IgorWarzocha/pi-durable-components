@@ -1,8 +1,20 @@
 import type { Context } from "@earendil-works/chord";
 import { normalizeContext } from "@earendil-works/pi-ai";
-import type { TaskRuntime } from "@earendil-works/pi-durable";
-import type { GrokRealtimeConfig } from "./config.ts";
-import type { GrokVoiceOptions } from "./host.ts";
+import type {
+	ContextView,
+	ConversationId,
+	TaskRuntime,
+} from "@earendil-works/pi-durable";
+
+type ContextReasoning = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+type ProjectContext = (
+	request: { conversationId: ConversationId; view: ContextView },
+	context: Context,
+) => Promise<ContextView>;
+const transcriptKinds = new Set([
+	"grok-realtime-transcript",
+	"gemini-live-transcript",
+]);
 
 export type VoiceRuntime = TaskRuntime<
 	{ requestId: string; mode: "voice" | "dictation" },
@@ -14,12 +26,12 @@ export type VoiceRuntime = TaskRuntime<
 /** Instance-owned cache, never shared between Harnesses or conversations. */
 export function createContextPreparer(
 	allowContext: boolean,
-	projectContext?: GrokVoiceOptions["projectContext"],
+	projectContext?: ProjectContext,
 ) {
 	let cached: { key: string; summary: string } | undefined;
 	return async (
 		runtime: VoiceRuntime,
-		config: GrokRealtimeConfig,
+		config: { contextModel: string; contextReasoning: ContextReasoning },
 		context: Context,
 		signal = runtime.signal,
 	): Promise<string> => {
@@ -65,7 +77,7 @@ export function createContextPreparer(
 			if (text.trim()) turns.push(`${message.role}: ${text}`);
 		}
 		for (const entry of view.entries) {
-			if (entry.kind !== "grok-realtime-transcript") continue;
+			if (!transcriptKinds.has(entry.kind)) continue;
 			const data = entry.data;
 			if (
 				data &&
