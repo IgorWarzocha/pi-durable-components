@@ -6,14 +6,14 @@ export function browserHelp(
 		input: "{action,...fields}",
 		...(routed
 			? {
-					host: `${hosts.join("|")} optional; keep a user-named host on every call and its refs/handles`,
+					host: `${hosts.join("|")} optional; user-named host→all calls; refs/handles stay with host`,
 				}
 			: {}),
-		refs: "tabs -> open; keep ref_id/id/cursors with their result",
+		refs: "tabs→open; ref_id/id/cursors stay with result",
 		safety:
-			"Ask before unfamiliar low-trust navigation or consequential action unless authorized; never close shared browser",
+			"MUST ask before unfamiliar low-trust navigation or consequential action unless authorised. MUST NOT close shared browser",
 		batch:
-			"{action_name:[{...fields}],...}; nonempty arrays; items omit action; host/response_length at request root; independent only",
+			"Independent only: {action_name:[{...fields}],...}; nonempty arrays; root host/response_length; omit item action",
 		actions: {
 			tabs: "query? offset? owned_only? -> ref_id title url owned",
 			open: "ref_id lineno? | url; new tabs open in background",
@@ -24,8 +24,8 @@ export function browserHelp(
 			type: "ref_id text id?; id focuses",
 			fill: "ref_id id|selector value; replace/clear text, select option value/label, boolean checks/unchecks",
 			press: "ref_id key; focused element, e.g. Enter or Control+a",
-			wait: "ref_id selector|text|url_includes timeout_ms?; DOM presence or substring, default 10000ms",
-			screenshot: "ref_id id?|selector? -> file; brings tab to foreground",
+			wait: "ref_id selector|text|url_includes timeout_ms?; DOM presence or substring",
+			screenshot: "ref_id id?|selector?; brings tab to foreground -> file",
 			navigate: "ref_id url",
 			html: "ref_id id?|selector?",
 			evaluate: "ref_id expression",
@@ -37,6 +37,7 @@ export function browserHelp(
 			read_result: "handle offset",
 			discard_result: "handle",
 		},
-		continue: "next_lineno/next_offset; response_length=short|medium|long",
+		continue:
+			"next_lineno/next_offset; open(ref_id)/find: response_length=short|medium|long",
 	};
 }

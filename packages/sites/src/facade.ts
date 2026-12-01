@@ -1,6 +1,5 @@
-// Adapted from pi-chatgpt-sites at 69f50cf70e8a7b05c2349be6227f521b6504f80e.
+// Adapted from pi-chatgpt-sites at e1730759db35bf454d0c86c34a80e63129dd929f.
 // Copyright (c) 2026 pasky and Igor Warzocha. MIT licensed.
-// Modified for Durable-native registration and explicit execution capabilities.
 import type { Context } from "@earendil-works/chord";
 import type { JsonSchema, SitesClient } from "./client.ts";
 import type { SitesProjectCapability } from "./local-project.ts";
@@ -8,11 +7,21 @@ import type { ResolvedOperation } from "./operations.ts";
 import { facadeError, resolveOperation } from "./operations.ts";
 import { redact } from "./redact.ts";
 
+const sourceCredentialTool = "create_source_repository_write_credential";
+export const openSchema = {
+	type: "object",
+	properties: {
+		project_id: { type: "string" },
+		project_dir: { type: "string" },
+	},
+	required: ["project_id", "project_dir"],
+	additionalProperties: false,
+};
 export async function call(
 	request: unknown,
 	client: Pick<SitesClient, "schema" | "call">,
 	cwd: string,
-	projectCapability: SitesProjectCapability,
+	capability: SitesProjectCapability,
 	context: Context,
 ) {
 	if (!isRecord(request)) {
@@ -37,20 +46,32 @@ export async function call(
 		"publish_on_push is not supported; use explicit save/deploy",
 	);
 
+	if (operation.local === "open") {
+		validateAgainstSchema(params, openSchema);
+		if (!capability.openSource)
+			throw new Error("This project capability does not support site.open");
+		const projectId = params["project_id"];
+		if (typeof projectId !== "string" || !projectId.trim()) {
+			throw new Error("site.open requires the selected Site's project_id");
+		}
+		return capability.openSource(
+			params["project_dir"],
+			cwd,
+			projectId,
+			() => siteSourceCredential(client, projectId),
+			context,
+		);
+	}
+
 	const prepared = await prepare(
 		operation,
 		{ ...params },
 		client,
 		cwd,
-		projectCapability,
+		capability,
 		context,
 	);
 	try {
-		validateAgainstSchema(
-			prepared.args,
-			await client.schema(prepared.tool),
-			prepared.allowedExtra,
-		);
 		const raw = await client.call(prepared.tool, prepared.args);
 		const completed = await prepared.after(raw);
 		return redact(selectResult(operation, completed));
@@ -67,18 +88,24 @@ async function prepare(
 	capability: SitesProjectCapability,
 	context: Context,
 ) {
+	const tool = selectBackendTool(operation, params);
+	const schema = await client.schema(tool);
 	const project = await capability.projectContext(
 		params["project_dir"],
 		cwd,
 		context,
 	);
 	delete params["project_dir"];
-	let tool = operation.tool;
 	let after = async (value: unknown) => value;
 	let cleanup = async () => {};
-	const allowedExtra: string[] = [];
+
+	if (tool === "list_sites" && params["limit"] === undefined)
+		params["limit"] = 20;
+	if (tool === "list_site_versions" && params["limit"] === undefined)
+		params["limit"] = 20;
 
 	if (operation.local === "create") {
+		validateAgainstSchema(params, schema);
 		cleanup = await capability.acquireHostingLock(project, context);
 		try {
 			const manifest = await capability.readHosting(project, context);
@@ -124,25 +151,23 @@ async function prepare(
 				"version",
 			);
 		}
-		params["project_id"] = await capability.resolveProjectId(
+		const projectId = await capability.resolveProjectId(
 			params,
 			project,
 			context,
 		);
+		if (typeof projectId !== "string" || !projectId.trim())
+			throw new Error("Invalid project_id");
+		params["project_id"] = projectId;
 		const { root, commitSha } = await capability.inspectCleanCommit(
 			project,
 			context,
+			projectId,
 		);
 		params["commit_sha"] = commitSha;
 		// Reject invalid inputs before a source push. Both save routes share this owner.
-		validateAgainstSchema(params, await client.schema(tool));
-		const credentialResponse = await client.call(
-			"create_source_repository_write_credential",
-			{
-				project_id: params["project_id"],
-			},
-		);
-		const credential = unwrapResult(credentialResponse);
+		validateAgainstSchema(params, schema);
+		const credential = await siteSourceCredential(client, projectId);
 		if (recordResult(credential)?.["publish_on_push_accepted"] === true) {
 			throw facadeError(
 				"automatic_publication_unsupported",
@@ -152,7 +177,6 @@ async function prepare(
 		}
 		await capability.pushCommit({ root, commitSha, credential }, context);
 	} else {
-		const schema = await client.schema(tool);
 		if (schema?.properties?.["project_id"] && !params["project_id"]) {
 			params["project_id"] = await capability.resolveProjectId(
 				params,
@@ -160,29 +184,38 @@ async function prepare(
 				context,
 			);
 		}
+		validateAgainstSchema(params, schema);
 	}
 
-	if (operation.local === "deploy") {
-		const visibility = params["visibility"];
-		if (visibility !== "private" && visibility !== "shared") {
-			throw facadeError(
-				"visibility_required",
-				'deployment.deploy requires params.visibility as "private" or "shared"',
-				"deployment",
-			);
-		}
-		tool =
-			visibility === "private"
-				? "deploy_private_site_version"
-				: "deploy_site_version";
-		delete params["visibility"];
-	}
+	return { tool, args: params, after, cleanup };
+}
 
-	if (operation.tool === "list_sites" && params["limit"] === undefined)
-		params["limit"] = 20;
-	if (operation.tool === "list_site_versions" && params["limit"] === undefined)
-		params["limit"] = 20;
-	return { tool, args: params, after, cleanup, allowedExtra };
+function selectBackendTool(
+	operation: ResolvedOperation,
+	params: Record<string, unknown>,
+) {
+	if (operation.local !== "deploy") return operation.tool;
+	const visibility = params["visibility"];
+	if (visibility !== "private" && visibility !== "shared") {
+		throw facadeError(
+			"visibility_required",
+			'deployment.deploy requires params.visibility as "private" or "shared"',
+			"deployment",
+		);
+	}
+	delete params["visibility"];
+	return visibility === "private"
+		? "deploy_private_site_version"
+		: operation.tool;
+}
+
+async function siteSourceCredential(
+	client: Pick<SitesClient, "call">,
+	projectId: string,
+) {
+	return unwrapResult(
+		await client.call(sourceCredentialTool, { project_id: projectId }),
+	);
 }
 
 function rejectKeys(
@@ -196,11 +229,10 @@ function rejectKeys(
 function validateAgainstSchema(
 	params: Record<string, unknown>,
 	schema: JsonSchema | undefined,
-	allowedExtra: string[] = [],
 ) {
 	const properties = schema?.properties ?? {};
 	const unknown = Object.keys(params).filter(
-		(key) => !Object.hasOwn(properties, key) && !allowedExtra.includes(key),
+		(key) => !Object.hasOwn(properties, key),
 	);
 	if (unknown.length > 0) {
 		throw new Error(

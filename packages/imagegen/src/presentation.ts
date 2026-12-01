@@ -16,6 +16,12 @@ function saved(value: unknown): SavedImage {
 	return {
 		path: string(image["path"]),
 		absolute_path: string(image["absolute_path"]),
+		...(image["mime_type"] === undefined
+			? {}
+			: { mime_type: string(image["mime_type"]) }),
+		...(image["preview_absolute_path"] === undefined
+			? {}
+			: { preview_absolute_path: string(image["preview_absolute_path"]) }),
 		latest_path: string(image["latest_path"]),
 		latest_absolute_path: string(image["latest_absolute_path"]),
 	};
@@ -44,6 +50,8 @@ function parseState(value: unknown): ImagegenPresentationState {
 				throw new TypeError("Invalid transparency");
 			detail.transparent_background = output["transparent_background"];
 		}
+		if (output["output_format"] !== undefined)
+			detail.output_format = string(output["output_format"]);
 		if (output["imagegen_request_id"] !== undefined)
 			detail.imagegen_request_id = string(output["imagegen_request_id"]);
 		if (output["usage"] !== undefined) {

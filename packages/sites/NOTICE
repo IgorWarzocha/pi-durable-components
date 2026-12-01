@@ -18,3 +18,7 @@ Modified for Durable-native ordinary tool registrations, Models OAuth,
 explicit namespace-matched filesystem and Git capabilities, owned execution,
 bundled documentation and bounded, non-retrying transport failures.
 No Pi ExtensionAPI, TUI, compatibility wrapper or upstream runtime is included.
+
+Selected changes adapted from IgorWarzocha/howaboua-agent-stuff,
+packages/pi-chatgpt-sites at e1730759db35bf454d0c86c34a80e63129dd929f.
+See docs/parity.md for the scope of this source sync.

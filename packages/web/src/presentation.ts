@@ -1,4 +1,81 @@
-import type { WebRunOutput } from "./contract.ts";
+import { Check } from "typebox/value";
+import { WEB_SEARCH_PARAMETERS, type WebRunOutput } from "./contract.ts";
+
+/** Project native tool call arguments into a short browser-safe activity label. */
+export function summarizeWebActivity(
+	args: unknown,
+	status: "pending" | "done" | "failed",
+): { title: string; detail?: string } {
+	const fallback = {
+		title: status === "failed" ? "Web request failed" : "Web request",
+	};
+	if (!Check(WEB_SEARCH_PARAMETERS, args)) return fallback;
+	const {
+		search_query,
+		image_query,
+		open,
+		click,
+		find,
+		response_length: _responseLength,
+		settings: _settings,
+		...other
+	} = args;
+	if (Object.keys(other).some((key) => key !== "max_output_tokens"))
+		return fallback;
+	const pending = status === "pending";
+	const batches = [
+		{
+			title: pending ? "Searching the web" : "Searched the web",
+			details: (search_query ?? []).map(
+				({ q }) => q.trim() && `for ${q.trim()}`,
+			),
+		},
+		{
+			title: pending ? "Searching images" : "Searched images",
+			details: (image_query ?? []).map(
+				({ q }) => q.trim() && `for ${q.trim()}`,
+			),
+		},
+		{
+			title: pending ? "Opening" : "Opened",
+			details: (open ?? []).map(({ ref_id }) => ref_id.trim()),
+		},
+		{
+			title: pending ? "Opening" : "Opened",
+			details: (click ?? []).map(
+				({ ref_id, id }) => ref_id.trim() && `link ${id} in ${ref_id.trim()}`,
+			),
+		},
+		{
+			title: pending ? "Searching for" : "Searched for",
+			details: (find ?? []).map(
+				({ ref_id, pattern }) =>
+					ref_id.trim() &&
+					pattern.trim() &&
+					`'${pattern.trim()}' in ${ref_id.trim()}`,
+			),
+		},
+	].filter(({ details }) => details.length > 0);
+	if (batches.some(({ details }) => details.includes(""))) return fallback;
+	if (batches.length > 1)
+		return {
+			title:
+				status === "failed"
+					? fallback.title
+					: pending
+						? "Browsing the web"
+						: "Browsed the web",
+			detail: `${batches.reduce((count, { details }) => count + details.length, 0)} actions`,
+		};
+	const batch = batches[0];
+	const first = batch?.details[0];
+	if (!batch || !first) return fallback;
+	const additional = batch.details.length - 1;
+	return {
+		title: status === "failed" ? fallback.title : batch.title,
+		detail: additional > 0 ? `${first} (+${additional} more)` : first,
+	};
+}
 
 export interface WebPresentationState {
 	resultCount: number;

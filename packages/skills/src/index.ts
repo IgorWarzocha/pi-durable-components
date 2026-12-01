@@ -30,7 +30,7 @@ export interface SkillsOptions extends SkillsCatalogOptions {
 
 const SkillsParameters = Type.Object(
 	{
-		command: Type.Optional(Type.String({ description: "help, list or read" })),
+		command: Type.Optional(Type.String({ description: "list or read" })),
 	},
 	{ additionalProperties: false },
 );
@@ -68,12 +68,7 @@ export function createSkillsTool(options: SkillsOptions = {}) {
 				? await options.getLoadedSkills(api, context)
 				: options.loadedSkills;
 			const catalog: SkillsCatalogOptions = {
-				...(options.globalRoot === undefined
-					? {}
-					: { globalRoot: options.globalRoot }),
-				...(options.sessionRoot === undefined
-					? {}
-					: { sessionRoot: options.sessionRoot }),
+				...options,
 				...(loadedSkills === undefined ? {} : { loadedSkills }),
 			};
 			const { output, skillReads } = await runSkillsResult(
@@ -91,7 +86,7 @@ export function createSkillsTool(options: SkillsOptions = {}) {
 	return {
 		...tool,
 		executionHints: {
-			usage: "await tools.skills() // discover skills and calling syntax",
+			usage: "tools.skills() // discover skills and calling syntax",
 		},
 	};
 }

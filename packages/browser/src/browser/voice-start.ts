@@ -7,7 +7,7 @@ import { BrowserRuntime, type BrowserRuntimeConfig } from "./runtime.ts";
 export interface BrowserVoiceStartOptions {
 	url: string;
 	host?: string;
-	provider: "codex" | "gippity" | "grok";
+	provider?: "openai" | "gemini" | "grok" | "codex" | "gippity" | "live";
 	signal?: AbortSignal;
 	timeoutMs?: number;
 }
@@ -39,6 +39,18 @@ const GROK_STATE = String.raw`(() => {
 	const muted = document.querySelector('#mute')?.getAttribute('aria-pressed') === 'true';
 	const listening = !muted && mode === 'voice' && /^listening(?: ·|$)/.test(status) && status.includes(' · browser microphone connected');
 	return {state: detail || muted ? 'error' : listening ? 'listening' : button && !button.disabled && mode === 'voice' ? 'ready' : 'waiting', status, detail: muted ? 'Microphone is muted. Unmute it in the voice page.' : detail};
+})()`;
+
+const LIVE_STATE = String.raw`(() => {
+	const button = document.querySelector('#start');
+	const surface = document.querySelector('#surface');
+	const status = document.querySelector('#status')?.textContent?.trim() || '';
+	const detail = document.querySelector('#error')?.textContent?.trim() || '';
+	const conversation = document.querySelector('#mode')?.value === 'voice';
+	const muted = document.querySelector('#mute')?.getAttribute('aria-pressed') === 'true';
+	const ready = surface?.dataset.audioReady === 'true';
+	const listening = ready && conversation && !muted && status === 'listening';
+	return {state: detail || (ready && muted) ? 'error' : listening ? 'listening' : !surface?.disabled && button && !button.disabled && conversation ? 'ready' : 'waiting', status, detail: ready && muted ? 'Microphone is muted. Unmute it in the voice page.' : detail};
 })()`;
 
 interface PageState {
@@ -79,7 +91,12 @@ export async function startBrowserVoice(
 			"Voice browser timeout must fit a positive signed 32-bit millisecond timer",
 		);
 	assertHttpUrl(options.url);
-	if (!["codex", "gippity", "grok"].includes(options.provider))
+	if (
+		options.provider !== undefined &&
+		!["openai", "gemini", "codex", "gippity", "grok", "live"].includes(
+			options.provider,
+		)
+	)
 		throw new Error("Unsupported voice page provider");
 	const timeout = AbortSignal.timeout(timeoutMs);
 	const signal = options.signal
@@ -89,15 +106,23 @@ export async function startBrowserVoice(
 	let refId: string | undefined;
 	let observed: PageState = { state: "waiting", status: "", detail: "" };
 	let clicked = false;
+	const resultUrl = new URL(options.url);
+	const pairing =
+		options.provider === "live"
+			? new URLSearchParams(resultUrl.hash.slice(1)).get("pair")
+			: null;
+	if (options.provider === "live") resultUrl.hash = "";
 	const result = (
 		state: BrowserVoiceStartResult["state"],
 		detail = observed.detail,
 	): BrowserVoiceStartResult => ({
 		state,
-		url: options.url,
+		url: options.provider === "live" ? resultUrl.href : options.url,
 		...(refId ? { refId } : {}),
 		status: observed.status,
-		detail,
+		detail: pairing
+			? detail.replaceAll(pairing, "[voice pairing token]")
+			: detail,
 	});
 	try {
 		const browser = new BrowserRuntime(config);
@@ -110,14 +135,25 @@ export async function startBrowserVoice(
 				},
 				{ signal },
 			);
-		const opened = await execute({ action: "open", url: options.url });
+		const pageUrl = new URL(options.url);
+		if (options.provider === "live" && pageUrl.pathname === "/")
+			pageUrl.searchParams.set("bundled", "1");
+		const opened = await execute({
+			action: "open",
+			url: options.provider === "live" ? pageUrl.href : options.url,
+		});
 		if (opened["owned"] !== true || typeof opened["ref_id"] !== "string")
 			throw new Error("Browser did not confirm ownership of the new voice tab");
 		refId = opened["ref_id"];
 		await execute({
 			action: "wait",
 			ref_id: refId,
-			selector: options.provider === "grok" ? "#start" : "#voice",
+			selector:
+				options.provider === "live"
+					? "#surface #start"
+					: options.provider === "grok"
+						? "#voice, #start"
+						: "#voice",
 			timeout_ms: timeoutMs,
 		});
 		while (true) {
@@ -127,7 +163,11 @@ export async function startBrowserVoice(
 					action: "evaluate",
 					ref_id: refId,
 					expression:
-						options.provider === "grok" ? GROK_STATE : CONVERSATION_STATE,
+						options.provider === "live"
+							? LIVE_STATE
+							: options.provider === "grok"
+								? `document.querySelector("#voice") ? ${CONVERSATION_STATE} : ${GROK_STATE}`
+								: CONVERSATION_STATE,
 				}),
 			);
 			if (observed.state === "listening") return result("listening");
@@ -138,7 +178,12 @@ export async function startBrowserVoice(
 				await execute({
 					action: "click",
 					ref_id: refId,
-					selector: options.provider === "grok" ? "#start" : "#voice",
+					selector:
+						options.provider === "live"
+							? "#surface #start"
+							: options.provider === "grok"
+								? "#voice, body:not(:has(#voice)) #start"
+								: "#voice",
 				});
 			}
 			await sleep(200, signal);

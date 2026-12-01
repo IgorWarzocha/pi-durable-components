@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import type { CatalogSkill } from "./discovery.ts";
 import { SkillFiles } from "./files.ts";
 import { packageFiles } from "./package-files.ts";
+import { parseSkillDocument, validateSkill } from "./skill-document.ts";
 import { selectSkillPackage } from "./skill-selection.ts";
 
 type SkillRead = {
@@ -34,7 +35,11 @@ export async function readSkillPackage(
 		const { skill, kind } = selection;
 		const path = kind === "skill" ? skill.path : selection.path;
 		const body =
-			kind === "skill" ? skill.body : (await files.text(path)).trim();
+			kind === "skill"
+				? (skill.body ??
+					parseSkillDocument(await files.text(path), skill.packageName).body)
+				: (await files.text(path)).trim();
+		if (kind === "skill") validateSkill({ ...skill, body });
 		if (selections.length > 1) {
 			const label =
 				kind === "skill"

@@ -32,7 +32,7 @@ See [parity evidence](../../docs/parity/web-imagegen.md) for source revisions an
 
 ## Headless presentations
 
-The browser-safe `@howaboua/pi-durable-web/presentation` entry exports `webCapability`, `webSummary`, `webDetail` and `createWebPresentationState`. The constructor projects an existing tool receipt into the count of actual search results without interpreting opaque provider entries.
+The browser-safe `@howaboua/pi-durable-web/presentation` entry exports `webCapability`, `webSummary`, `webDetail` and `createWebPresentationState`. The constructor counts results without interpreting opaque provider entries. Hosts can call `summarizeWebActivity(args, status)` to label pending, completed and failed calls from their tool arguments.
 
 Start with `createWebPresentationState(details.webRun)`. Its `detail` is `null`, meaning not acquired. Bind the capability once and select either presentation. A summary request for `detail` is a host callback, not a tool call. The host may publish the already recorded body on demand. Empty acquired results remain distinct from `null`.
 

@@ -6,6 +6,7 @@ import {
 	isCapabilityObject,
 	modelsCapability,
 	networkCapability,
+	nodeExecutionCapability,
 } from "@howaboua/pi-durable-components";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
@@ -13,6 +14,7 @@ import { createComponentCookieStores } from "../../../internal/codex/component-c
 import {
 	createImageGenerationExtension,
 	type ImageGenerationToolOptions,
+	nativeGifPreview,
 	normalizeCodexToolRouteConfig,
 } from "./index.ts";
 
@@ -34,6 +36,33 @@ export const imagegenOptions = defineCapability<ImagegenComponentOptions>(
 
 const configuration = Type.Object(
 	{
+		access: Type.Optional(
+			Type.Union([Type.Literal("codex"), Type.Literal("openai")]),
+		),
+		api: Type.Optional(
+			Type.Object(
+				{
+					model: Type.Union([
+						Type.Literal("gpt-image-2.6-flare"),
+						Type.Literal("gpt-image-2.6-sunburst"),
+					]),
+					quality: Type.Union([
+						Type.Literal("auto"),
+						Type.Literal("low"),
+						Type.Literal("medium"),
+						Type.Literal("high"),
+						Type.Literal("xhigh"),
+						Type.Literal("max"),
+					]),
+					complexity: Type.Union([
+						Type.Literal("low"),
+						Type.Literal("medium"),
+						Type.Literal("high"),
+					]),
+				},
+				{ additionalProperties: false },
+			),
+		),
 		runtime: Type.Optional(
 			Type.Union([Type.Literal("node"), Type.Literal("workerd")]),
 		),
@@ -50,8 +79,20 @@ function baseline(
 	if (!Check(configuration, request.configuration))
 		throw new Error("Invalid imagegen configuration");
 	const { routes, ...options } = request.configuration;
+	const grant = request.capabilities.has(nodeExecutionCapability.id)
+		? request.capabilities.get(nodeExecutionCapability)
+		: undefined;
 	return {
 		...options,
+		...(grant
+			? {
+					gifPreview(bytes, context, env) {
+						return grant.environmentId === env.id
+							? nativeGifPreview(bytes, context, env)
+							: Promise.resolve(undefined);
+					},
+				}
+			: {}),
 		models: request.capabilities.get(modelsCapability),
 		fetch: request.capabilities.get(networkCapability).fetch,
 		conversation,

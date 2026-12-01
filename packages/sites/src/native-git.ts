@@ -1,10 +1,6 @@
-// Adapted from pi-chatgpt-sites at 69f50cf70e8a7b05c2349be6227f521b6504f80e.
+// Adapted from pi-chatgpt-sites at e1730759db35bf454d0c86c34a80e63129dd929f.
 // Copyright (c) 2026 pasky and Igor Warzocha. MIT licensed.
-// Modified for Durable-native registration and explicit execution capabilities.
-
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import type { Context } from "@earendil-works/chord";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import type { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -15,103 +11,6 @@ export type RunGit = (
 	env?: NodeJS.ProcessEnv,
 	signal?: AbortSignal,
 ) => Promise<string>;
-
-export async function pushCommit({
-	root,
-	commitSha,
-	credential,
-	git,
-	signal,
-}: {
-	root: string;
-	commitSha: string;
-	credential: unknown;
-	git: RunGit;
-	signal: AbortSignal | undefined;
-}) {
-	const values = isRecord(credential) ? credential : {};
-	const remoteUrl = values["remote_url"];
-	const branch = values["branch"];
-	const token = values["token"];
-	const authMode = String(values["auth_mode"] ?? "").toLowerCase();
-	if (
-		typeof remoteUrl !== "string" ||
-		!remoteUrl ||
-		typeof branch !== "string" ||
-		!branch ||
-		typeof token !== "string" ||
-		!token
-	) {
-		throw new Error(
-			"Sites returned an incomplete source repository credential",
-		);
-	}
-	const url = new URL(remoteUrl);
-	if (url.protocol !== "https:" || url.username || url.password) {
-		throw new Error(
-			"Sites source repository URL must be credential-free HTTPS",
-		);
-	}
-	await git(
-		root,
-		["check-ref-format", `refs/heads/${branch}`],
-		process.env,
-		signal,
-	);
-
-	const env: NodeJS.ProcessEnv = {
-		...process.env,
-		GIT_TERMINAL_PROMPT: "0",
-		SITES_GIT_TOKEN: token,
-	};
-	let askPassDirectory: string | undefined;
-	try {
-		if (authMode.includes("bearer")) {
-			env["GIT_CONFIG_COUNT"] = "1";
-			env["GIT_CONFIG_KEY_0"] = "http.extraHeader";
-			env["GIT_CONFIG_VALUE_0"] = `Authorization: Bearer ${token}`;
-		} else {
-			askPassDirectory = await mkdtemp(join(tmpdir(), "pi-sites-askpass-"));
-			const askPass = join(askPassDirectory, "askpass");
-			await writeFile(
-				askPass,
-				`#!${process.execPath}\nconst prompt = process.argv.slice(2).join(" ").toLowerCase();\nprocess.stdout.write(prompt.includes("username") ? "x-access-token" : process.env.SITES_GIT_TOKEN || "");\n`,
-				{ mode: 0o700 },
-			);
-			env["GIT_ASKPASS"] = askPass;
-			env["SITES_GIT_TOKEN"] = token;
-			env["SITES_GIT_USERNAME"] = "x-access-token";
-		}
-		await git(
-			root,
-			[
-				"-c",
-				"http.followRedirects=false",
-				"-c",
-				"credential.helper=",
-				"-c",
-				"core.hooksPath=/dev/null",
-				"push",
-				"--no-verify",
-				"--porcelain",
-				remoteUrl,
-				`${commitSha}:refs/heads/${branch}`,
-			],
-			env,
-			signal,
-		);
-	} catch (error) {
-		throw Object.assign(
-			new Error(
-				`${error instanceof Error ? error.message : "Source push failed"}. Source push outcome may be uncertain; inspect state before another side effect`,
-			),
-			{ code: "outcome_uncertain", topic: "version" },
-		);
-	} finally {
-		if (askPassDirectory)
-			await rm(askPassDirectory, { recursive: true, force: true });
-	}
-}
 
 export function gitForContext(
 	environment: NodeExecutionEnv,
@@ -148,21 +47,15 @@ export function gitForContext(
 				),
 			);
 			if (result.exitCode !== 0)
-				throw new Error(stderr || "Git command failed");
+				throw Object.assign(new Error("Git command failed"), {
+					code: result.exitCode,
+					stderr: stderr.slice(0, 2000),
+				});
 			return stdout;
 		} catch (error) {
-			const detail = String(
-				stderr ||
-					(error instanceof Error ? error.message : "Git command failed"),
-			)
-				.replaceAll(env["SITES_GIT_TOKEN"] || "\0", "[redacted]")
-				.replaceAll(env["GIT_CONFIG_VALUE_0"] || "\0", "[redacted]")
-				.trim();
-			throw new Error(detail.slice(0, 2_000));
+			context.abortSignal?.throwIfAborted();
+			if (error instanceof Error && "code" in error) throw error;
+			throw new Error("Git command failed");
 		}
 	};
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
 }

@@ -8,3 +8,7 @@ The MIT license and copyright notice are preserved in LICENSE.
 
 Uses @pierre/diffs 1.4.3 as an external dependency, under Apache-2.0.
 No Pierre source is vendored in this package.
+
+Unicode chart rendering carries the MIT-licensed pi-unicode-charts implementation.
+Source: https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f/packages/pi-unicode-charts
+Copyright (c) 2026 Howaboua. The MIT license is preserved in LICENSE.

@@ -55,6 +55,8 @@ Native result details include `skillReads: { version: 1, reads, continuation }`.
 
 Supply `loadedSkills` for package-managed skills or other host discovery policies. A nonempty catalog is authoritative and replaces root discovery. Each entry has `name`, `description`, `filePath`, and `baseDir`. Optional `disableModelInvocation` hides entries. `sourceInfo.scope: "project"` categorizes an entry as `session`. Files still belong to the conversation's environment.
 
+For trusted project discovery, pass `trustedProject: { cwd, userAgentsRoot }` with both paths in the conversation's environment. Skills searches `.pi/skills` at that cwd, then `.agents/skills` from the cwd up to its repository root. Outside Git, only the cwd contributes. The user-global `.agents/skills` directory is excluded. When supplying only a loaded catalogue, set `userAgentsRoot` separately to exclude that directory. Listing loaded entries does not read their bodies.
+
 For changing catalogs, use `getLoadedSkills(api, context)`. It runs once per invocation and takes precedence over `loadedSkills`. Honor the supplied cancellation context. An empty catalog falls back to configured roots, matching the source tool.
 
 Discovery does not read Pi settings or resolve Pi packages. Hosts needing those external policies should supply their resolved catalog. See [parity evidence](../../docs/parity/skills.md) for the exact migration boundary.

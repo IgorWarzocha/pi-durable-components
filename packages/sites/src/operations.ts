@@ -1,10 +1,9 @@
-// Adapted from pi-chatgpt-sites at 69f50cf70e8a7b05c2349be6227f521b6504f80e.
+// Adapted from pi-chatgpt-sites at e1730759db35bf454d0c86c34a80e63129dd929f.
 // Copyright (c) 2026 pasky and Igor Warzocha. MIT licensed.
-// Modified for Durable-native registration and explicit execution capabilities.
 interface Operation {
 	tool: string;
 	topic: string;
-	local?: "create" | "save" | "deploy";
+	local?: "open" | "create" | "save" | "deploy";
 	select?: "access";
 }
 export interface ResolvedOperation extends Operation {
@@ -18,6 +17,9 @@ const OPERATIONS: Readonly<
 	site: Object.freeze({
 		list: operation("list_sites", "site"),
 		get: operation("get_site", "site"),
+		open: operation("create_source_repository_write_credential", "site", {
+			local: "open",
+		}),
 		create: operation("create_site", "site", { local: "create" }),
 		update: operation("update_site_metadata", "site"),
 		slug: operation("change_site_slug", "site"),
@@ -103,7 +105,7 @@ export function resolveOperation(
 						: "index";
 		throw facadeError(
 			"unknown_operation",
-			`Unknown Sites operation ${resource}.${action}; read sites_documentation({topic: "${topic}"})`,
+			`Unknown Sites action ${resource}.${action}. sites_documentation({topic:"${topic}"})`,
 			topic,
 		);
 	}

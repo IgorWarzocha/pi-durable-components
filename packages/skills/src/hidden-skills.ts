@@ -43,7 +43,7 @@ async function addIgnoreRules(
 	}
 }
 
-function hiddenName(content: string, directory: string): string | undefined {
+function metadata(content: string, directory: string) {
 	// Pi's loader uses a separate YAML parser for metadata, not the tool's document parser.
 	// Invalid YAML is a loader warning and contributes no hidden paths or names.
 	const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -61,34 +61,41 @@ function hiddenName(content: string, directory: string): string | undefined {
 		fields === null ||
 		!("description" in fields) ||
 		typeof fields.description !== "string" ||
-		!fields.description.trim() ||
-		!("disable-model-invocation" in fields) ||
-		fields["disable-model-invocation"] !== true
+		!fields.description.trim()
 	)
 		return undefined;
 	const name =
 		"name" in fields && typeof fields.name === "string"
 			? fields.name
 			: undefined;
-	return (
-		name || directory.replaceAll("\\", "/").split("/").filter(Boolean).at(-1)
-	);
+	const resolvedName =
+		name || directory.replaceAll("\\", "/").split("/").filter(Boolean).at(-1);
+	if (!resolvedName) return undefined;
+	return {
+		name: resolvedName,
+		description: fields.description,
+		hidden:
+			"disable-model-invocation" in fields &&
+			fields["disable-model-invocation"] === true,
+	};
 }
 
-/** Reproduce only the loader policy the source tool consumes: disabled paths and hidden names. */
-export async function discoverHiddenSkills(
+export async function visitSkillMetadata(
 	files: SkillFiles,
 	root: string,
-): Promise<HiddenSkills> {
-	const hidden: HiddenSkills = { paths: new Set(), names: new Set() };
+	accept: (meta: {
+		name: string;
+		description: string;
+		hidden: boolean;
+		path: string;
+		directory: string;
+	}) => void,
+) {
 	const matcher = ignore();
 	const ancestors = new Set<string>();
 	async function load(path: string, directory: string): Promise<void> {
-		const name = hiddenName(await files.text(path), directory);
-		if (name !== undefined) {
-			hidden.paths.add(path);
-			hidden.names.add(name);
-		}
+		const meta = metadata(await files.text(path), directory);
+		if (meta) accept({ ...meta, path, directory });
 	}
 	async function visit(directory: string, rootFiles: boolean): Promise<void> {
 		const canonical = await files.canonical(directory);
@@ -128,5 +135,18 @@ export async function discoverHiddenSkills(
 		}
 	}
 	await visit(root, true);
+}
+
+export async function discoverHiddenSkills(
+	files: SkillFiles,
+	root: string,
+): Promise<HiddenSkills> {
+	const hidden: HiddenSkills = { names: new Set(), paths: new Set() };
+	await visitSkillMetadata(files, root, (meta) => {
+		if (meta.hidden) {
+			hidden.names.add(meta.name);
+			hidden.paths.add(meta.path);
+		}
+	});
 	return hidden;
 }

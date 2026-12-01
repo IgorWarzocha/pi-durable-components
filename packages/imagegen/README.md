@@ -1,6 +1,6 @@
 # Durable Image Generation
 
-Generate images or edit local and recent conversation images with `imagegen`. Requires Node.js and Pi Durable, pi-ai and Chord 1.5.0, an authenticated Codex-compatible image backend and a conversation ExecutionEnv.
+Generate images or edit local and recent conversation images with `imagegen`. Requires Node.js and Pi Durable, pi-ai and Chord 1.5.0, an authenticated Codex-compatible image backend or an OpenAI API key and a conversation ExecutionEnv.
 
 ```sh
 npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-imagegen-0.11.0.tgz
@@ -21,9 +21,11 @@ Configure `Harness.open({ models, registry, env })` with your conversation envir
 
 Without selectors, the tool generates a new image. Local edits validate PNG, JPEG, GIF or WebP bytes. Recent edits select up to five images from the active model context after edits and compaction. Durable 1.5.0's tool handle does not expose a context reader, so the explicit `conversation` capability is required for that selector. Missing context access fails visibly.
 
-Generated images and `latest.png` are saved through ExecutionEnv under the nearest workspace `.git` root in `.pi/openai-codex-images`. Results include paths, image attachments, response metadata and reported usage when present. Billing costs are not invented. Text-only conversation models receive paths without image attachments.
+Generated images and a per-format latest alias are saved through ExecutionEnv under the nearest workspace `.git` root in `.pi/openai-codex-images`. Results include paths, image attachments, response metadata and reported usage when present. Billing costs are not invented. Text-only conversation models receive paths without image attachments.
 
 Custom transports accept host-loaded `routes: normalizeCodexToolRouteConfig(config)`, `allowConfiguredProvider` or an explicit `resolveProvider`. The bundle allows Codex auth fallback by default. Requests use `gpt-image-2.5`, automatic size and quality, and an opaque background unless transparency is requested. Network responses are bounded to 64 MiB and proxy routing is checked at every redirect.
+
+For the OpenAI Images API, set `access: "openai"` and configure the canonical `openai` provider in Models with an API key. This route never falls back to Codex. It adds `size`, `output_format` and GIF frame controls. `api` selects the model, quality and complexity (defaults: `gpt-image-2.6-flare`, `auto`, `high`). GIF and SVG support generation only. SVG stays on disk. For GIF still previews, supply the exported `nativeGifPreview` as `gifPreview`, or grant native execution in the conversation's namespace when using component activation. Without a codec the animation is saved and the result states that no still is available.
 
 Calls execute sequentially and are never replayed automatically after interruption. A lost response can leave the remote outcome unknown. Artifact failure after a successful response is reported separately. Do not automatically repeat either request.
 

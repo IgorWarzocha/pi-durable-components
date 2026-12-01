@@ -16,6 +16,12 @@ export const skillsOptions = defineCapability<SkillsOptions>(
 			typeof value["globalRoot"] === "string") &&
 		(value["sessionRoot"] === undefined ||
 			typeof value["sessionRoot"] === "string") &&
+		(value["trustedProject"] === undefined ||
+			(isCapabilityObject(value["trustedProject"]) &&
+				typeof value["trustedProject"]["cwd"] === "string" &&
+				typeof value["trustedProject"]["userAgentsRoot"] === "string")) &&
+		(value["userAgentsRoot"] === undefined ||
+			typeof value["userAgentsRoot"] === "string") &&
 		(value["loadedSkills"] === undefined ||
 			Array.isArray(value["loadedSkills"])) &&
 		(value["getLoadedSkills"] === undefined ||
@@ -27,6 +33,13 @@ const configuration = Type.Object(
 	{
 		globalRoot: Type.Optional(Type.String()),
 		sessionRoot: Type.Optional(Type.String()),
+		trustedProject: Type.Optional(
+			Type.Object(
+				{ cwd: Type.String(), userAgentsRoot: Type.String() },
+				{ additionalProperties: false },
+			),
+		),
+		userAgentsRoot: Type.Optional(Type.String()),
 		guidance: Type.Optional(Type.Boolean()),
 	},
 	{ additionalProperties: false },

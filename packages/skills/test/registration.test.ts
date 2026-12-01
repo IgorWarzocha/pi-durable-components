@@ -64,5 +64,5 @@ test("bounded skill output retains its continuation footer through Durable", asy
 			.map((item) => item.text)
 			.join("") ?? "";
 	assert.ok(Buffer.byteLength(output) <= 49152);
-	assert.match(output, /Continue with command:\nread bulk --offset \d+$/);
+	assert.match(output, /Continue:\nread bulk --offset \d+$/);
 });

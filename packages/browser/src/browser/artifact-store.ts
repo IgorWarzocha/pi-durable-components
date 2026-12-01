@@ -1,5 +1,6 @@
 import {
 	mkdir,
+	open,
 	readdir,
 	readFile,
 	rm,
@@ -14,6 +15,11 @@ import { type ExecutionEnv, getOrThrow } from "@earendil-works/pi-durable/env";
 export interface BrowserArtifactStore {
 	path(name: string): string;
 	write(name: string, data: string | Uint8Array): Promise<void>;
+	readWindow?(
+		name: string,
+		offset: number,
+		length: number,
+	): Promise<{ data: Uint8Array; size: number }>;
 	read(name: string): Promise<string>;
 	remove(name: string): Promise<void>;
 	entries(): Promise<readonly { name: string; mtimeMs: number }[]>;
@@ -28,6 +34,27 @@ export function nodeArtifactStore(directory: string): BrowserArtifactStore {
 		async write(name, data) {
 			await mkdir(directory, { recursive: true, mode: 0o700 });
 			await writeFile(path(name), data, { mode: 0o600 });
+		},
+		async readWindow(name, offset, length) {
+			const file = await open(path(name), "r");
+			try {
+				const { size } = await file.stat();
+				const data = Buffer.alloc(Math.min(Math.max(0, size - offset), length));
+				let used = 0;
+				while (used < data.length) {
+					const { bytesRead } = await file.read(
+						data,
+						used,
+						data.length - used,
+						offset + used,
+					);
+					if (!bytesRead) break;
+					used += bytesRead;
+				}
+				return { size, data: data.subarray(0, used) };
+			} finally {
+				await file.close();
+			}
 		},
 		async read(name) {
 			return readFile(path(name), "utf8");
@@ -69,6 +96,27 @@ export async function environmentArtifactStore(
 		async write(name, data) {
 			getOrThrow(await env.createDir(root, { recursive: true }, context));
 			getOrThrow(await env.writeFile(path(name), data, context));
+		},
+		async readWindow(name, offset, length) {
+			const file = getOrThrow(
+				await env.openBinaryReader(path(name), { noFollow: true }, context),
+			);
+			try {
+				const { size } = getOrThrow(await file.info(context));
+				const data =
+					offset >= size
+						? new Uint8Array()
+						: getOrThrow(
+								await file.read(
+									offset,
+									Math.min(size - offset, length),
+									context,
+								),
+							);
+				return { size, data };
+			} finally {
+				await file.close(context);
+			}
 		},
 		async read(name) {
 			return getOrThrow(await env.readTextFile(path(name), context));

@@ -12,7 +12,7 @@ const MAX_OUTPUT_BYTES = 48 * 1024;
 // Leave room for an exact continuation command inside the output budget.
 const MAX_COMMAND_BYTES = 4 * 1024;
 const READ_HELP =
-	"Reference-only selectors omit the initial skill body. To read a body plus references, use separate commands: read skill; read other/references/topic";
+	"Reference-only selectors skip first skill body. Both: read skill; read other/references/topic";
 
 type SkillRequest =
 	| { action: "help" }
@@ -28,7 +28,7 @@ export function parseRequest(input: unknown): SkillsRequest {
 	if (input === undefined) input = "";
 	if (typeof input !== "string")
 		throw new Error("skills expects a string command");
-	const offsetMatch = input.match(/\s+--offset\s+(\d+)\s*$/);
+	const offsetMatch = input.match(/(?:^|\s+)--offset\s+(\d+)\s*$/);
 	const offset = offsetMatch ? Number(offsetMatch[1]) : 0;
 	if (!Number.isSafeInteger(offset))
 		throw new Error("--offset expects a non-negative safe integer byte offset");
@@ -74,7 +74,7 @@ function formatCommand(commands: SkillRequest[]): string {
 	return commands
 		.map((group) =>
 			group.action === "help"
-				? "help"
+				? ""
 				: group.action === "list"
 					? ["list", ...group.categories].join(" ")
 					: ["read", group.name, ...group.selectors].join(" "),
@@ -164,7 +164,7 @@ function boundedOutput(result: SkillReadOutput, request: SkillsRequest) {
 		);
 	const command = formatCommand(request.commands);
 	const footer = (end: number) =>
-		`\n\n---\nIncomplete: bytes ${offset}-${end} of ${bytes.length}. Continue with command:\n${command} --offset ${end}`;
+		`\n\n---\nIncomplete: bytes ${offset}-${end} of ${bytes.length}. Continue:\n${command ? `${command} ` : ""}--offset ${end}`;
 	let end = offset + MAX_OUTPUT_BYTES - Buffer.byteLength(footer(bytes.length));
 	while (((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
 	return page(bytes.subarray(offset, end).toString("utf8") + footer(end), end);
@@ -209,7 +209,7 @@ export async function runSkillsResult(
 		} else {
 			result.output +=
 				command.action === "help"
-					? `list [category...] | read <skill> [skill-or-reference...] | help\nJS: tools.skills("read <skill>")\nBatch: read skill-a skill-b; semicolons separate full commands: read skill-a; read skill-b\n${READ_HELP}\n\n${formatSkillList(skills)}`
+					? `list [category...] | read <skill> [skill-or-reference...]\nJS: tools.skills("read <skill>")\nSeparate full commands with semicolons. ${READ_HELP}\n\n${formatSkillList(skills)}`
 					: `${READ_HELP}\n\n${formatSkillList(skills, command.categories)}`;
 		}
 	}

@@ -38,7 +38,7 @@ The native project capability accepts only Durable's local `NodeExecutionEnv`. O
 
 Returns help without authentication or filesystem access. Call `sites_documentation({"topic":"version.save"})` for the current schema. Calls use `{resource, action, params}`. Omitted `project_id` comes from `.openai/hosting.json`. `params.project_dir` selects a project root.
 
-1. Reuse the bound project or call `site.create` once. Commit the returned binding and intended source.
+1. Reuse the bound project. For an existing Site without a local checkout, call `site.open` with its exact `project_id` and a new `project_dir`. For a new Site, call `site.create` once. Commit the returned binding and intended source.
 2. Call `version.save` or `version.publish_private` with a clean worktree, including untracked files. These push exact committed HEAD, never caller-supplied commits or archives. Git hooks and automatic publication on push are disabled.
 3. Call `deployment.deploy` with `visibility: "private"` or `"shared"` and the saved version ID. The facade never silently chooses shared deployment or widens access.
 

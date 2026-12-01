@@ -3,6 +3,7 @@ import { jsonValue } from "../../../internal/codex/json.ts";
 import {
 	IMAGE_GENERATION_PARAMETERS,
 	IMAGE_GENERATION_TOOL_NAME,
+	openAIParameters,
 } from "./contract.ts";
 import {
 	executeCodexImageGeneration,
@@ -17,13 +18,17 @@ export type {
 } from "../../../internal/codex/types.ts";
 export { IMAGE_GENERATION_PARAMETERS } from "./contract.ts";
 export type { ImageGenerationToolOptions } from "./execute.ts";
+export { nativeGifPreview } from "./gif-preview.ts";
 export type { ImagegenOutput } from "./output.ts";
 
 export function createImageGenerationTool(options: ImageGenerationToolOptions) {
 	return defineTool({
 		name: IMAGE_GENERATION_TOOL_NAME,
 		description: "Generate/edit images; omit selectors to generate",
-		parameters: IMAGE_GENERATION_PARAMETERS,
+		parameters:
+			options.access === "openai"
+				? openAIParameters
+				: IMAGE_GENERATION_PARAMETERS,
 		replay: "unsafe",
 		executionMode: "sequential",
 		async execute(args, api, context) {

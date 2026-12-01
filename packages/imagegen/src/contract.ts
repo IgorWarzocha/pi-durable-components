@@ -41,7 +41,53 @@ export const IMAGE_GENERATION_PARAMETERS = Type.Object(
 	{ additionalProperties: false },
 );
 
+export const openAIParameters = Type.Object(
+	{
+		...IMAGE_GENERATION_PARAMETERS.properties,
+		output_format: Type.Optional(
+			Type.Union(
+				[
+					Type.Literal("png"),
+					Type.Literal("jpeg"),
+					Type.Literal("webp"),
+					Type.Literal("gif"),
+					Type.Literal("svg"),
+				],
+				{ description: "GIF/SVG generation only" },
+			),
+		),
+		size: Type.Optional(
+			Type.String({ description: "auto or WIDTHxHEIGHT, multiples of 16" }),
+		),
+		gif: Type.Optional(
+			Type.Object(
+				{
+					frame_count: Type.Optional(Type.Integer({ minimum: 2, maximum: 64 })),
+					frame_duration_ms: Type.Optional(
+						Type.Integer({ minimum: 20, maximum: 2000, multipleOf: 10 }),
+					),
+				},
+				{ additionalProperties: false },
+			),
+		),
+	},
+	{ additionalProperties: false },
+);
+export type OutputFormat = "png" | "jpeg" | "webp" | "gif" | "svg";
+export interface ImagegenApiSettings {
+	model: "gpt-image-2.6-flare" | "gpt-image-2.6-sunburst";
+	quality: "auto" | "low" | "medium" | "high" | "xhigh" | "max";
+	complexity: "low" | "medium" | "high";
+}
+export const defaultApi: ImagegenApiSettings = {
+	model: "gpt-image-2.6-flare",
+	quality: "auto",
+	complexity: "high",
+};
 export interface ImagegenArgs {
+	output_format?: OutputFormat;
+	size?: string;
+	gif?: { frame_count?: number; frame_duration_ms?: number };
 	prompt: string;
 	transparent_background?: boolean;
 	referenced_image_paths?: string[] | null;

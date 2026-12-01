@@ -120,6 +120,12 @@ Mounts receive `{ id, revision, signal, call }` and must return a cleanup functi
 
 The host owns authentication, revision selection, module loading, authorization and transport. `call` carries one JSON request and response. Abort prevents new calls and rejects stale responses. It does **not** cancel remote IO or undo remote side effects. This is trusted in-process code, not a sandbox.
 
+## Unicode charts
+
+Use `@howaboua/pi-durable-ui/charts` to render completed assistant Markdown with `transformChartMarkdown(markdown, columns)`. Supply the width of the message view in monospace columns. Keep the original transcript and leave thinking text alone. Invalid and unfinished fences stay as Markdown. Enable `CHART_PROMPT` in the host prompt only where this display is active.
+
+The `chart` fences support bar, line, scatter, sparkline and heatmap. Use `renderChart(spec, columns)` for the same Unicode output as plain lines.
+
 ## Diff rendering
 
 Install [Git](../git) 0.8.1, React and React DOM 19.3.0, and `@pierre/diffs` 1.6.1 for `/react/diff`. These are optional peers, not dependencies of the generic component API.

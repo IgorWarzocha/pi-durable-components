@@ -8,6 +8,13 @@ export interface ProjectContext {
 /** Host-authorized filesystem and Git owner for exactly one execution namespace. */
 export interface SitesProjectCapability {
 	readonly id: string;
+	openSource?(
+		directory: unknown,
+		cwd: string,
+		projectId: string,
+		credential: () => Promise<unknown>,
+		context: Context,
+	): Promise<{ project_id: string; checkout_path: string; commit_sha: string }>;
 	projectContext(
 		projectDir: unknown,
 		cwd: string,
@@ -34,6 +41,7 @@ export interface SitesProjectCapability {
 	inspectCleanCommit(
 		project: ProjectContext,
 		context: Context,
+		projectId: string,
 	): Promise<{ root: string; commitSha: string }>;
 	pushCommit(
 		request: { root: string; commitSha: string; credential: unknown },

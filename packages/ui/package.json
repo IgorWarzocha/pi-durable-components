@@ -27,6 +27,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./charts": {
+			"types": "./dist/charts.d.ts",
+			"import": "./dist/charts.js"
+		},
 		"./react/diff": {
 			"types": "./dist/react/diff.d.ts",
 			"import": "./dist/react/diff.js"

@@ -46,7 +46,7 @@ Interrupted browser mutations may already have succeeded. The tool is replay-uns
 
 ## Local discovery and SSH hosts
 
-Local discovery uses `CDP_HOST` and `CDP_PORT`, defaulting to `127.0.0.1:9222`, then supported `DevToolsActivePort` locations. `CDP_PORT_FILE` supplies a custom port file. The `start` action can launch Chromium through a Linux systemd user session. `CDP_BROWSER`, `CDP_PROFILE_DIRECTORY`, `CDP_SYSTEMCTL` and `CDP_SYSTEMD_RUN` configure that native launch.
+Local discovery uses `CDP_HOST` and `CDP_PORT`, defaulting to `127.0.0.1:9222`, then supported `DevToolsActivePort` locations. `CDP_PORT_FILE` supplies a custom port file. The `start` action uses the graphical desktop's configured browser on Linux through its systemd user session. If that browser cannot accept CDP flags, start a compatible browser yourself or set `CDP_BROWSER`. `CDP_BROWSER`, `CDP_PROFILE_DIRECTORY`, `CDP_SYSTEMCTL` and `CDP_SYSTEMD_RUN` configure that native launch.
 
 For SSH routing, pass routes parsed from a saved configuration. The package owns its JSON format, defaults, validation and normalized writes; the host selects the settings namespace and storage implementation.
 

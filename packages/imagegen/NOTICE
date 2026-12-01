@@ -234,3 +234,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Selected changes adapted from IgorWarzocha/howaboua-agent-stuff,
+packages/pi-codex-imagegen at e1730759db35bf454d0c86c34a80e63129dd929f.
+See docs/parity.md for the scope of this source sync.

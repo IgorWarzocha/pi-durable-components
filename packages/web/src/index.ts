@@ -63,7 +63,7 @@ export function createWebSearchExtension(options: WebSearchToolOptions) {
 			section(
 				"web_refs",
 				() =>
-					"web_run: Calls use returned turn refs; final answers use Markdown result URLs, never refs or citation markers.",
+					"web_run: Navigate with returned ref_ids. Cite only Markdown links to result URLs.",
 			),
 		],
 	});

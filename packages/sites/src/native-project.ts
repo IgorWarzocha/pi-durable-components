@@ -16,7 +16,15 @@ import { dirname, join, resolve } from "node:path";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import type { SitesProjectCapability } from "./local-project.ts";
 
-import { gitForContext, pushCommit, type RunGit } from "./native-git.ts";
+import { gitForContext, type RunGit } from "./native-git.ts";
+
+import {
+	newCheckoutPath,
+	openSource,
+	pushCommit,
+	requireGitWorktreeEnvironment,
+	verifyCommitProject,
+} from "./source-git.ts";
 
 /** Explicit native capability. Never construct this for a remote or container namespace. */
 export function createNativeSitesProjectCapability(
@@ -29,6 +37,15 @@ export function createNativeSitesProjectCapability(
 		throw new Error("Native Sites requires the local Node execution namespace");
 	return {
 		id: environment.id,
+		async openSource(directory, cwd, projectId, credential, context) {
+			context.abortSignal?.throwIfAborted();
+			requireGitWorktreeEnvironment();
+			const destination = await newCheckoutPath(directory, cwd);
+			return openSource(destination, projectId, await credential(), {
+				run: gitForContext(environment, context),
+				signal: context.abortSignal,
+			});
+		},
 		projectContext: (directory, cwd, context) => {
 			context.abortSignal?.throwIfAborted();
 			return projectContext(
@@ -54,16 +71,16 @@ export function createNativeSitesProjectCapability(
 			context.abortSignal?.throwIfAborted();
 			return resolveProjectId(params, project);
 		},
-		inspectCleanCommit: (project, context) =>
+		inspectCleanCommit: (project, context, projectId) =>
 			inspectCleanCommit(
 				project,
+				projectId,
 				gitForContext(environment, context),
 				context.abortSignal,
 			),
 		pushCommit: (request, context) =>
-			pushCommit({
-				...request,
-				git: gitForContext(environment, context),
+			pushCommit(request.root, request.commitSha, request.credential, {
+				run: gitForContext(environment, context),
 				signal: context.abortSignal,
 			}),
 	};
@@ -197,7 +214,7 @@ async function resolveProjectId(
 		throw new Error("project_id does not match .openai/hosting.json");
 	}
 	const projectId = supplied || manifest["project_id"];
-	if (!projectId) {
+	if (typeof projectId !== "string" || !projectId.trim()) {
 		throw new Error("No project_id supplied and .openai/hosting.json has none");
 	}
 	return projectId;
@@ -205,9 +222,11 @@ async function resolveProjectId(
 
 async function inspectCleanCommit(
 	context: ProjectContext,
+	projectId: string,
 	git: RunGit,
 	signal?: AbortSignal,
 ) {
+	requireGitWorktreeEnvironment();
 	const root = (
 		await git(
 			context.root,
@@ -224,18 +243,17 @@ async function inspectCleanCommit(
 	);
 	if (status.trim())
 		throw new Error("Source save requires a clean Git worktree");
-	const manifestRelative = ".openai/hosting.json";
-	await git(
-		root,
-		["ls-files", "--error-unmatch", manifestRelative],
-		process.env,
-		signal,
-	);
 	const commitSha = (
-		await git(root, ["rev-parse", "HEAD"], process.env, signal)
+		await git(
+			root,
+			["rev-parse", "--verify", "HEAD^{commit}"],
+			process.env,
+			signal,
+		)
 	).trim();
-	if (!/^[0-9a-f]{40,64}$/i.test(commitSha))
+	if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(commitSha))
 		throw new Error("Could not resolve the current Git commit");
+	await verifyCommitProject(root, commitSha, projectId, { run: git, signal });
 	return { root, commitSha };
 }
 

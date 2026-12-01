@@ -18,10 +18,13 @@ import type {
 	CodexRuntimeOptions,
 	CodexToolProvider,
 } from "../../../internal/codex/types.ts";
-import { saveGeneratedImages } from "./artifacts.ts";
+import { buildOpenAIImageRequest } from "./api-request.ts";
+import { type GifPreview, saveGeneratedImages } from "./artifacts.ts";
 import {
+	defaultApi,
 	IMAGE_GENERATION_UNSUPPORTED_MESSAGE,
 	IMAGE_MODEL,
+	type ImagegenApiSettings,
 	type ImagegenArgs,
 	type ImageResponse,
 } from "./contract.ts";
@@ -29,6 +32,9 @@ import { recentConversationImageUrls } from "./history.ts";
 import { buildImageGenerationRequest } from "./request.ts";
 
 export interface ImageGenerationToolOptions extends CodexRuntimeOptions {
+	access?: "openai" | "codex";
+	api?: ImagegenApiSettings;
+	gifPreview?: GifPreview;
 	/** Explicit host-owned egress; omitted by existing native callers. */
 	fetch?: typeof globalThis.fetch;
 	runtime?: "node" | "workerd";
@@ -93,7 +99,15 @@ export async function executeCodexImageGeneration(
 	if (!env)
 		throw new Error("imagegen requires a conversation execution environment");
 	const current = await callingModel(api, options, context);
-	if (!supportsExecutableCodexTool(current, options, true))
+	const openai = options.access === "openai";
+	if (
+		!openai &&
+		(args.size ||
+			args.gif ||
+			(args.output_format && args.output_format !== "png"))
+	)
+		throw new Error("These output controls require OpenAI API access");
+	if (!openai && !supportsExecutableCodexTool(current, options, true))
 		throw new Error(IMAGE_GENERATION_UNSUPPORTED_MESSAGE);
 	let recentImages: string[] | undefined;
 	if (args.num_last_images_to_include != null) {
@@ -118,26 +132,42 @@ export async function executeCodexImageGeneration(
 					" were available",
 			);
 	}
-	const request = await buildImageGenerationRequest(
-		args,
-		recentImages,
-		env,
-		context,
-		resolveCodexToolModel(
-			options.routes ?? { providers: {} },
-			current,
-			IMAGE_MODEL,
-		),
-	);
-	const provider = await resolveCodexToolProvider(current, options, context);
-	const headers = codexToolProviderHeaders(provider);
-	const cookieStore = await options.cookieStore?.(provider, context);
+	const request = openai
+		? await buildOpenAIImageRequest(
+				args,
+				recentImages,
+				env,
+				context,
+				options.api ?? defaultApi,
+			)
+		: await buildImageGenerationRequest(
+				args,
+				recentImages,
+				env,
+				context,
+				resolveCodexToolModel(
+					options.routes ?? { providers: {} },
+					current,
+					IMAGE_MODEL,
+				),
+			);
+	const provider = openai
+		? undefined
+		: await resolveCodexToolProvider(current, options, context);
+	const headers = provider
+		? codexToolProviderHeaders(provider, options.runtime)
+		: await openAIHeaders(options, context);
+	const cookieStore = provider
+		? await options.cookieStore?.(provider, context)
+		: undefined;
 	headers.set("accept", "application/json");
-	headers.set("x-codex-image-turn-id", api.callId);
+	if (provider) headers.set("x-codex-image-turn-id", api.callId);
 	let response;
 	try {
 		response = await fetchCodexTool(
-			provider.baseUrl.replace(/\/+$/, "") + "/images/" + request.operation,
+			(provider?.baseUrl.replace(/\/+$/, "") ?? "https://api.openai.com/v1") +
+				"/images/" +
+				request.operation,
 			{
 				method: "POST",
 				headers,
@@ -178,16 +208,17 @@ export async function executeCodexImageGeneration(
 		throw new Error("Image generation failed: HTTP " + response.status);
 	}
 	try {
-		const saved = await saveGeneratedImages(
+		return await saveGeneratedImages(
 			env,
 			context,
 			parseImageResponse(response.text),
-			response.headers.get("x-codex-imagegen-request-id") ?? undefined,
+			response.headers.get("x-codex-imagegen-request-id") ??
+				response.headers.get("x-request-id") ??
+				undefined,
+			args.output_format ?? (args.gif ? "gif" : "png"),
+			options.gifPreview,
+			!current || current.input.includes("image"),
 		);
-		return {
-			...saved,
-			content: current && !current.input.includes("image") ? [] : saved.content,
-		};
 	} catch (error) {
 		throw new Error(
 			"Image service returned success, but decoding or saving artifacts failed. Do not replay this request: " +
@@ -195,4 +226,35 @@ export async function executeCodexImageGeneration(
 			{ cause: error },
 		);
 	}
+}
+
+async function openAIHeaders(
+	options: ImageGenerationToolOptions,
+	context: Context,
+) {
+	const provider = options.models.getProvider("openai");
+	const canonical = (url: string | undefined) =>
+		url?.replace(/\/+$/, "") === "https://api.openai.com/v1";
+	if (!provider || !canonical(provider.baseUrl))
+		throw new Error("OpenAI API access requires a canonical openai provider");
+	const signal = context.abortSignal ? { signal: context.abortSignal } : {};
+	if ((await options.models.checkAuth("openai", signal))?.type !== "api_key")
+		throw new Error(
+			"OpenAI Images requires an API key, not a ChatGPT subscription. No Codex request sent",
+		);
+	const auth = await options.models.getAuth(
+		"openai",
+		context.abortSignal ? { signal: context.abortSignal } : {},
+	);
+	if (
+		!auth?.auth.apiKey ||
+		(auth.auth.baseUrl !== undefined && !canonical(auth.auth.baseUrl))
+	)
+		throw new Error(
+			"No OpenAI API key for the canonical Images endpoint. No Codex request sent",
+		);
+	return new Headers({
+		authorization: "Bearer " + auth.auth.apiKey,
+		"content-type": "application/json",
+	});
 }
