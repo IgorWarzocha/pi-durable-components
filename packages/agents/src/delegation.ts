@@ -4,6 +4,11 @@ import { configure, LiveDoc } from "@earendil-works/pi-durable";
 import { assignContextVisibility } from "../../../internal/context-visibility.ts";
 import type { AgentsOptions, Request, WorkRequest } from "./contract.ts";
 import { response } from "./contract.ts";
+import { waitForWorkOrQuestion } from "./extension-messages.ts";
+import {
+	type createQuestionMonitor,
+	monitorQuestions,
+} from "./question-monitor.ts";
 import type { Delegation, WorkResult } from "./state.ts";
 import { Fleet, resolveTarget } from "./state.ts";
 import { Anchor, Completion, Dispatch } from "./tasks.ts";
@@ -52,6 +57,7 @@ async function admitWork(
 	args: WorkRequest,
 	api: ToolExecutionApi,
 	options: AgentsOptions,
+	monitor: ReturnType<typeof createQuestionMonitor> | undefined,
 ): Promise<Delegation> {
 	const fleet = await tx.doc(Fleet);
 	const existing = fleet.delegations[String(api.taskId)];
@@ -63,12 +69,24 @@ async function admitWork(
 			blocking: existing.blocking,
 			dispatch: existing.dispatch,
 			reporter: existing.reporter,
+			...(existing.questionReturned
+				? {
+						questionReturned: existing.questionReturned.map((message) => ({
+							...message,
+						})),
+					}
+				: {}),
 		};
-	if (!args.message.trim()) throw new Error("message must not be blank");
 	let targetId;
 	let name;
-	let blocking = args.blocking ?? false;
-	let message = args.message;
+	let blocking = (args.action === "send" ? args.wait : args.blocking) ?? false;
+	let message = args.action === "send" ? args.task : args.message;
+	if (!message.trim())
+		throw new Error(
+			args.action === "send"
+				? "task must not be blank"
+				: "message must not be blank",
+		);
 	if (args.action === "spawn") {
 		const profile = Object.hasOwn(options.profiles, args.agent_type)
 			? options.profiles[args.agent_type]
@@ -146,11 +164,17 @@ async function admitWork(
 		reporter,
 	};
 	fleet.delegations[String(api.taskId)] = receipt;
+	await monitorQuestions(tx, monitor, api.conversationId, {
+		target: targetId,
+		until: dispatch,
+		includeFinal: true,
+		...(blocking ? { afterCaller: api.taskId } : {}),
+	});
 	return receipt;
 }
 
 export async function send(
-	args: Extract<Request, { action: "send" }>,
+	args: Extract<Request, { action: "send"; message: string }>,
 	api: ToolExecutionApi,
 	context: Context,
 ) {
@@ -179,9 +203,10 @@ export async function delegate(
 	api: ToolExecutionApi,
 	context: Context,
 	options: AgentsOptions,
+	monitor: ReturnType<typeof createQuestionMonitor> | undefined,
 ) {
 	const receipt = await api.commit(
-		(tx) => admitWork(tx, args, api, options),
+		(tx) => admitWork(tx, args, api, options, monitor),
 		context,
 	);
 	await api.details(
@@ -192,9 +217,43 @@ export async function delegate(
 		},
 		context,
 	);
+	const admitted = {
+		[args.action === "spawn"
+			? "spawned"
+			: args.action === "send"
+				? "delegated"
+				: "assigned"]: true,
+		name: receipt.name,
+		dispatch: receipt.dispatch,
+		reporter: receipt.reporter,
+	};
+	const waiting = (messages: NonNullable<Delegation["questionReturned"]>) =>
+		response({
+			...admitted,
+			target: String(receipt.target),
+			status: "waiting",
+			extensionMessages: messages,
+		});
+	if (receipt.questionReturned) return waiting(receipt.questionReturned);
 	let result: WorkResult | undefined;
 	if (receipt.blocking) {
-		const task = await api.waitForTask(receipt.dispatch, context);
+		const outcome = await waitForWorkOrQuestion(
+			receipt.target,
+			receipt.dispatch,
+			api,
+			context,
+			options.extensionMessages,
+		);
+		if ("extensionMessages" in outcome) {
+			await api.commit(async (tx) => {
+				const fleet = await tx.doc(Fleet);
+				const current = fleet.delegations[String(api.taskId)];
+				if (!current) throw new Error("Delegation receipt is missing");
+				current.questionReturned = outcome.extensionMessages;
+			}, context);
+			return waiting(outcome.extensionMessages);
+		}
+		const { task } = outcome;
 		result =
 			task.state.outcome.status === "completed"
 				? task.state.outcome.result
@@ -207,10 +266,7 @@ export async function delegate(
 	}
 	return response(
 		{
-			[args.action === "spawn" ? "spawned" : "assigned"]: true,
-			name: receipt.name,
-			dispatch: receipt.dispatch,
-			reporter: receipt.reporter,
+			...admitted,
 			...(result ?? { status: "working" }),
 			target: String(receipt.target),
 		},

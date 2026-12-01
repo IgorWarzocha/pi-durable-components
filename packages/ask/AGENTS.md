@@ -1,0 +1,3 @@
+- Ask owns question content, reply validation and pending state. The host authenticates the responder and mounts the presentation. Agents only routes opaque extension messages.
+- Waiting questions belong to the tool invocation and are not restored after interruption. Steering questions survive reopen. Admit the answer and close the steering question in one transaction.
+- A peer reply must return its existing receipt on replay. Never let it answer a human-only handoff.

@@ -24,6 +24,7 @@ export interface ToolExecutionContext {
 	onYield?: (() => Promise<void>) | undefined;
 }
 export interface NativeToolDefinition {
+	hidden?: boolean;
 	kind: "function";
 	inputSchema: unknown;
 	discovery?: "help" | undefined;

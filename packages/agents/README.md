@@ -41,7 +41,7 @@ Profiles can select models, thinking levels, instructions, tools, extensions, an
 
 With the Context component installed, visibility groups govern its foreign-conversation notes/history reads. Existing conversations without a recorded group remain mutually visible, and Context without Agents is unchanged. This is not a storage or host-tool security boundary. It does not copy parent prompts or transcripts, and it does not change caller-only note writes.
 
-The extension registers only `agents`. Select `agents.extension` on controllers. Code and Notebook discover it without an adapter. Workers inherit the controller's selected extensions unless their profile changes the selection. Restrict the profile's tools or extensions when workers should not delegate further.
+The extension registers one tool, `agents`. Select `agents.extension` on controllers. Code and Notebook discover it without an adapter. Workers inherit the controller's selected extensions unless their profile changes the selection. Restrict the profile's tools or extensions when workers should not delegate further.
 
 ## Start delegating
 
@@ -59,11 +59,21 @@ Call `agents` with `{}` for the current profiles and action arguments. For examp
 
 `spawn` and `assign` return after dispatch by default. Set `blocking: true` to await the reply. A spawn profile's explicit setting overrides the call. An asynchronous call returns a stable conversation `target`, worker `name`, and durable `dispatch` and `reporter` task IDs. Completion arrives as an attributed user-input submission. Use `assign` for another task and `send` for a message without waiting or adding monitoring.
 
+`send` also accepts a `task` instead of a `message`. Use `wait: true` to return the task's result in the tool call. Otherwise, completion arrives automatically. This form uses the same durable dispatch as `assign`. Use `watch` with `enabled: true` to subscribe to future replies and `enabled: false` to remove the subscription. The `unwatch` action still works.
+
 To enable `board_thread_id` on spawn, pass the Board component as `createAgents({ profiles, board })` and install, select and bind both extensions. Admission validates the thread before creating the worker and adds a `board read_thread` reference to its task. Without that explicit integration, a thread handoff fails before admitting work. Ordinary delegation does not need Board.
 
 `list` and `find` discover workers created by this component in the current Harness. Names are unique within that Harness. Numeric names are reserved for conversation IDs. An exact conversation ID can also address a host-created conversation, including a controller. Delegating to or watching yourself is rejected.
 
 Use the returned conversation ID to inspect a worker through the host's Durable conversation view or the Context component's targeted `history` tool. Agents does not register a transcript-reading action.
+
+After you delegate or watch a worker, the controller gets a short snapshot of recent supervised work in its model context. The snapshot refreshes when a new context starts. Use `list` or `find` for current worker activity rather than relying on the snapshot.
+
+## Answer a worker's question
+
+When the host supplies an `extensionMessagesCapability` exchange, the worker's controller can use `read { target }` to retrieve pending extension messages, and `reply { target, extension, id, message }` to answer one using its supplied reply format. An ordinary `send` does not answer the question. Human-only handoffs have no peer reply.
+
+A blocking delegation returns `status: "waiting"` when its worker asks a blocking question. The worker's dispatch remains active and reports the eventual result automatically. Non-blocking delegations and explicit watches surface new pending questions while monitoring the worker.
 
 ## Migrating from bundled Board
 

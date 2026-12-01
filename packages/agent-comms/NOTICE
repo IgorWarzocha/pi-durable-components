@@ -1,0 +1,7 @@
+Agent Comms HTTP client and session delivery protocol adapted from pi-agent-comms
+and agent-comms-core, Copyright (c) 2026 Igor Warzocha, MIT.
+Source revision: e1730759db35bf454d0c86c34a80e63129dd929f
+Source: https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f
+
+Changes: per-conversation authority, native transcript and acknowledgement
+receipts, cancellation and no automatic mutation replay.

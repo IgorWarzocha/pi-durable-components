@@ -1,0 +1,3 @@
+- Never submit a suggestion. Acceptance only edits the host draft.
+- Keep prediction history and provider affinity private and scoped to one human editor and one active conversation window. Reuse only a draft that was actually displayed.
+- Editor revision and explicit invalidation are host responsibilities. Keep native idle and context checks in the component.

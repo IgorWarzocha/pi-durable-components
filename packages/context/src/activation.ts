@@ -42,9 +42,12 @@ function configuredOptions(request: ComponentRequest): ContextOptions {
 	const config = request.configuration;
 	const allowed = new Set([
 		"archiveHistory",
+		"localNotes",
 		"automaticIdleRollover",
 		"idleRolloverMinutes",
 		"taskBoundaryReminderTokens",
+		"taskCompletionRollover",
+		"rolloverTail",
 		"newContextRequests",
 		"rankedHistory",
 		"modelRoles",
@@ -55,7 +58,12 @@ function configuredOptions(request: ComponentRequest): ContextOptions {
 	const options: ContextOptions = {
 		models: request.capabilities.get(modelsCapability),
 	};
-	for (const key of ["archiveHistory", "automaticIdleRollover"] as const) {
+	for (const key of [
+		"archiveHistory",
+		"localNotes",
+		"automaticIdleRollover",
+		"taskCompletionRollover",
+	] as const) {
 		const value = config[key];
 		if (value !== undefined) {
 			if (typeof value !== "boolean")
@@ -64,6 +72,12 @@ function configuredOptions(request: ComponentRequest): ContextOptions {
 		}
 	}
 	const idle = config["idleRolloverMinutes"];
+	const tail = config["rolloverTail"];
+	if (tail !== undefined) {
+		if (!oneOf(tail, ["off", "conversation", "full"] as const))
+			throw new Error("rolloverTail must be off, conversation or full");
+		options.rolloverTail = tail;
+	}
 	if (idle !== undefined) {
 		if (!oneOf(idle, [0, 5, 15, 25, 55, 115, 355, 715] as const))
 			throw new Error("Invalid idleRolloverMinutes");

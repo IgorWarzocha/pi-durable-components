@@ -1,0 +1,3 @@
+- Comms client only. Keep archive and protocol authority on the upstream server; never substitute a local Notes or Board copy when the route fails.
+- Route identity and bearer come from per-conversation host grants. Session labels are attribution, not server access control. Do not infer server visibility from local Context or Board membership.
+- No Board or Notes call replays after interruption. Acknowledge subscribed updates only after committing the transcript entry and receipt. Retry acknowledgements, not posts.

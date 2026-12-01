@@ -15,6 +15,8 @@ export interface ExecutionToolHints {
 	readonly discovery?: "help";
 	/** Keep the tool on the provider surface and prohibit calls from execution cells. */
 	readonly nativeOnly?: boolean;
+	/** Show the native schema; allow named cell calls without listing them in cell discovery. */
+	readonly nestedHidden?: boolean;
 }
 
 export type ExecutionToolRegistration<
@@ -32,6 +34,7 @@ interface ExecutionToolContract {
 	readonly inputSchema: JsonValue;
 	readonly deferLoading: boolean;
 	readonly nativeOnly: boolean;
+	readonly nestedHidden: boolean;
 	readonly discovery?: "help";
 	readonly yieldTimeMs?: number;
 	readonly help: string;
@@ -59,6 +62,7 @@ export function readToolContract(
 		"yieldTimeMs",
 		"inputSchema",
 		"nativeOnly",
+		"nestedHidden",
 		"discovery",
 	]);
 	for (const key of Object.keys(hints))
@@ -89,6 +93,11 @@ export function readToolContract(
 	if (nativeOnly !== undefined && typeof nativeOnly !== "boolean")
 		throw new Error(
 			`Tool ${tool.name} executionHints.nativeOnly must be a boolean`,
+		);
+	const nestedHidden = "nestedHidden" in hints ? hints.nestedHidden : undefined;
+	if (nestedHidden !== undefined && typeof nestedHidden !== "boolean")
+		throw new Error(
+			`Tool ${tool.name} executionHints.nestedHidden must be a boolean`,
 		);
 	const yieldTimeMs = "yieldTimeMs" in hints ? hints.yieldTimeMs : undefined;
 	if (
@@ -122,6 +131,7 @@ export function readToolContract(
 		inputSchema,
 		deferLoading: typeof deferred === "boolean" ? deferred : true,
 		nativeOnly: nativeOnly === true,
+		nestedHidden: nestedHidden === true,
 		...(typeof yieldTimeMs === "number" ? { yieldTimeMs } : {}),
 		...(outputHint === undefined ? {} : { output: outputHint }),
 		help: [

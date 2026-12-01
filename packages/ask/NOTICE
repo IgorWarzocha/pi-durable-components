@@ -1,0 +1,6 @@
+Ask's request and response conventions and the Fold and Grill templates
+come from @howaboua/pi-ask at e1730759db35bf454d0c86c34a80e63129dd929f.
+Source: https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f/packages/pi-ask
+
+Durable documents and native input admission replace Pi session entries
+and steering events. See LICENSE for the original MIT notice.

@@ -15,6 +15,10 @@ import {
 	GenerationTask,
 	ToolTask,
 } from "@earendil-works/pi-durable";
+import {
+	admittedExecutionCall,
+	admittedToolRound,
+} from "../../execution/src/tool-origin.ts";
 import { isNoteWrite } from "./query-input.ts";
 import { latestUserEntry, WindowState } from "./window-state.ts";
 
@@ -29,6 +33,7 @@ type NoteFreshness = {
 	windowId: string;
 	userEntry: EntryId | null;
 	assistantEntry?: EntryId;
+	execution?: { cell: TaskId; tool: TaskId; call: string };
 	taskId: TaskId;
 	updatedAt: number;
 };
@@ -135,10 +140,7 @@ export async function readNoteText(
 	return (await tx.doc(NoteFile, id, path, null)).text;
 }
 
-export async function notesAreFresh(
-	tx: Tx,
-	id: ConversationId,
-): Promise<boolean> {
+async function freshNote(tx: Tx, id: ConversationId) {
 	const userEntry = await latestUserEntry(tx, id);
 	const window = await tx.doc(WindowState, id);
 	const state = await tx.doc(NotesState, id);
@@ -149,10 +151,55 @@ export async function notesAreFresh(
 			state.lastAttempt === state.lastWrite.taskId) &&
 		state.lastWrite.windowId === window.window.id &&
 		state.lastWrite.userEntry === userEntry;
-	if (!fresh || !state.lastWrite) return false;
+	return fresh ? state.lastWrite : undefined;
+}
+
+export async function successfulTask(tx: Tx, id: TaskId, owner?: TaskId) {
+	const task = await tx.task(id);
+	if (
+		!task ||
+		(owner !== undefined && task.owner !== owner) ||
+		task.abortRequested ||
+		task.state.status !== "terminal" ||
+		task.state.outcome.status !== "completed"
+	)
+		return false;
+	const result = task.state.outcome.result;
+	return !(
+		result &&
+		typeof result === "object" &&
+		!Array.isArray(result) &&
+		result["isError"] === true
+	);
+}
+
+/** The completed write and requesting invocation must share the same admission, not merely a cell ID. */
+export async function sameCellCheckpoint(
+	tx: Tx,
+	id: ConversationId,
+	request: TaskId,
+	execution: NonNullable<NoteFreshness["execution"]>,
+) {
+	const saved = await freshNote(tx, id);
+	if (
+		saved?.execution?.cell === execution.cell &&
+		saved.execution.tool === execution.tool &&
+		saved.execution.call === execution.call &&
+		saved.taskId < request &&
+		(await successfulTask(tx, saved.taskId, execution.cell))
+	)
+		return saved.taskId;
+}
+
+export async function notesAreFresh(
+	tx: Tx,
+	id: ConversationId,
+): Promise<boolean> {
+	const lastWrite = await freshNote(tx, id);
+	if (!lastWrite) return false;
 	// A persisted nested write is not a completed checkpoint until its owning
 	// work settles successfully. The generation itself may still be continuing.
-	let owner: TaskId | undefined = state.lastWrite.taskId;
+	let owner: TaskId | undefined = lastWrite.taskId;
 	while (owner !== undefined) {
 		const task = await tx.task(owner);
 		if (!task) return false;
@@ -195,7 +242,7 @@ export async function notesAreFresh(
 			cursor,
 		);
 		for (const task of page.items) {
-			if (task.id <= state.lastWrite.taskId) return true;
+			if (task.id <= lastWrite.taskId) return true;
 			// The scan selects the public native task kind; legacy inputs are model calls.
 			const input = task.input as ToolTaskInput;
 			let call = input.kind === "nested" ? input.call : undefined;
@@ -215,17 +262,21 @@ export async function notesAreFresh(
 	return true;
 }
 
-/** A requested cut needs a completed save in the immediately preceding native tool round. */
-export async function notesPrecedeRequest(
+export async function isCurrentCheckpoint(
 	tx: Tx,
 	id: ConversationId,
-	request: TaskId,
-): Promise<boolean> {
+	checkpoint: TaskId,
+) {
+	return (await freshNote(tx, id))?.taskId === checkpoint;
+}
+
+/** Resolve the successful write to the outer model round, including nested tool calls. */
+export async function latestNoteRound(
+	tx: Tx,
+	id: ConversationId,
+): Promise<EntryId | undefined> {
 	const saved = (await tx.doc(NotesState, id)).lastWrite;
-	const requesting = await tx.task(request);
-	if (!saved || requesting?.kind !== ToolTask.definition.name) return false;
-	const input = requesting.input as ToolTaskInput;
-	if (input.kind === "nested") return false;
+	if (!saved) return undefined;
 	let owner: TaskId | undefined = saved.taskId;
 	let savedAssistant = saved.assistantEntry;
 	while (owner !== undefined) {
@@ -237,6 +288,20 @@ export async function notesPrecedeRequest(
 		}
 		owner = task.owner;
 	}
+	return savedAssistant;
+}
+
+/** A requested cut needs a completed save in the immediately preceding native tool round. */
+export async function notesPrecedeRequest(
+	tx: Tx,
+	id: ConversationId,
+	request: TaskId,
+): Promise<boolean> {
+	const requesting = await tx.task(request);
+	if (requesting?.kind !== ToolTask.definition.name) return false;
+	const input = requesting.input as ToolTaskInput;
+	if (input.kind === "nested") return false;
+	const savedAssistant = await latestNoteRound(tx, id);
 	if (savedAssistant === undefined) return false;
 	const completed = new Map<string, boolean>();
 	let cursor;
@@ -271,25 +336,6 @@ export async function notesPrecedeRequest(
 		cursor = page.next;
 	} while (cursor !== undefined);
 	return false;
-}
-
-/** Conversation-owned cells need the native round, not a guessed task-owner link. */
-async function currentToolRound(tx: Tx, id: ConversationId) {
-	let cursor;
-	do {
-		const page = await tx.scanEntries({ conversationId: id }, 64, cursor);
-		for (const entry of page.items) {
-			const assistant = entry.model?.findLast(
-				(message) => message.role === "assistant",
-			);
-			if (assistant?.role === "assistant")
-				return assistant.content.some((block) => block.type === "toolCall")
-					? entry.id
-					: undefined;
-		}
-		cursor = page.next;
-	} while (cursor !== undefined);
-	return undefined;
 }
 
 /** Commit before validation/mutation so a rejected replacement cannot reuse an older save. */
@@ -341,11 +387,21 @@ export async function mutateNote(
 	const nextCatalog = [...catalog.files];
 	if (index < 0) nextCatalog.push(metadata);
 	else nextCatalog[index] = metadata;
-	const assistantEntry = await currentToolRound(tx, input.conversationId);
+	const assistantEntry = await admittedToolRound(
+		tx,
+		input.conversationId,
+		input.taskId,
+	);
+	const execution = await admittedExecutionCall(
+		tx,
+		input.conversationId,
+		input.taskId,
+	);
 	const freshness: NoteFreshness = {
 		windowId,
 		userEntry,
 		...(assistantEntry === undefined ? {} : { assistantEntry }),
+		...(execution === undefined ? {} : { execution }),
 		taskId: input.taskId,
 		updatedAt,
 	};

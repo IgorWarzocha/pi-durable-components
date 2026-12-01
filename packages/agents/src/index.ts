@@ -1,10 +1,13 @@
 import type { Harness, Storage } from "@earendil-works/pi-durable";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
+import { supervisedAgents } from "./briefing.ts";
 import type { AgentsOptions } from "./contract.ts";
 import { AgentsParameters, help, parseAgentsRequest } from "./contract.ts";
 import { delegate, send } from "./delegation.ts";
+import { extensionMessages } from "./extension-messages.ts";
 import { createHostAccess } from "./host.ts";
 import { discoverAgents } from "./queries.ts";
+import { createQuestionMonitor } from "./question-monitor.ts";
 import { Anchor, Completion, Dispatch } from "./tasks.ts";
 import type { AgentsBinding } from "./watch.ts";
 import { createWatch } from "./watch.ts";
@@ -25,6 +28,8 @@ export function createAgents(options: AgentsOptions) {
 		return host;
 	};
 	const Watch = createWatch(binding);
+	const QuestionMonitor = createQuestionMonitor(options.extensionMessages);
+	const monitor = options.extensionMessages ? QuestionMonitor : undefined;
 	const registration = defineTool({
 		name: "agents",
 		description:
@@ -46,14 +51,31 @@ export function createAgents(options: AgentsOptions) {
 				case "list":
 				case "find":
 					return discoverAgents(args, api, context);
+				case "read":
+				case "reply":
+					return extensionMessages(
+						args,
+						api,
+						context,
+						options.extensionMessages,
+					);
 				case "watch":
 				case "unwatch":
-					return updateSubscription(args, api, context, Watch, binding);
+					return updateSubscription(
+						args,
+						api,
+						context,
+						Watch,
+						binding,
+						monitor,
+					);
 				case "send":
-					return send(args, api, context);
+					return "task" in args
+						? delegate(args, api, context, options, monitor)
+						: send(args, api, context);
 				case "spawn":
 				case "assign":
-					return delegate(args, api, context, options);
+					return delegate(args, api, context, options, monitor);
 			}
 			throw new Error("Invalid agents request; call agents with {} for help");
 		},
@@ -65,7 +87,8 @@ export function createAgents(options: AgentsOptions) {
 	const extension = defineExtension({
 		name: "howaboua.agents",
 		tools: [tool],
-		tasks: [Anchor, Dispatch, Completion, Watch],
+		sections: [supervisedAgents(() => host?.storage, Watch.definition.name)],
+		tasks: [Anchor, Dispatch, Completion, Watch, QuestionMonitor],
 	});
 	return {
 		...createHostAccess(binding),

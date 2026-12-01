@@ -84,7 +84,7 @@ export function createPulsesTool(
 			} else {
 				const items = await operations.catalog(context, route.bindingKey);
 				text = [
-					'Run: {run:"check-new-issues"}; authoring: {skill:true}',
+					'Run: {run:"<pulse folder name>"}; authoring: {skill:true}',
 					...items
 						.filter((item) => item.status === "valid")
 						.map((item) => item.path),

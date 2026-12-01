@@ -1,5 +1,11 @@
 # Agents parity
 
+## December Agent Stuff sync
+
+Shepherdr's supervised-work briefing at `e1730759` now has a native counterpart. The controller's first nonempty snapshot in a Durable head window reads only its own recent dispatch tasks and current explicit watch memberships. It includes short original task excerpts and observed disposition, not worker replies, private notes, transcripts or Herdr pane state. The section is its own durable receipt: preparation reuses it until the native head or controller changes. No Context dependency or side effect is needed to render it.
+
+A disposable probe with the emitted package and SQLite Harness verified that pending work stays stable across requests and reopen, a retained-tail head refreshes it to settled, watch removal appears after reset, and an unrelated conversation or fork receives no active briefing from the original controller. Host fleet placement, attached terminal sessions, machine focus, remote commands and connection state remain separate and are not supplied by the native briefing.
+
 ## PR #575 and Durable 1.5 alignment
 
 Traced read-only Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d..1eb7fb0c`. Spawn and assign now default to nonblocking. A spawn profile's explicit blocking policy still overrides the call. Help advertises automatic background reports and explicit blocking fan-out. Blocking cancellation and replay workflows now request blocking explicitly, preserving their original boundary rather than weakening assertions.
@@ -72,7 +78,7 @@ Refresh validation passed all nine retained delegation and board workflows. A di
 
 Earlier implementation and review validation covered profile configuration and blocking precedence, busy and idle sends, worker failure detail, excluded-action validation, bounded reads, Unicode search, pagination and response budgets. It also reproduced an idle-watch document-wake fault, exercised host-created peers and unrelated Fleet wakes, and checked settlement across yield, terminate and handoff paths. Saved-export probes checked full bodies, authors, archive ownership and corrupt storage failures. These feature and regression tours are no longer permanent suite cases. The transaction-draft escape found during recovery validation was corrected by copying receipt fields before leaving the transaction. Historical Code and Notebook toolkit validation exercised board calls through ordinary registration discovery, not a component-specific bridge.
 
-A pre-refresh captured first request through the real Harness contained an Agents schema of 2,700 UTF-8 bytes and its 46-byte description. Board added a 232-byte action-only schema and a 63-byte description, 342 bytes for its complete tool declaration. These are historical measurements, before empty-call discovery and thread handoff. Strict action fields are validated at execution and described by help. The extension adds no standing prompt sections.
+A pre-refresh captured first request through the real Harness contained an Agents schema of 2,700 UTF-8 bytes and its 46-byte description. Board added a 232-byte action-only schema and a 63-byte description, 342 bytes for its complete tool declaration. These are historical measurements, before empty-call discovery and thread handoff. Strict action fields are validated at execution and described by help.
 
 Earlier validation included 12 delegation workflows, board workflows, strict TypeScript with `exactOptionalPropertyTypes`, and the aggregate toolkit gate. Separate real-Harness delivery probes exercised a notice during a tool round and SQLite reopen after pending admission, before-request delivery, and yield-receipt commit. Those probes are historical evidence, not additional cases in the retained suite.
 

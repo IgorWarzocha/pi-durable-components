@@ -31,6 +31,7 @@ export interface NotebookToolIdentity {
 	namespace?: string | undefined;
 }
 export interface NotebookToolDefinition {
+	hidden?: boolean;
 	name: string;
 	description: string;
 	usage: string;

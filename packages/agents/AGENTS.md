@@ -4,3 +4,4 @@
 - Cancelling a blocking caller detaches its waiter, not its worker. Preserve background-subtree ownership and deterministic report request IDs, including deduplication between watches and delegation.
 - Board membership and notices belong to the standalone Board package. Keep optional thread handoff validation inside the spawn transaction and before creating owned work.
 - Persist a spawned profile's Context visibility group in the same admission transaction before dispatch. Controller sharing defaults off; profile false isolates, true/unset follows controller policy. Missing legacy groups mean shared; private ancestry is never widened. This gates Context reads, not other host tools or storage access.
+- Extension messages are a separate host-routed channel for direct controllers. Keep replies idempotent and preserve the worker's dispatch when a blocking caller returns a pending question.

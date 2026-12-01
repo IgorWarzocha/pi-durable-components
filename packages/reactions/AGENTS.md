@@ -1,0 +1,3 @@
+- Reactions owns selection and delivery receipts. Hosts own user authorization, controls, shortcuts and interactive submission routing.
+- Preserve atomic native input admission. Never consume a pending reaction on automation, commands, a queued input, a steer or a tool approval.
+- Keep reaction feedback available to the model without changing the original user entry shown by the transcript projection.

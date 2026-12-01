@@ -298,7 +298,12 @@ export function createNotebookMode(options: NotebookModeOptions) {
 				const promoted = input.agent.callable
 					.filter((tool) => !["exec", "wait", "notebook"].includes(tool.name))
 					.map(readToolContract)
-					.filter((contract) => !contract.nativeOnly && !contract.deferLoading)
+					.filter(
+						(contract) =>
+							!contract.nativeOnly &&
+							!contract.nestedHidden &&
+							!contract.deferLoading,
+					)
 					.map((contract) => contract.prompt);
 				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
 			}),

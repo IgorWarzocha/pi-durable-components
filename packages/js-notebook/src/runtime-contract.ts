@@ -24,6 +24,7 @@ export interface ToolExecutionContext {
 	onYield?: (() => Promise<void>) | undefined;
 }
 export interface NotebookToolDefinition {
+	hidden?: boolean;
 	name: string;
 	description: string;
 	usage: string;

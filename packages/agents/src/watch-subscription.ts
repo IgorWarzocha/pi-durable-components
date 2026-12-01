@@ -3,6 +3,10 @@ import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
 import type { Request } from "./contract.ts";
 import { response } from "./contract.ts";
+import {
+	type createQuestionMonitor,
+	monitorQuestions,
+} from "./question-monitor.ts";
 import { Fleet, resolveTarget } from "./state.ts";
 import type { AgentsBinding, createWatch } from "./watch.ts";
 import { watchBaseline } from "./watch.ts";
@@ -17,7 +21,9 @@ export async function updateSubscription(
 	context: Context,
 	Watch: ReturnType<typeof createWatch>,
 	binding: () => AgentsBinding,
+	monitor: ReturnType<typeof createQuestionMonitor> | undefined,
 ) {
+	const enable = args.action === "watch" && args.enabled !== false;
 	const change = await api.commit(async (tx) => {
 		const fleet = await tx.doc(Fleet);
 		const old = fleet.changes[String(api.taskId)];
@@ -27,7 +33,7 @@ export async function updateSubscription(
 			throw new Error("Cannot watch the calling conversation");
 		const key = `${api.conversationId}:${id}`;
 		let watched = false;
-		if (args.action === "watch") {
+		if (enable) {
 			watched = true;
 			const previous = fleet.watches[key];
 			const active =
@@ -37,11 +43,17 @@ export async function updateSubscription(
 				await tx.doc(InboxDoc, id);
 				// Membership and its input boundary are decided on the same Session line.
 				const position = await watchBaseline(binding().storage, id, context);
-				fleet.watches[key] = await tx.createTask(
+				const watcher = await tx.createTask(
 					Watch,
 					{ target: id, key, ...position },
 					background,
 				);
+				fleet.watches[key] = watcher;
+				await monitorQuestions(tx, monitor, api.conversationId, {
+					target: id,
+					until: watcher,
+					includeFinal: false,
+				});
 			}
 		} else {
 			watched = fleet.watches[key] !== undefined;
@@ -53,6 +65,8 @@ export async function updateSubscription(
 	}, context);
 	return response({
 		target: String(change.target),
-		[args.action === "watch" ? "watched" : "unwatched"]: change.watched,
+		...(args.action === "unwatch"
+			? { unwatched: change.watched }
+			: { watched: enable && change.watched }),
 	});
 }

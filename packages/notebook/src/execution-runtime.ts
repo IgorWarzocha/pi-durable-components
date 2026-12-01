@@ -138,10 +138,12 @@ export class NotebookExecutionRuntime {
 				this.settlement.reportJournalFailure(error, "start", cell);
 			}
 		}
-		const metadata = tools.map((tool) => ({
-			name: tool.name,
-			description: tool.help ?? tool.usage + "\n" + tool.description,
-		}));
+		const metadata = tools
+			.filter((tool) => !tool.hidden)
+			.map((tool) => ({
+				name: tool.name,
+				description: tool.help ?? tool.usage + "\n" + tool.description,
+			}));
 		const toolNames = Object.fromEntries(
 			tools.map((tool) => [tool.name, { name: tool.name }]),
 		);

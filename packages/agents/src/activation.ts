@@ -2,6 +2,7 @@ import {
 	type ComponentInstance,
 	type ComponentRequest,
 	defineCapability,
+	extensionMessagesCapability,
 	isCapabilityObject,
 } from "@howaboua/pi-durable-components";
 import type { AgentsOptions } from "./contract.ts";
@@ -99,10 +100,18 @@ export const agentsOptions = defineCapability<AgentsOptions>(
 export function createComponent(
 	request: ComponentRequest,
 ): ComponentInstance<ReturnType<typeof createAgents>> {
+	const options = request.capabilities.has(agentsOptions.id)
+		? request.capabilities.get(agentsOptions)
+		: configuredOptions(request);
 	const api = createAgents(
-		request.capabilities.has(agentsOptions.id)
-			? request.capabilities.get(agentsOptions)
-			: configuredOptions(request),
+		request.capabilities.has(extensionMessagesCapability.id)
+			? {
+					...options,
+					extensionMessages: request.capabilities.get(
+						extensionMessagesCapability,
+					),
+				}
+			: options,
 	);
 	let release: (() => void) | undefined;
 	return {

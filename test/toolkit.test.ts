@@ -101,7 +101,7 @@ test("native context rollover and mode switching preserve isolated V8 and Deno s
 				if (last?.role === "toolResult") {
 					observed.push(last);
 					assert.equal(last.isError, false, messageText(last));
-					if (trigger === `toolkit:${active}:rollover`) {
+					if (trigger === "toolkit:code:rollover") {
 						return fauxAssistantMessage(
 							fauxToolCall("new_context", {}, { id: `rotate-${++call}` }),
 							{ stopReason: "toolUse" },
@@ -206,8 +206,13 @@ test("native context rollover and mode switching preserve isolated V8 and Deno s
 				).status,
 				"done",
 			);
-			program =
-				'text(await tools.notes({action:"write_file",path:"handoff",text:"Retain toolkit state"})); text(ALL_TOOLS.some(t => t.name === "new_context")); try { await tools.new_context({}); throw new Error("nested rollover escaped"); } catch (error) { text(String(error)); }';
+			program = [
+				'text(await tools.notes({action:"write_file",path:"handoff",text:"Retain toolkit state"}));',
+				'if (ALL_TOOLS.some(t => t.name === "new_context")) throw new Error("duplicate rollover discovery");',
+				mode === "notebook"
+					? 'if ((await tools.new_context({})).status !== "scheduled") throw new Error("rollover not scheduled");'
+					: "",
+			].join(" ");
 			observed.length = 0;
 			const rollover = await management.submit(
 				root.id,
@@ -228,8 +233,6 @@ test("native context rollover and mode switching preserve isolated V8 and Deno s
 					JSON.stringify(rolloverResult.state.outcome.result),
 				);
 			const rolloverOutput = observed.map(messageText).join("\n");
-			assert.match(rolloverOutput, /false/);
-			assert.doesNotMatch(rolloverOutput, /nested rollover escaped/);
 			assert.match(
 				rolloverOutput,
 				new RegExp(`"mode":"${mode}"`),

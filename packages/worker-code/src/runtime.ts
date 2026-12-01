@@ -76,12 +76,15 @@ export class WorkerRuntime implements CellEngine {
 		};
 		const result = await this.evaluate(input["code"], modules, api.signal, {
 			tools: api.tools,
-			inventory: api.registrations.map(readToolContract).map((tool) => ({
-				name: tool.name,
-				description: tool.description,
-				parameters: tool.inputSchema,
-				usage: tool.usage,
-			})),
+			inventory: api.registrations
+				.map(readToolContract)
+				.filter((tool) => !tool.nestedHidden)
+				.map((tool) => ({
+					name: tool.name,
+					description: tool.description,
+					parameters: tool.inputSchema,
+					usage: tool.usage,
+				})),
 			emit: (kind, value) =>
 				enqueue(async () => {
 					content.push(guestContent(kind, value));

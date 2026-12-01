@@ -47,6 +47,12 @@ export {
 	type StoragePolicyGrant,
 	storagePolicyCapability,
 } from "./grants-execution.ts";
+export {
+	type ExtensionMessage,
+	type ExtensionMessageExchange,
+	type ExtensionMessageWatch,
+	extensionMessagesCapability,
+} from "./grants-extension-messages.ts";
 export type {
 	ScheduledAdmission,
 	ScheduledAdmissionDecision,

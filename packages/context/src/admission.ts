@@ -6,7 +6,11 @@ import type {
 	SubmissionRecord,
 	TaskId,
 } from "@earendil-works/pi-durable";
-import { ConversationBusy, defineTask } from "@earendil-works/pi-durable";
+import {
+	ConversationBusy,
+	defineTask,
+	LiveDoc,
+} from "@earendil-works/pi-durable";
 import {
 	Admission,
 	type ContextHost,
@@ -27,6 +31,7 @@ import {
 	scheduleRollover,
 	transitionResult,
 } from "./rollover.ts";
+import { latestContextEntry } from "./rollover-preparation.ts";
 import {
 	latestUserEntry,
 	type TransitionResult,
@@ -239,8 +244,17 @@ export function createInput(
 					const userEntry = await latestUserEntry(tx, task.conversationId);
 					const idle = await nativeIdle(tx, task.conversationId);
 					const state = await tx.doc(WindowState, task.conversationId);
+					// A final answer can settle the input before native afterRun finishes.
+					// Admission still requires actual idle, but retain that answer's proof.
+					const answered =
+						!idle &&
+						settled.status === "done" &&
+						(await tx.doc(LiveDoc, task.conversationId)).run?.afterRun !==
+							undefined &&
+						settled.answer ===
+							(await latestContextEntry(tx, task.conversationId));
 					// This is observation time, not a provider timestamp. Recovery can delay, never advance, the idle cut.
-					if (idle && !state.transition)
+					if ((idle || answered) && !state.transition)
 						state.settlement = {
 							observedAt: runtime.now(),
 							userEntry,

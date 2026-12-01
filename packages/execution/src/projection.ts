@@ -54,8 +54,11 @@ export function providerProjection(surfaceTools: readonly string[]) {
 						throw new Error(
 							`Conversation ${api.conversationId} is unavailable`,
 						);
-					for (const tool of (await conversation.agent(context)).tools)
-						if (readToolContract(tool).nativeOnly) visible.add(tool.name);
+					for (const tool of (await conversation.agent(context)).tools) {
+						const contract = readToolContract(tool);
+						if (contract.nativeOnly || contract.nestedHidden)
+							visible.add(tool.name);
+					}
 				}
 				return { messages: projectToolSchemas(request.messages, visible) };
 			},

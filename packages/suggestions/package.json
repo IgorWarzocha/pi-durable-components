@@ -1,0 +1,60 @@
+{
+	"name": "@howaboua/pi-durable-suggestions",
+	"version": "0.11.0",
+	"description": "Private next-message drafts for Pi Durable",
+	"type": "module",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/IgorWarzocha/pi-durable-components.git",
+		"directory": "packages/suggestions"
+	},
+	"author": "Igor Warzocha",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./component": {
+			"types": "./dist/activation.d.ts",
+			"import": "./dist/activation.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"NOTICE",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"peerDependencies": {
+		"@earendil-works/chord": "1.5.0",
+		"@earendil-works/pi-durable": "1.5.0",
+		"@earendil-works/pi-ai": "1.5.0"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"dependencies": {
+		"@howaboua/pi-durable-components": "0.11.0"
+	},
+	"durable": {
+		"schemaVersion": 1,
+		"kind": "extension",
+		"entry": "./component",
+		"runtimes": [
+			"node"
+		],
+		"requires": [
+			"durable.models.v1"
+		],
+		"permissions": [
+			"models"
+		]
+	}
+}

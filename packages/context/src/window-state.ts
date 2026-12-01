@@ -31,6 +31,7 @@ export type TransitionResult =
 
 export const WindowState = defineDoc<{
 	window?: WindowIdentity;
+	selectedRole?: string;
 	entry?: EntryId;
 	settlement?: {
 		observedAt: number;

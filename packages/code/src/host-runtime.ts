@@ -301,9 +301,11 @@ function toolBootstrap(
 		tool.name,
 		`durable_tool_${index}`,
 	]);
-	const discovery = tools.map((tool) => ({
-		name: tool.name,
-		description: tool.description,
-	}));
+	const discovery = tools
+		.filter((tool) => !tool.hidden)
+		.map((tool) => ({
+			name: tool.name,
+			description: tool.description,
+		}));
 	return `(()=>{const native=globalThis.tools;const registry=Object.create(null);for(const [name,wire] of ${JSON.stringify(entries)})registry[name]=native[wire];globalThis.tools=registry;globalThis.ALL_TOOLS=${JSON.stringify(discovery)};const emit=globalThis.notify;const yieldCell=globalThis.yield_control;globalThis.yield_control=()=>{emit(${JSON.stringify(yieldMarker)});return yieldCell();};})();`;
 }

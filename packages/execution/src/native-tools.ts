@@ -14,6 +14,7 @@ import {
 import { Equal } from "typebox/value";
 import { captureNativeCalls, forwardCall } from "./forwarding.ts";
 import { InvocationDoc } from "./invocation-state.ts";
+import { ToolOriginDoc } from "./tool-origin.ts";
 
 export function nativeToolCalls<I, S, R, H extends object>(
 	runtime: TaskRuntime<I, S, R, H>,
@@ -79,6 +80,9 @@ export function nativeToolCalls<I, S, R, H extends object>(
 					},
 				);
 				const live = await tx.doc(LiveDoc, runtime.conversationId);
+				const origin = (await tx.doc(ToolOriginDoc, runtime.taskId)).origin;
+				if (origin)
+					(await tx.doc(ToolOriginDoc, slot.taskId)).origin = { ...origin };
 				live.nestedTools ??= [];
 				live.nestedTools.push({
 					callId: call.id,

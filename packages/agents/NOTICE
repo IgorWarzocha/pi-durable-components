@@ -5,6 +5,10 @@ Parallel blocking delegation guidance aligned to pi-shepherdr at revision
 3d0faf5a6f0bc67c0bd9248d07da6ddfa901b281. Durable transactions own concurrent
 name allocation; native instructions preserve role text after project sections.
 
+Supervised send, watch toggling and recovery briefings follow pi-shepherdr at
+revision e1730759db35bf454d0c86c34a80e63129dd929f. Native dispatch and watch
+tasks own recovery and cancellation. Briefings use native context heads.
+
 Controller/profile context-sharing policy follows pi-shepherdr as inspected at
 12c4357b2c401fe9be8c6c82d2ae252c0f986937. Native immutable visibility groups
 replace terminal context attachment while preserving the source default off.

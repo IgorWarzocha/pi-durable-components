@@ -26,6 +26,7 @@ import { createContextPolicy } from "./policy.ts";
 import type { ContextRemoteCatalog } from "./remote.ts";
 import { createRollover, scheduleRollover } from "./rollover.ts";
 import type { BeforeRollover } from "./rollover-preparation.ts";
+import type { RolloverTailMode } from "./rollover-tail.ts";
 import { createToolRollover } from "./tool-rollover.ts";
 import { WindowState } from "./window-state.ts";
 
@@ -35,6 +36,7 @@ export type { ContextModelRole, ContextModelRoles } from "./model-roles.ts";
 export { readSavedNotes, type SavedNote } from "./note-store.ts";
 export type { ContextRemoteCatalog } from "./remote.ts";
 export type { BeforeRollover } from "./rollover-preparation.ts";
+export type { RolloverTailMode } from "./rollover-tail.ts";
 export type { TransitionResult, WindowIdentity } from "./window-state.ts";
 
 /** Policy for model-requested context windows. */
@@ -53,9 +55,15 @@ export function createContextManagement(options: {
 	modelRoles?: ContextModelRoles;
 	/** Opt in to a host-owned stable family and agent namespace. No local fallback. */
 	remote?: ContextRemoteCatalog;
+	/** Disable the local notes registration when a separate notes component owns it. */
+	localNotes?: boolean;
 	now?: () => number;
 	/** Agent-requested rollover policy. `pi-limits` requires the host's history-eligibility signal below. */
 	newContextRequests?: NewContextRequests;
+	/** Allow new_context with resume:false to cut after the final answer, without starting another turn. */
+	taskCompletionRollover?: boolean;
+	/** Keep the model-visible tail from a completed save on manual and idle cuts. Default: off. */
+	rolloverTail?: RolloverTailMode;
 	/** Read-only host signal for history eligible for a new window; errors fail closed. */
 	hasEligibleContextHistory?: (
 		conversationId: ConversationId,
@@ -118,6 +126,14 @@ export function createContextManagement(options: {
 		);
 	const now = options.now ?? Date.now;
 	const newContextRequests = options.newContextRequests ?? "unrestricted";
+	const tailMode = options.rolloverTail ?? "off";
+	if (tailMode !== "off" && tailMode !== "conversation" && tailMode !== "full")
+		throw new Error("rolloverTail must be off, conversation or full");
+	if (
+		options.taskCompletionRollover !== undefined &&
+		typeof options.taskCompletionRollover !== "boolean"
+	)
+		throw new Error("taskCompletionRollover must be a boolean");
 	if (
 		newContextRequests !== "off" &&
 		newContextRequests !== "pi-limits" &&
@@ -137,7 +153,9 @@ export function createContextManagement(options: {
 		const conv = await conversation(host(), id, context);
 		await conv.commit((tx) => initializeWindow(tx, id, now()), context);
 	};
-	const rollover = createRollover(host, options.beforeRollover);
+	const taskCompletionRollover =
+		newContextRequests !== "off" && options.taskCompletionRollover === true;
+	const rollover = createRollover(host, options.beforeRollover, tailMode);
 	const input = createInput(host, rollover, idleMinutes * 60 * 1000);
 	const policy = createContextPolicy({
 		models: options.models,
@@ -146,6 +164,7 @@ export function createContextManagement(options: {
 		ensureWindow,
 		taskBoundaryReminderTokens,
 		newContextRequests,
+		taskCompletionRollover,
 		modelRoles: options.modelRoles,
 		archiveHistory: options.archiveHistory === true,
 		rankedHistory: options.rankedHistory,
@@ -164,6 +183,7 @@ export function createContextManagement(options: {
 	});
 	const newContext = createToolRollover(host, now, {
 		newContextRequests,
+		taskCompletionRollover,
 		modelRoles: options.modelRoles,
 		beforeRollover: options.beforeRollover,
 		...(options.hasEligibleContextHistory === undefined
@@ -173,7 +193,7 @@ export function createContextManagement(options: {
 	const extension = defineExtension({
 		name: "howaboua.context",
 		tools: [
-			notes,
+			...(options.localNotes === false ? [] : [notes]),
 			history,
 			policy.remainingTool,
 			...(newContextRequests === "off" ? [] : [newContext.tool]),

@@ -29,6 +29,11 @@ import {
 	prepareRollover,
 } from "./rollover-preparation.ts";
 import {
+	projectRolloverTail,
+	type RolloverTailMode,
+	rolloverTailMatches,
+} from "./rollover-tail.ts";
+import {
 	latestUserEntry,
 	type TransitionResult,
 	WindowEntry,
@@ -98,6 +103,7 @@ async function completedFreshNotes(
 export function createRollover(
 	host: () => ContextHost,
 	beforeRollover?: BeforeRollover,
+	tailMode: RolloverTailMode = "off",
 ) {
 	return defineTask<RolloverInput, RolloverState, TransitionResult>({
 		name: ROLLOVER_TASK,
@@ -118,7 +124,12 @@ export function createRollover(
 					);
 				}
 				const fresh = await completedFreshNotes(host(), conv.id, context);
-				if (fresh) {
+				if (
+					fresh &&
+					(tailMode === "off" ||
+						task.input.reason === "idle" ||
+						(await projectRolloverTail(conv, tailMode, context)))
+				) {
 					await runtime.commit(
 						() => ({ status: "running", checkpoint: { phase: "rotate" } }),
 						context,
@@ -265,23 +276,37 @@ export function createRollover(
 					task.conversationId,
 					context,
 				);
-				const preparation = await prepareRollover(
-					conv,
-					task.id,
-					beforeRollover,
-					{
-						conversationId: task.conversationId,
-						windowId: current?.window?.id ?? "",
-						nextWindowId: task.input.windowId,
-						reason: task.input.reason,
-					},
-					ready,
-					context,
-				);
+				// Agent-requested cuts are hard cuts; the source uses tails for manual and idle cuts.
+				const keepsTail = tailMode !== "off" && task.input.reason !== "tool";
+				const tail = keepsTail
+					? await projectRolloverTail(conv, tailMode, context)
+					: undefined;
+				const preparation =
+					keepsTail && !tail
+						? {
+								error:
+									"No eligible saved checkpoint tail; the current window is unchanged",
+							}
+						: await prepareRollover(
+								conv,
+								task.id,
+								beforeRollover,
+								{
+									conversationId: task.conversationId,
+									windowId: current?.window?.id ?? "",
+									nextWindowId: task.input.windowId,
+									reason: task.input.reason,
+								},
+								async (tx) =>
+									(await ready(tx)) &&
+									(!tail || (await rolloverTailMatches(tx, conv, tail))),
+								context,
+							);
 				await runtime.commit(async (tx) => {
 					const safe =
 						!preparation.error &&
 						(await ready(tx)) &&
+						(!tail || (await rolloverTailMatches(tx, conv, tail))) &&
 						(preparation.head === undefined ||
 							preparation.head ===
 								(await latestContextEntry(tx, task.conversationId)));
@@ -315,7 +340,9 @@ export function createRollover(
 					// The idle check, head cut and logical identity share one transaction. Old entries remain stored.
 					const entry = await tx.appendEntry(WindowEntry, task.conversationId, {
 						data: window,
-						head: "self",
+						...(tail
+							? { head: tail.head, edits: tail.edits }
+							: { head: "self" }),
 					});
 					state.window = window;
 					state.entry = entry.id;

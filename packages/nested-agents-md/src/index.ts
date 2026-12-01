@@ -4,9 +4,11 @@ import {
 	defineExtension,
 	section,
 	type ToolExecutionApi,
+	type ToolExecutionResult,
 	type Wrap,
 } from "@earendil-works/pi-durable";
 import { type ExecutionEnv, getOrThrow } from "@earendil-works/pi-durable/env";
+import { discoveryDirectories } from "./shell-discovery.ts";
 
 const Scopes = defineDoc<{ environments: Record<string, string[]> }>({
 	kind: "howaboua.nested-agents-md.scopes",
@@ -61,18 +63,16 @@ function targets(name: string, args: unknown, details?: JsonValue): string[] {
 }
 
 async function remember(
-	paths: string[],
+	targetDirectories: string[],
 	api: ToolExecutionApi,
 	context: Context,
 ) {
 	const env = api.env;
-	if (!env || paths.length === 0) return;
+	if (!env || targetDirectories.length === 0) return;
 	const baseline = new Set(await ancestors(env, env.cwd, context));
 	const directories = new Set<string>();
-	for (const path of paths) {
-		const absolute = getOrThrow(await env.absolutePath(path, context));
-		const parent = getOrThrow(await env.joinPath([absolute, ".."], context));
-		for (const directory of await ancestors(env, parent, context)) {
+	for (const target of new Set(targetDirectories)) {
+		for (const directory of await ancestors(env, target, context)) {
 			if (!baseline.has(directory)) directories.add(directory);
 		}
 	}
@@ -92,6 +92,59 @@ async function remember(
 	}, context);
 }
 
+async function toolDirectories(
+	name: string,
+	args: unknown,
+	result: ToolExecutionResult,
+	env: ExecutionEnv,
+	context: Context,
+) {
+	if (name === "bash" || name === "exec_command") {
+		if (result.isError || !args || typeof args !== "object") return [];
+		const native = name === "bash";
+		const command =
+			native && "command" in args
+				? args.command
+				: "cmd" in args
+					? args.cmd
+					: undefined;
+		const output = object(native ? result.structuredOutput : result.details);
+		// An unfinished exec (including a yielded pipe) is not discovery evidence.
+		if (
+			typeof command !== "string" ||
+			(native ? output?.["exitCode"] : output?.["exit_code"]) !== 0
+		)
+			return [];
+		const cwd =
+			!native && "workdir" in args && typeof args.workdir === "string"
+				? args.workdir
+				: env.cwd;
+		const content = output?.["output"];
+		return discoveryDirectories(
+			env,
+			cwd,
+			command,
+			typeof content === "string" ? content : "",
+			context,
+		);
+	}
+	// Apply Patch may have committed a subset before an error; trust only its receipt.
+	if (result.isError && name !== "apply_patch") return [];
+	const directories: string[] = [];
+	for (const path of targets(name, args, result.details)) {
+		const absolute = getOrThrow(await env.absolutePath(path, context));
+		if (name === "ls" || name === "find" || name === "grep") {
+			const info = await env.fileInfo(absolute, context);
+			if (info.ok && info.value.kind === "directory") {
+				directories.push(absolute);
+				continue;
+			}
+		}
+		directories.push(getOrThrow(await env.joinPath([absolute, ".."], context)));
+	}
+	return directories;
+}
+
 /** Read scoped project guidance in the conversation's execution environment. */
 export function createNestedAgentsMd(
 	options: { fileNames?: readonly string[] } = {},
@@ -105,7 +158,17 @@ export function createNestedAgentsMd(
 	) {
 		throw new Error("fileNames must contain plain file names");
 	}
-	const wraps: Wrap[] = ["read", "write", "edit", "apply_patch"].map(
+	const wraps: Wrap[] = [
+		"read",
+		"write",
+		"edit",
+		"apply_patch",
+		"bash",
+		"exec_command",
+		"find",
+		"grep",
+		"ls",
+	].map(
 		(name): Extract<Wrap, { tool: string }> => ({
 			tool: name,
 			wrap: (tool) => ({
@@ -113,7 +176,13 @@ export function createNestedAgentsMd(
 				async execute(args, api, context) {
 					const result = await tool.execute(args, api, context);
 					try {
-						await remember(targets(name, args, result.details), api, context);
+						if (api.env) {
+							await remember(
+								await toolDirectories(name, args, result, api.env, context),
+								api,
+								context,
+							);
+						}
 					} catch (error) {
 						// A completed file operation must never become a retryable failure.
 						api.diagnostic({

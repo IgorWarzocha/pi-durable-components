@@ -14,6 +14,7 @@ export function runtimeTools(
 	const publish = () => api.publish(observation.result(), context);
 	const tools: RuntimeTool[] = api.registrations.map((registration, index) => ({
 		name: registration.name,
+		hidden: contracts[index]?.nestedHidden === true,
 		description: contracts[index]?.help ?? registration.description,
 		inputSchema: contracts[index]?.inputSchema ?? registration.parameters,
 		invoke: async (input, signal, callId) => {

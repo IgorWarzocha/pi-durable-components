@@ -8,6 +8,7 @@ import type {
 	Tx,
 } from "@earendil-works/pi-durable";
 import { defineDoc } from "@earendil-works/pi-durable";
+import type { ExtensionMessage } from "@howaboua/pi-durable-components";
 
 export type AgentRecord = {
 	target: ConversationId;
@@ -30,6 +31,7 @@ export type Delegation = {
 	blocking: boolean;
 	dispatch: TaskId<WorkResult>;
 	reporter: TaskId<null>;
+	questionReturned?: ExtensionMessage[];
 };
 
 export const Fleet = defineDoc<{

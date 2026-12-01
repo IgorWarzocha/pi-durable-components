@@ -149,6 +149,7 @@ export function createTsNotebookEngine(
 						inputSchema: contract.inputSchema,
 						discovery: selected.executionHints?.discovery,
 						name: registration.name,
+						hidden: contract.nestedHidden,
 						description: contract.description,
 						usage: contract.usage,
 						help: contract.help,

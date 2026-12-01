@@ -95,7 +95,9 @@ export class JsNotebookClient implements NotebookExecutionClient {
 		const definitions = tools.map((tool) => ({
 			name: tool.name,
 			exposed: tool.name,
-			description: tool.help ?? tool.usage ?? tool.description,
+			...(tool.hidden
+				? {}
+				: { description: tool.help ?? tool.usage ?? tool.description }),
 			...("textOutput" in tool && tool.textOutput
 				? { output: tool.textOutput }
 				: {}),

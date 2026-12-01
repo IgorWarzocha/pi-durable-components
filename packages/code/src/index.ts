@@ -189,7 +189,10 @@ export function createCodeMode(options: CodeModeOptions) {
 						.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
 						.map(readToolContract)
 						.filter(
-							(contract) => !contract.nativeOnly && !contract.deferLoading,
+							(contract) =>
+								!contract.nativeOnly &&
+								!contract.nestedHidden &&
+								!contract.deferLoading,
 						)
 						.map((contract) => contract.prompt)
 						.join("\n");

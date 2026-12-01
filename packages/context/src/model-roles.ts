@@ -72,7 +72,7 @@ async function readRoles(
 export async function renderModelRoles(
 	catalog: ContextModelRoles | undefined,
 	id: ConversationId,
-	agent: Pick<Agent, "model" | "thinkingLevel">,
+	selected: string | undefined,
 	context: Context,
 ) {
 	let roles: readonly ContextModelRole[];
@@ -84,23 +84,9 @@ export async function renderModelRoles(
 	}
 	if (!roles.length)
 		return "No model roles are available. Call new_context without role.";
-	const matching = roles
-		.filter(
-			(role) =>
-				role.provider === agent?.model?.provider &&
-				role.model === agent?.model?.modelId &&
-				role.reasoning === (agent?.thinkingLevel ?? "off"),
-		)
-		.map((role) => role.id);
-	const currentRole =
-		matching.length === 0
-			? "none (no matching preset)"
-			: matching.length === 1
-				? matching.join(", ")
-				: `ambiguous (${matching.join(", ")})`;
 	return [
-		`Current role: ${currentRole}`,
-		'Roles are user preferences, not capability limits. Switch for a clear, sustained change of task or scope, not a single specialised prompt. Any role can do general work. Consider an available subagent for a bounded specialist detour. Save notes, then call new_context({role: "name"}); omit role to keep the current role.',
+		`Current role: ${selected ?? "none"}`,
+		'Roles set focus, not permissions. Switch before a substantial phase that fits another role better. Keep the current role for a brief detour or when no role fits better. Save decisions, evidence paths and the next step in notes immediately before new_context({role: "name"}); omit role to keep the current role.',
 		...roles.map((role) => `- ${role.id}: ${role.description}`),
 	].join("\n");
 }

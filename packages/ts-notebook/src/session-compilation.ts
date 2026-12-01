@@ -197,10 +197,12 @@ export class TsSessionCompilation {
 			toolNames: Object.fromEntries(
 				tools.map((tool) => [tool.name, tool.name]),
 			),
-			toolMetadata: tools.map((tool) => ({
-				name: tool.name,
-				description: tool.help ?? `${tool.usage}\n${tool.description}`,
-			})),
+			toolMetadata: tools
+				.filter((tool) => !tool.hidden)
+				.map((tool) => ({
+					name: tool.name,
+					description: tool.help ?? `${tool.usage}\n${tool.description}`,
+				})),
 			outputHints: Object.fromEntries(
 				tools.flatMap((tool) =>
 					"textOutput" in tool && tool.textOutput

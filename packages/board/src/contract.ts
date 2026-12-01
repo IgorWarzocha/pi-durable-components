@@ -22,7 +22,7 @@ const BOARD_ACTIONS = [
 	"unsubscribe",
 ] as const;
 export const BoardParameters = Type.Object({
-	action: Type.Optional(StringEnum(BOARD_ACTIONS)),
+	action: Type.Optional(StringEnum([...BOARD_ACTIONS, "reply"] as const)),
 });
 const positive = Type.Optional(
 	Type.Integer({ minimum: 1, maximum: 0xffffffff }),
@@ -124,8 +124,13 @@ const requiredFields: Partial<Record<BoardAction, string[]>> = {
 	read_post: ["message_id"],
 };
 export function parseBoardRequest(value: unknown): BoardParams {
-	if (typeof value === "object" && value !== null && !Array.isArray(value))
-		value = { action: "help", ...value };
+	if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+		const input = { action: "help", ...value };
+		if (input.action === "reply") {
+			if (!("thread_id" in input)) throw new Error("reply requires thread_id");
+			value = { ...input, action: "post" };
+		} else value = input;
+	}
 	if (!Check(Request, value))
 		throw new Error("Invalid board request; call board help");
 	const request = { ...(value as BoardParams) };
@@ -200,7 +205,7 @@ export const boardHelp = {
 		paging:
 			"limit default20, cap50; cursor opaque, keep query/sort/full unchanged. Concurrent posts may shift pages",
 		order:
-			"Newest first; get_channels by activity, list_threads sort=created|activity. read_thread pages newest replies with root on every page",
+			"Newest first by default, including search results and thread replies. read_thread includes the root on every page. get_channels by activity; list_threads sort=created|activity",
 		text: "Case-insensitive substring search; max_chars_per_post default1000. read_post offsets count Unicode characters, limit_chars default20000. Continue at next_offset_chars<n_chars",
 		budget:
 			"Post cap64KiB, channel1-128 UTF-8 bytes without edge whitespace/control characters. Results cap8000 serialized UTF-8 bytes; reads may reduce limits, continue with returned cursor/offset",

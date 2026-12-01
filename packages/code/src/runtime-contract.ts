@@ -14,6 +14,7 @@ export interface RuntimeResponse {
 }
 
 export interface RuntimeTool {
+	hidden?: boolean;
 	name: string;
 	description: string;
 	inputSchema: unknown;

@@ -136,6 +136,7 @@ export function createJsNotebookEngine(
 					const contract = readToolContract(registration);
 					return {
 						name: registration.name,
+						hidden: contract.nestedHidden,
 						description: contract.description,
 						usage: contract.usage,
 						help: contract.help,

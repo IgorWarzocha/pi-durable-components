@@ -4,6 +4,7 @@ import type {
 	JsonObject,
 	Tx,
 } from "@earendil-works/pi-durable";
+import type { ExtensionMessageExchange } from "@howaboua/pi-durable-components";
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 
@@ -19,6 +20,8 @@ export type AgentsOptions = {
 	profiles: Readonly<Record<string, AgentProfile>>;
 	/** Share Context reads with new workers; defaults to false. */
 	shareContext?: boolean;
+	/** Explicitly routed extension messages, only for a worker's controller. */
+	extensionMessages?: ExtensionMessageExchange;
 	/** Optional Board component; validates explicit thread handoffs in the spawn commit. */
 	board?: {
 		threadReference(
@@ -43,6 +46,8 @@ export const AgentsParameters = Type.Object(
 				Type.Literal("spawn"),
 				Type.Literal("send"),
 				Type.Literal("assign"),
+				Type.Literal("read"),
+				Type.Literal("reply"),
 				Type.Literal("watch"),
 				Type.Literal("unwatch"),
 			]),
@@ -87,6 +92,20 @@ const AgentsRequest = Type.Union([
 		object,
 	),
 	Type.Object({ ...action("send"), target, message }, object),
+	Type.Object({ ...action("read"), target }, object),
+	Type.Object(
+		{ ...action("reply"), target, extension: target, id: target, message },
+		object,
+	),
+	Type.Object(
+		{
+			...action("send"),
+			target,
+			task: message,
+			wait: Type.Optional(Type.Boolean()),
+		},
+		object,
+	),
 	Type.Object(
 		{
 			...action("assign"),
@@ -96,7 +115,10 @@ const AgentsRequest = Type.Union([
 		},
 		object,
 	),
-	Type.Object({ ...action("watch"), target }, object),
+	Type.Object(
+		{ ...action("watch"), target, enabled: Type.Optional(Type.Boolean()) },
+		object,
+	),
 	Type.Object({ ...action("unwatch"), target }, object),
 ]);
 export type Request = Static<typeof AgentsRequest>;
@@ -107,7 +129,10 @@ export function parseAgentsRequest(value: unknown): Request {
 		);
 	return value;
 }
-export type WorkRequest = Extract<Request, { action: "spawn" | "assign" }>;
+export type WorkRequest = Extract<
+	Request,
+	{ action: "spawn" | "assign" } | { action: "send"; task: string }
+>;
 export const response = (details: JsonObject, isError = false) => ({
 	output: [{ type: "text" as const, text: JSON.stringify(details) }],
 	details,
@@ -121,9 +146,16 @@ export function help(options: AgentsOptions) {
 			list: "offset?",
 			find: "query? status? offset?",
 			spawn: "agent_type label message name? cwd? blocking? board_thread_id?",
-			send: "target message",
+			send: "target message | target task wait?",
 			assign: "target message blocking?",
-			watch: "target",
+			...(options.extensionMessages
+				? {
+						read: "target (pending extension messages)",
+						reply:
+							"target extension id message (use the pending message's reply form)",
+					}
+				: {}),
+			watch: "target enabled?",
 			unwatch: "target",
 		},
 		controller_share_context: options.shareContext ?? false,
@@ -151,7 +183,7 @@ export function help(options: AgentsOptions) {
 				"Give each worker a distinct scope, desired outcome, relevant project context and issue references. Describe success rather than lists of forbidden investigations",
 			blocking:
 				"Defaults false; spawn profile policy overrides. Set true to await the result; use await Promise.allSettled for parallel blocking calls, including failures. Background reports arrive automatically: do other work or end this turn, never poll or await timers or extra Promises for reports",
-			send: "Admits a message, wakes idle recipients, steers active work. No wait or implicit watch",
+			send: "Messages steer without monitoring. Tasks report automatically unless wait:true returns the result",
 			watch: "Persists until unwatch; delegation reports are task-scoped",
 			board_thread_id:
 				"Requires the host's Board component. Validates a thread in your current board before spawning and adds its read reference to the task. Board membership and attach/detach belong to board",

@@ -16,6 +16,7 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { finishesInFreshWindow } from "./deferred-rollover.ts";
 import { refreshRankedHistory } from "./history.ts";
 import { renderArchiveHistoryHint } from "./history-archive.ts";
 import type { RankedHistory } from "./history-ranker.ts";
@@ -59,6 +60,7 @@ export function createContextPolicy(options: {
 	models: Models;
 	taskBoundaryReminderTokens: number;
 	newContextRequests: "off" | "pi-limits" | "unrestricted";
+	taskCompletionRollover: boolean;
 	modelRoles?: ContextModelRoles | undefined;
 	archiveHistory?: boolean;
 	rankedHistory?: RankedHistory | undefined;
@@ -82,7 +84,13 @@ export function createContextPolicy(options: {
 						renderModelRoles(
 							options.modelRoles,
 							input.conversationId,
-							input.agent,
+							(
+								await input.read.snapshot(
+									WindowState,
+									input.conversationId,
+									context,
+								)
+							)?.selectedRole,
 							context,
 						),
 					),
@@ -212,6 +220,11 @@ export function createContextPolicy(options: {
 					);
 			},
 			async afterTools(_assistant, _results, api, context) {
+				if (
+					options.taskCompletionRollover &&
+					(await finishesInFreshWindow(api, context))
+				)
+					return;
 				await remind(api, context);
 			},
 			async onYield(answer, api, context) {
@@ -221,6 +234,11 @@ export function createContextPolicy(options: {
 						options.rankedHistory,
 						context,
 					);
+				if (
+					options.taskCompletionRollover &&
+					(await finishesInFreshWindow(api, context))
+				)
+					return;
 				const text = await remind(api, context, answer);
 				return text ? { continue: text } : undefined;
 			},

@@ -24,7 +24,7 @@ const completed = {
 } as const;
 const aborted = { status: "terminal", outcome: { status: "aborted" } } as const;
 const resultGuidance =
-	"Use appropriate available tools or destinations for substantive task results and logs. Your final assistant message to the main agent should briefly confirm completion and point to the outcome, without repeating it. Report failures, ambiguities or suggested improvements to the pulse procedure only in that final assistant message, separately from the completion summary. Do not put this procedural feedback in task logs, notes or boards. Do not edit the pulse definition unless its instructions explicitly authorise it.";
+	"Deliver substantive results and logs through appropriate available tools or destinations. In your final message to the main agent, report the outcome and point to results without repeating them. Report procedural failures, ambiguities or suggestions separately and only in that final message. You MUST NOT edit the pulse definition unless it explicitly authorises the edit";
 export const Anchor = defineTask<null, { phase: "done" }, null>({
 	name: "howaboua.pulses.anchor",
 	version: 1,

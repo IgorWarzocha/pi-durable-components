@@ -132,24 +132,41 @@ export const notesParameters = Type.Object(
 export type NotesArguments = Static<typeof notesParameters>;
 export type HistoryArguments = Static<typeof historyParameters>;
 
-export const newContextParameters = Type.Object(
-	{
-		role: Type.Optional(
-			Type.String({
-				minLength: 1,
-				description:
-					"Configured model-role ID, not an agent name or handoff text",
-			}),
-		),
-	},
-	{ additionalProperties: false },
-);
+export function newContextParameters(taskCompletionRollover: boolean) {
+	return Type.Object(
+		{
+			...(taskCompletionRollover
+				? {
+						resume: Type.Optional(
+							Type.Boolean({
+								description:
+									"False: finish this reply, then wait in a fresh window",
+							}),
+						),
+					}
+				: {}),
+			role: Type.Optional(
+				Type.String({
+					minLength: 1,
+					description:
+						"Configured model-role ID, not an agent name or handoff text",
+				}),
+			),
+		},
+		{ additionalProperties: false },
+	);
+}
 
-export function prepareNewContextArguments(input: unknown) {
+export function prepareNewContextArguments(
+	input: unknown,
+	taskCompletionRollover: boolean,
+) {
 	const args = input ?? {};
-	if (!Check(newContextParameters, args))
+	if (!Check(newContextParameters(taskCompletionRollover), args))
 		throw new Error(
-			'Use {} to keep the current role, or {role: "name"} for a configured model-role ID.',
+			taskCompletionRollover
+				? 'Use {}, {role: "name"}, or set resume to false after completing the task.'
+				: 'Use {} to keep the current role, or {role: "name"} for a configured model-role ID.',
 		);
 	return args;
 }
@@ -217,7 +234,10 @@ export function contextToolHelp(
 	const fields = namespace === "notes" ? notesFields : historyFields;
 	return {
 		...(namespace === "notes"
-			? { results: "read: file.content; write/append: file.path" }
+			? {
+					results:
+						"list: files; search: files[].matches; read: file.content or file=null; write/append: file.path",
+				}
 			: {}),
 		actions: Object.fromEntries(
 			Object.entries(fields).map(([action, names]) => [

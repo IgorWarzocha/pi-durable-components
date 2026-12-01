@@ -29,7 +29,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import { defineTask } from "@earendil-works/pi-durable";
 import type { WorkResult } from "./state.ts";
-import { reportKey, submissionResult } from "./state.ts";
+import { Fleet, reportKey, submissionResult } from "./state.ts";
 
 const completed = {
 	status: "terminal",
@@ -103,7 +103,12 @@ export const Completion = defineTask<CompletionInput, CompletionState, null>({
 			// Blocking tool cancellation detaches only its waiter. Report after that tool settles.
 			if (task.input.blocking) {
 				const caller = await runtime.waitForTask(task.input.caller, context);
-				if (caller.state.outcome.status === "completed") {
+				if (
+					caller.state.outcome.status === "completed" &&
+					!(await runtime.snapshot(Fleet, context))?.delegations[
+						String(task.input.caller)
+					]?.questionReturned
+				) {
 					await runtime.commit(() => completed, context);
 					return;
 				}
