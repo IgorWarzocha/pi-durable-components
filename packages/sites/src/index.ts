@@ -1,3 +1,4 @@
+import type { Context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
@@ -25,6 +26,21 @@ export interface SitesOptions {
 	): SitesProjectCapability | undefined;
 	/** Host-owned egress, never a configurable backend URL. */
 	fetch?: typeof globalThis.fetch;
+}
+
+type SitesClientAccess = Pick<SitesOptions, "models" | "providerId" | "fetch">;
+
+function clientForCall(options: SitesClientAccess, context: Context) {
+	return new SitesClient({
+		authProvider: () =>
+			getSitesAuth(
+				options.models,
+				options.providerId ?? "openai-codex",
+				context,
+			),
+		signal: context.abortSignal,
+		...(options.fetch ? { fetchImpl: options.fetch } : {}),
+	});
 }
 
 export const SITES_PARAMETERS = Type.Object(
@@ -101,16 +117,7 @@ export function createSitesTool(options: SitesOptions) {
 		outputLimits: { maxBytes: 32_000, maxLines: Number.MAX_SAFE_INTEGER },
 		async execute(args, api, context) {
 			return result(async () => {
-				const client = new SitesClient({
-					authProvider: () =>
-						getSitesAuth(
-							options.models,
-							options.providerId ?? "openai-codex",
-							context,
-						),
-					signal: context.abortSignal,
-					...(options.fetch ? { fetchImpl: options.fetch } : {}),
-				});
+				const client = clientForCall(options, context);
 				if (Object.keys(args).length === 0)
 					return documentation("index", client);
 				context.abortSignal?.throwIfAborted();
@@ -133,9 +140,7 @@ export function createSitesTool(options: SitesOptions) {
 	};
 }
 
-export function createSitesDocumentationTool(
-	options: Pick<SitesOptions, "models" | "providerId" | "fetch">,
-) {
+export function createSitesDocumentationTool(options: SitesClientAccess) {
 	const tool = defineTool({
 		name: "sites_documentation",
 		description:
@@ -145,19 +150,7 @@ export function createSitesDocumentationTool(
 		outputLimits: { maxBytes: 16_000, maxLines: Number.MAX_SAFE_INTEGER },
 		async execute(args, _api, context) {
 			return result(() =>
-				documentation(
-					args.topic,
-					new SitesClient({
-						authProvider: () =>
-							getSitesAuth(
-								options.models,
-								options.providerId ?? "openai-codex",
-								context,
-							),
-						signal: context.abortSignal,
-						...(options.fetch ? { fetchImpl: options.fetch } : {}),
-					}),
-				),
+				documentation(args.topic, clientForCall(options, context)),
 			);
 		},
 	});

@@ -12,7 +12,10 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import type { SitesProjectCapability } from "./local-project.ts";
+import type {
+	ProjectContext,
+	SitesProjectCapability,
+} from "./local-project.ts";
 
 import { gitForContext, type RunGit } from "./native-git.ts";
 
@@ -84,10 +87,6 @@ export function createNativeSitesProjectCapability(
 	};
 }
 
-interface ProjectContext {
-	root: string;
-	manifestPath: string;
-}
 async function projectContext(
 	projectDir: unknown,
 	cwd: string,
