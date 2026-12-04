@@ -7,12 +7,22 @@ import {
 	type TaskId,
 	type Tx,
 } from "@earendil-works/pi-durable";
+import {
+	type ModelUsageEvent,
+	reportModelUsage,
+} from "../../../internal/model-usage.ts";
 import { BoardIndex, PostText, ThreadStates, textKey } from "./store-model.ts";
+
+export type BoardSummaryUsage = ModelUsageEvent & {
+	conversationId: ConversationId;
+	taskId: TaskId;
+};
 
 export type BoardSummaryOptions = {
 	/** Omitted selects the source Luna preset; never falls back to the conversation model. */
 	model?: { provider: string; modelId: string };
 	reasoning?: ThinkingLevel | "off";
+	onUsage?: (event: BoardSummaryUsage) => void;
 };
 export const LUNA_SUMMARY_MODEL = {
 	provider: "openai-codex",
@@ -111,6 +121,8 @@ export function createSummaryTask(options: BoardSummaryOptions = {}) {
 						selected,
 						reasoning,
 						signal,
+						{ conversationId: runtime.conversationId, taskId: task.id },
+						options.onUsage,
 					);
 					await runtime.commit(async (tx) => {
 						const state = (await tx.doc(ThreadStates, input.board, null))
@@ -132,7 +144,7 @@ export function createSummaryTask(options: BoardSummaryOptions = {}) {
 								through_message_id: snapshot!.through,
 								created_at: new Date().toISOString(),
 								provider: answer.provider,
-								model: answer.model,
+								model: answer.responseModel ?? answer.model,
 								reasoning: answer.thinkingLevel ?? reasoning,
 								text,
 							};
@@ -254,6 +266,8 @@ async function generateSummary(
 	selected: { provider: string; modelId: string },
 	reasoning: ThinkingLevel | "off",
 	signal: AbortSignal,
+	scope: Pick<BoardSummaryUsage, "conversationId" | "taskId">,
+	onUsage: BoardSummaryOptions["onUsage"],
 ) {
 	const model = models.getModel(selected.provider, selected.modelId);
 	if (!model)
@@ -270,38 +284,37 @@ async function generateSummary(
 		throw new Error(
 			"Full Board thread exceeds summary model context; select a larger-context model and retry",
 		);
-	let response;
-	for await (const event of models.streamSimple(
-		model,
-		{
-			systemPrompt: SYSTEM_PROMPT,
-			messages: [
-				{
-					role: "user",
-					content: content,
-					timestamp: Date.now(),
-				},
-			],
-		},
-		{
-			signal,
-			maxTokens: Math.min(
-				16384,
-				model.maxTokens > 0 ? model.maxTokens : 16384,
-				remaining,
-			),
-			cacheRetention: "none",
-			sessionId: randomUUID(),
-			...(reasoning === "off" ? {} : { reasoning }),
-		},
-	)) {
-		if (event.type === "error")
-			throw new Error(event.error.errorMessage || "Board summary failed");
-		if (event.type === "done") response = event.message;
-	}
+	const response = await models
+		.streamSimple(
+			model,
+			{
+				systemPrompt: SYSTEM_PROMPT,
+				messages: [
+					{
+						role: "user",
+						content: content,
+						timestamp: Date.now(),
+					},
+				],
+			},
+			{
+				signal,
+				maxTokens: Math.min(
+					16384,
+					model.maxTokens > 0 ? model.maxTokens : 16384,
+					remaining,
+				),
+				cacheRetention: "none",
+				sessionId: randomUUID(),
+				...(reasoning === "off" ? {} : { reasoning }),
+			},
+		)
+		.result();
+	reportModelUsage(response, scope, onUsage);
+	if (response.stopReason === "error")
+		throw new Error(response.errorMessage || "Board summary failed");
 	signal.throwIfAborted();
 	if (
-		!response ||
 		response.stopReason !== "stop" ||
 		response.content.some((part) => part.type === "toolCall")
 	)

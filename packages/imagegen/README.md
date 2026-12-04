@@ -27,7 +27,7 @@ Custom transports accept host-loaded `routes: normalizeCodexToolRouteConfig(conf
 
 For the OpenAI Images API, set `access: "openai"` and configure the canonical `openai` provider in Models with an API key. This route never falls back to Codex. It adds `size`, `output_format` and GIF frame controls. `api` selects the model, quality and complexity (defaults: `gpt-image-2.6-flare`, `auto`, `high`). GIF and SVG support generation only. SVG stays on disk. For GIF still previews, supply the exported `nativeGifPreview` as `gifPreview`, or grant native execution in the conversation's namespace when using component activation. Without a codec the animation is saved and the result states that no still is available.
 
-Calls execute sequentially and are never replayed automatically after interruption. A lost response can leave the remote outcome unknown. Artifact failure after a successful response is reported separately. Do not automatically repeat either request.
+Calls execute sequentially and are never replayed automatically after interruption. A lost response can leave the remote outcome unknown. Artifact failure after a successful response is reported separately, with raw usage in the error details when the provider returned it. Do not automatically repeat either request.
 
 See [parity evidence](../../docs/parity/web-imagegen.md) for source revisions and integration boundaries.
 

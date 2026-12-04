@@ -7,6 +7,7 @@ import {
 	type Model,
 	type Models,
 } from "@earendil-works/pi-ai";
+import { reportModelUsage } from "../../../internal/model-usage.ts";
 import type {
 	SuggestionEditor,
 	SuggestionModel,
@@ -163,11 +164,7 @@ export class Predictions {
 				instructions,
 				signal,
 			);
-			this.editor.usage?.({
-				provider: model.provider,
-				model: model.id,
-				usage: reply.usage,
-			});
+			reportModelUsage(reply, {}, (event) => this.editor.usage?.(event));
 			signal.throwIfAborted();
 			if (reply.stopReason === "error") throw new RequestFailed();
 			if (reply.stopReason === "aborted")

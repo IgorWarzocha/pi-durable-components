@@ -84,6 +84,8 @@ A saved summary replaces the original thread in `list_threads`, `read_thread` an
 
 Reopening deletes the summary atomically and cancels in-flight work. A late result cannot restore it. Closing the Harness cancels model invocations. Interrupted requests are abandoned on restart, never automatically repeated because billing or completion may be uncertain. Retry explicitly after inspecting the task outcome.
 
+Set `summary.onUsage` to collect provider-reported spend, including failed or discarded summaries. The event identifies the originating Durable conversation and task. This host callback does not write transcript entries or modify Durable's ledger.
+
 ## Migrating from bundled Board
 
 Install Board separately and add `board.extension` to existing roots' and workers' stored agent selections before resuming them. Selecting only `howaboua.agents` no longer enables Board. Existing saved boards, membership overrides and receipts retain their original storage addresses. No archive conversion or database reset is needed.

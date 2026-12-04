@@ -49,13 +49,15 @@ export interface ImageGenerationToolOptions extends CodexRuntimeOptions {
 	) => Promise<Pick<Conversation, "context"> | undefined>;
 }
 
-function parseImageResponse(text: string): ImageResponse {
-	let parsed: unknown;
+function parseImageResponse(text: string): unknown {
 	try {
-		parsed = JSON.parse(text);
+		return JSON.parse(text);
 	} catch {
 		throw new Error("failed to decode image generation response");
 	}
+}
+
+function requireImageData(parsed: unknown, usage: ImageResponse["usage"]) {
 	if (
 		!parsed ||
 		typeof parsed !== "object" ||
@@ -84,7 +86,7 @@ function parseImageResponse(text: string): ImageResponse {
 			result[key] = value;
 		}
 	}
-	if ("usage" in parsed) result.usage = jsonValue(parsed.usage);
+	if (usage !== undefined) result.usage = usage;
 	return result;
 }
 
@@ -207,11 +209,15 @@ export async function executeCodexImageGeneration(
 			);
 		throw new Error("Image generation failed: HTTP " + response.status);
 	}
+	let usage: ImageResponse["usage"];
 	try {
-		return await saveGeneratedImages(
+		const parsed = parseImageResponse(response.text);
+		if (parsed && typeof parsed === "object" && "usage" in parsed)
+			usage = jsonValue(parsed.usage);
+		const result = await saveGeneratedImages(
 			env,
 			context,
-			parseImageResponse(response.text),
+			requireImageData(parsed, usage),
 			response.headers.get("x-codex-imagegen-request-id") ??
 				response.headers.get("x-request-id") ??
 				undefined,
@@ -219,12 +225,13 @@ export async function executeCodexImageGeneration(
 			options.gifPreview,
 			!current || current.input.includes("image"),
 		);
+		return { ok: true as const, ...result };
 	} catch (error) {
-		throw new Error(
+		const message =
 			"Image service returned success, but decoding or saving artifacts failed. Do not replay this request: " +
-				(error instanceof Error ? error.message : String(error)),
-			{ cause: error },
-		);
+			(error instanceof Error ? error.message : String(error));
+		if (usage === undefined) throw new Error(message, { cause: error });
+		return { ok: false as const, message, usage };
 	}
 }
 

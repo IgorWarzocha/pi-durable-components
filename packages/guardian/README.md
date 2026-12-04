@@ -22,6 +22,8 @@ The two packages are composed by the host, with no dependency between them. Revi
 
 Each review uses `codex-auto-review`, a fresh tool-less SSE session, one inference and zero retries. The 30-second deadline includes authentication. Denial, malformed responses, cancellation, unavailable provenance and uncertain results block execution. Reviews and parent bindings are ephemeral and are never restored or replayed after restart.
 
+The optional `onUsage` callback reports provider-returned usage against the originating conversation and tool call, including usage received after a review is rejected. Guardian does not price reviewer tokens at the parent model's rates.
+
 ## Rules and lifecycle
 
 Each rule has an exact `tool`, an `action` of `block` or `review`, and optional `args` mapping top-level argument names to regular-expression strings. Predicates are AND within a rule. Missing or non-string arguments do not match. Rule objects reject unknown keys. There are at most 256 rules in a 64 KiB policy snapshot.

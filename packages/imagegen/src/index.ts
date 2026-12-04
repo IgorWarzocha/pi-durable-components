@@ -38,6 +38,12 @@ export function createImageGenerationTool(options: ImageGenerationToolOptions) {
 				context,
 				options,
 			);
+			if (!result.ok)
+				return {
+					isError: true,
+					output: [{ type: "text", text: result.message }],
+					details: { usage: result.usage },
+				};
 			return {
 				output: [
 					{ type: "text", text: formatImagegenOutput(result.output) },

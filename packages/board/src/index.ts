@@ -50,7 +50,7 @@ export {
 	type SavedPost,
 	type SavedThread,
 } from "./saved-threads.ts";
-export type { BoardSummaryOptions } from "./summarizer.ts";
+export type { BoardSummaryOptions, BoardSummaryUsage } from "./summarizer.ts";
 export { LUNA_SUMMARY_MODEL } from "./summarizer.ts";
 
 /** Install before opening and bind before scheduling board posts or notice delivery. */

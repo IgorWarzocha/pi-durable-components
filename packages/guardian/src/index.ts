@@ -12,6 +12,10 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import {
+	type ModelUsageEvent,
+	reportModelUsage,
+} from "../../../internal/model-usage.ts";
+import {
 	type CompletionObservation,
 	captureParent,
 	type Parent,
@@ -24,6 +28,12 @@ export type { CompletionObservation } from "./parents.ts";
 
 import { decideAction, parseRules, type Rule } from "./scope.ts";
 
+export type GuardianUsage = ModelUsageEvent & {
+	conversationId: ConversationId;
+	toolCallId: string;
+	taskId: TaskId;
+};
+
 export interface GuardianOptions {
 	/** Explicit policy snapshot. No ambient filesystem configuration is read. */
 	rules?: unknown;
@@ -31,6 +41,7 @@ export interface GuardianOptions {
 	/** Native process isolation is required only for argument regex rules. */
 	nativeRegex?: boolean;
 	fetch?: FetchFunction;
+	onUsage?: (event: GuardianUsage) => void;
 	/** Exact conversation execution directory. Required for review rules, never inferred from host cwd. */
 	cwdForConversation?: (conversationId: ConversationId) => string | undefined;
 }
@@ -294,6 +305,11 @@ export function createGuardian(options: GuardianOptions = {}) {
 							!canonicalRoute(provider.baseUrl)
 						)
 							throw new Error("Unsupported reviewer auth");
+						const usageScope = {
+							conversationId: api.conversationId,
+							taskId: api.taskId,
+							toolCallId: call.id,
+						};
 						const assessment = await reviewAction({
 							models: api.models,
 							fetch: options.fetch ?? globalThis.fetch,
@@ -303,6 +319,8 @@ export function createGuardian(options: GuardianOptions = {}) {
 							context: parent.context,
 							action: JSON.parse(exact),
 							signal,
+							onResponse: (reply) =>
+								reportModelUsage(reply, usageScope, options.onUsage),
 						});
 						const current = await api.snapshot(
 							LiveDoc,

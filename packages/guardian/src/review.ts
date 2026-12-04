@@ -1,5 +1,11 @@
 import { zstdDecompressSync } from "node:zlib";
-import type { Api, FetchFunction, Model, Models } from "@earendil-works/pi-ai";
+import type {
+	Api,
+	AssistantMessage,
+	FetchFunction,
+	Model,
+	Models,
+} from "@earendil-works/pi-ai";
 import { reviewerWire } from "./wire.ts";
 
 const CODEX_ENDPOINT = "https://chatgpt.com/backend-api/codex/responses";
@@ -131,6 +137,7 @@ interface ReviewRequest {
 	context: unknown;
 	action: { toolName: string; input: unknown; toolCallId: string; cwd: string };
 	signal: AbortSignal;
+	onResponse: (reply: AssistantMessage) => void;
 }
 
 function parseAssessment(text: string): "allow" | "deny" {
@@ -245,6 +252,8 @@ async function runReview(
 		id: REVIEW_MODEL,
 		name: "Guardian",
 		baseUrl: "https://chatgpt.com/backend-api/codex",
+		// The parent model's prices do not describe a reviewer request.
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	};
 	const stream = request.models.streamSimple(
 		model,
@@ -302,6 +311,7 @@ async function runReview(
 		},
 	);
 	const result = await stream.result();
+	if (fetchAttempts === 1) request.onResponse(result);
 	signal.throwIfAborted();
 	if (
 		fetchAttempts !== 1 ||
