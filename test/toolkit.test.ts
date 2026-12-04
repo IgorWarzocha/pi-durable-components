@@ -207,7 +207,7 @@ test("native context rollover and mode switching preserve isolated V8 and Deno s
 				"done",
 			);
 			program = [
-				'text(await tools.notes({action:"write_file",path:"handoff",text:"Retain toolkit state"}));',
+				'text(await tools.notes({action:"write",path:"handoff",content:"Retain toolkit state"}));',
 				'if (ALL_TOOLS.some(t => t.name === "new_context")) throw new Error("duplicate rollover discovery");',
 				mode === "notebook"
 					? 'if ((await tools.new_context({})).status !== "scheduled") throw new Error("rollover not scheduled");'

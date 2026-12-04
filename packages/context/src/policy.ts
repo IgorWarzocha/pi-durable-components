@@ -102,7 +102,8 @@ export function createContextPolicy(options: {
 			]);
 			const window = state?.window;
 			return [
-				`Current conversation ID: ${input.conversationId}. notes and history accept target with another conversation ID in this storage only when its Context visibility group matches yours. Write only your own notes.`,
+				"notes: Virtual paths only; save scratchpads, plans, findings. Never store repo deliverables.",
+				`Current conversation ID: ${input.conversationId}. Use agent: "me" or a readable "/<id>" in notes and history.`,
 				window && `Current context window UUID: ${window.id}`,
 				window?.previous && `Previous context window UUID: ${window.previous}`,
 				options.archiveHistory &&
@@ -121,8 +122,7 @@ export function createContextPolicy(options: {
 
 	const remainingTool = defineTool({
 		name: "get_context_remaining",
-		description:
-			"Active model context budget from assistant usage, with tail uncertainty",
+		description: "Remaining context tokens",
 		parameters: Type.Object({}, { additionalProperties: false }),
 		replay: "safe",
 		async execute(_args, api, context) {

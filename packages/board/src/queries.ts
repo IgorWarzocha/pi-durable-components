@@ -9,12 +9,12 @@ import {
 	compactPreview,
 	decodeCursor,
 	encodeCursor,
+	MAX_BROWSE_BYTES,
 	PREVIEW_CHARS,
 	packPage,
 	readCursorInt,
 } from "./paging.ts";
 import { loadPost, readThread } from "./read-thread.ts";
-import { MAX_BROWSE_BYTES } from "./response.ts";
 import type { BoardScope } from "./store.ts";
 import {
 	BoardCatalog,

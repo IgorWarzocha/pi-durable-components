@@ -6,6 +6,7 @@ import {
 	type JsonObject,
 	UserEntry,
 } from "@earendil-works/pi-durable";
+import { caseFold } from "unicode-case-folding";
 import { contextTextSlice, type HistoryArguments } from "./tool-contract.ts";
 
 export type HistoryItem = {
@@ -104,8 +105,8 @@ export function matchesHistoryItem(
 		(!args.window_id || item.window_id === args.window_id) &&
 		(!args.role || item.role === args.role) &&
 		(!args.tool_name || item.tool_name === args.tool_name) &&
-		(!args.tool_namespace || item.tool_namespace === args.tool_namespace) &&
-		(args.action !== "search" || item.content.includes(args.query ?? ""))
+		(args.action !== "search" ||
+			caseFold(item.content).includes(caseFold(args.query?.trim() ?? "")))
 	);
 }
 
@@ -119,27 +120,13 @@ export function itemIdentity(item: HistoryItem): JsonObject {
 	};
 }
 
-export function previewHistoryItem(
-	item: HistoryItem,
-	maxChars: number,
-): JsonObject {
+export function previewHistoryItem(item: HistoryItem): JsonObject {
+	const text = contextTextSlice(item.content, 0, 1000);
 	return {
 		...itemIdentity(item),
-		truncated_content: contextTextSlice(item.content, 0, maxChars),
+		preview: text.length < item.content.length ? `${text}…` : text,
 		content_chars: item.content.length,
 	};
-}
-
-export function boundedPreviews(items: readonly JsonObject[]): JsonObject[] {
-	const result: JsonObject[] = [];
-	let size = 0;
-	for (const preview of items) {
-		const previewSize = JSON.stringify(preview).length;
-		if (result.length > 0 && size + previewSize > 8_000) break;
-		result.push(preview);
-		size += previewSize;
-	}
-	return result;
 }
 
 /** Ranking excludes reasoning, tool calls/results and system content entirely. */

@@ -6,11 +6,11 @@ import {
 	decodeCursor,
 	encodeCursor,
 	fullPost,
+	MAX_READ_BYTES,
 	metadata,
 	readCursorInt,
 	sliceCharsToFitBytes,
 } from "./paging.ts";
-import { MAX_READ_BYTES } from "./response.ts";
 import {
 	type BoardIndexValue,
 	type PostIndex,

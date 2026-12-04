@@ -8,15 +8,18 @@ import {
 	type Cursor,
 	defineTool,
 	type EntryId,
-	type EntryRecord,
 	type JsonObject,
 	type Storage,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
-import { canReadContextTarget } from "../../../internal/context-visibility.ts";
+import {
+	BROWSE_PAGE_LIMIT,
+	MAX_READ_BYTES,
+	sliceCharsToFitBytes,
+} from "../../../internal/comms-paging.ts";
+import { contextCursor } from "./context-cursor.ts";
 import { type HistoryEntry, historyEntries } from "./history-archive.ts";
 import {
-	boundedPreviews,
 	historyItem,
 	itemIdentity,
 	matchesHistoryItem,
@@ -26,19 +29,16 @@ import {
 import type { HistoryRanker, RankedHistory } from "./history-ranker.ts";
 import {
 	type ContextRemoteCatalog,
+	contextAgents,
 	remoteContextHelp,
-	resolveContextTarget,
 } from "./remote.ts";
 import {
-	boundedInteger,
 	contextOutputLimits,
-	contextTextSlice,
 	contextToolHelp,
 	contextToolResult,
 	type HistoryArguments,
 	historyParameters,
 	prepareHistoryArguments,
-	validateHistoryArguments,
 } from "./tool-contract.ts";
 import { WindowEntry, WindowState } from "./window-state.ts";
 
@@ -53,48 +53,36 @@ export function createHistoryTool(options: {
 }) {
 	const tool = defineTool({
 		name: "history",
-		description: "Search past chat",
+		description: "Search or read past conversation. {}→actions+args",
 		parameters: historyParameters,
 		structuredOutputSchema: Type.Object({}, { additionalProperties: true }),
 		prepareArguments: prepareHistoryArguments,
 		replay: "safe",
 		outputLimits: contextOutputLimits,
-		async execute(args = {}, api, context) {
-			const rankedEnabled =
-				options.rankedHistory !== undefined &&
-				(options.rankedHistory.enabled?.(api.conversationId) ?? true);
-			let help = contextToolHelp("history", args, rankedEnabled);
-			if (help)
-				help = {
-					...help,
+		async execute(input, api, context) {
+			const args = prepareHistoryArguments(input);
+			if (args.action === undefined)
+				return contextToolResult({
+					...contextToolHelp("history"),
 					...(await remoteContextHelp(
 						options.remote,
 						api.conversationId,
 						options.storage(),
 						context,
 					)),
-				};
-			if (help) {
-				return contextToolResult(help);
-			}
-			validateHistoryArguments(args);
-			context.abortSignal?.throwIfAborted();
-			const { target, familyTargets } = await resolveContextTarget(
+				});
+			const rankedEnabled =
+				options.rankedHistory !== undefined &&
+				(options.rankedHistory.enabled?.(api.conversationId) ?? true);
+			const { agents, familyTargets } = await contextAgents(
 				options.remote,
-				args,
+				options.storage(),
 				api.conversationId,
 				context,
+				args.agent === undefined ? {} : { agent: args.agent },
 			);
-			if (
-				target !== api.conversationId &&
-				!(await canReadContextTarget(
-					options.storage(),
-					api.conversationId,
-					target,
-					context,
-				))
-			)
-				throw new Error("This conversation's context is not visible here");
+			const target = agents[0]?.id;
+			if (!target) throw new Error("History agent is unavailable");
 			const conversation = await options.conversation(target, context);
 			if (conversation.id !== target)
 				throw new Error("History reader is bound to a different conversation");
@@ -142,11 +130,12 @@ export function createHistoryTool(options: {
 				activeWindow,
 				args,
 				options.archiveHistory === true,
-				rankedEnabled && target === api.conversationId && !args.agent_name
+				rankedEnabled && target === api.conversationId && !args.agent
 					? options.rankedHistory
 					: undefined,
 				context.abortSignal,
 				activeIds,
+				`${api.conversationId}:${target}`,
 				String(target),
 			);
 			return contextToolResult(result);
@@ -163,63 +152,72 @@ async function readHistory(
 	ranked?: RankedHistory,
 	signal?: AbortSignal,
 	activeIds = new Set<EntryId>(),
-	scope = "",
+	callerScope = "",
+	indexScope = "",
 ): Promise<JsonObject> {
-	if (args.action === "list_windows") {
-		const limit = boundedInteger(args.limit, 20, 100, 0);
-		if (limit === 0) return { windows: [], truncated: true };
-		const counts = new Map<string, number>([[activeWindow, 0]]);
-		const newest = new Map<string, EntryId>();
+	const scope = [
+		"history",
+		callerScope,
+		args.action,
+		args.of ?? null,
+		args.window_id ?? null,
+		args.item_id ?? null,
+		args.query ?? null,
+		args.role ?? null,
+		args.tool_name ?? null,
+		args.recent_first ?? false,
+	];
+	if (args.action === "list" && args.of === "windows") {
+		const page = contextCursor(args.cursor, "w", scope);
+		const windows = new Map<string, { count: number; newest: number }>();
 		for await (const { entry, windowId, boundary } of entries()) {
-			if (
-				archive &&
-				(!newest.has(windowId) || entry.id > (newest.get(windowId) ?? 0))
-			)
-				newest.set(windowId, entry.id);
-			if (!counts.has(windowId)) {
-				counts.set(windowId, 0);
-				if (!archive && counts.size > limit && args.recent_first) break;
-				if (!archive && counts.size > limit + 1) {
-					const newest = counts.keys().next().value;
-					if (newest !== undefined) counts.delete(newest);
-				}
-			}
-			if (!boundary && entry.model?.length)
-				counts.set(windowId, (counts.get(windowId) ?? 0) + 1);
+			if (boundary || !entry.model?.length) continue;
+			const previous = windows.get(windowId);
+			windows.set(windowId, {
+				count: (previous?.count ?? 0) + 1,
+				newest: Math.max(previous?.newest ?? 0, entry.id),
+			});
 		}
-		const windows = [...counts].map(([window_id, item_count]) => ({
-			window_id,
-			item_count,
-		}));
-		if (archive)
-			windows.sort(
-				(left, right) =>
-					((newest.get(left.window_id) ?? 0) -
-						(newest.get(right.window_id) ?? 0)) *
-					(args.recent_first ? -1 : 1),
-			);
-		else if (!args.recent_first) windows.reverse();
-		return {
-			windows: windows.slice(0, limit),
-			truncated: windows.length > limit,
-		};
+		const values = [...windows].sort(
+			([, a], [, b]) => (a.newest - b.newest) * (args.recent_first ? -1 : 1),
+		);
+		if (page.offset > values.length) throw new Error("Invalid history cursor");
+		const { results, ...cursor } = page.page(
+			values
+				.slice(page.offset, page.offset + BROWSE_PAGE_LIMIT + 1)
+				.map(([window_id, { count: item_count }]) => ({
+					window_id,
+					item_count,
+				})),
+		);
+		return { windows: results, ...cursor };
 	}
-	if (args.action === "read") return readItem(entries, args);
-	if (
+	if (args.action === "read") return readItem(entries, args, scope);
+	const canRank =
 		args.action === "search" &&
 		ranked &&
 		(!args.role || args.role === "user" || args.role === "assistant") &&
 		!args.tool_name &&
-		!args.tool_namespace &&
 		args.window_id !== activeWindow &&
-		!args.window_id?.startsWith("archive:")
-	) {
-		return readRankedHistory(entries, args, ranked, activeIds, scope, signal);
-	}
-	const limit = boundedInteger(args.limit, 10, 25, 0);
-	const maxChars = boundedInteger(args.max_chars_per_item, 1_000, 1_000, 0);
-	const items: { id: EntryId; preview: JsonObject }[] = [];
-	const summaries: { id: EntryId; preview: JsonObject }[] = [];
+		!args.window_id?.startsWith("archive:");
+	const page = contextCursor(args.cursor, "i", [
+		...scope,
+		canRank ? "ranked" : "literal",
+	]);
+	const limit = page.offset + BROWSE_PAGE_LIMIT + 1;
+	if (!Number.isSafeInteger(limit)) throw new Error("Invalid history cursor");
+	if (canRank)
+		return readRankedHistory(
+			entries,
+			args,
+			ranked,
+			activeIds,
+			indexScope,
+			page,
+			signal,
+		);
+	const collected: { id: EntryId; summary: boolean; preview: JsonObject }[] =
+		[];
 	let matched = 0;
 	for await (const { entry, windowId, boundary, summary } of entries()) {
 		if (boundary || (args.window_id && windowId !== args.window_id)) continue;
@@ -227,64 +225,87 @@ async function readHistory(
 		if (item && summary) item.role = "assistant";
 		if (!item || !matchesHistoryItem(item, args)) continue;
 		matched++;
-		const selected =
-			archive && args.action === "search" && summary ? summaries : items;
-		selected.push({
-			id: entry.id,
-			preview: previewHistoryItem(item, maxChars),
-		});
-		selected.sort(
-			(left, right) => (left.id - right.id) * (args.recent_first ? -1 : 1),
-		);
-		if (items.length > limit && args.recent_first && !archive) break;
-		// Oldest-first needs a full scan, but retains only the bounded result set.
-		if (selected.length > limit) selected.pop();
+		const row = { id: entry.id, summary, preview: previewHistoryItem(item) };
+		if (args.recent_first && !archive) {
+			if (matched <= page.offset) continue;
+			collected.push(row);
+			if (matched >= limit) break;
+		} else {
+			collected.push(row);
+			// Backwards scans retain only the requested prefix in the final ordering.
+			if (collected.length >= 2 * limit) {
+				collected.sort(compare);
+				collected.length = limit;
+			}
+		}
 	}
-	const previews = boundedPreviews(
-		[...summaries, ...items].slice(0, limit).map((item) => item.preview),
+	if (page.offset > matched) throw new Error("Invalid history cursor");
+	if (args.recent_first && !archive)
+		return page.page(collected.map((row) => row.preview));
+	return page.page(
+		collected
+			.sort(compare)
+			.slice(page.offset, limit)
+			.map((row) => row.preview),
 	);
-	return {
-		truncated: matched > previews.length,
-		...(args.action === "search" ? { search_mode: "literal" } : {}),
-		items: previews,
-	};
+
+	function compare(
+		a: (typeof collected)[number],
+		b: (typeof collected)[number],
+	) {
+		const summaryOrder =
+			archive && args.action === "search"
+				? Number(b.summary) - Number(a.summary)
+				: 0;
+		return summaryOrder || (a.id - b.id) * (args.recent_first ? -1 : 1);
+	}
 }
 
 async function readItem(
 	entries: () => AsyncGenerator<HistoryEntry>,
 	args: HistoryArguments,
+	scope: unknown,
 ): Promise<JsonObject> {
-	let candidate: EntryRecord | undefined;
-	let candidateSummary = false;
 	for await (const { entry, windowId, boundary, summary } of entries()) {
-		if (boundary || windowId !== args.window_id) continue;
-		const id = String(entry.id);
-		if (id !== args.item_id) continue;
-		if (entry.model?.length) {
-			candidate = entry;
-			candidateSummary = summary;
-		}
+		if (
+			boundary ||
+			(args.window_id && windowId !== args.window_id) ||
+			String(entry.id) !== args.item_id
+		)
+			continue;
+		const item = historyItem(entry, windowId);
+		if (!item) continue;
+		if (summary) item.role = "assistant";
+		const page = contextCursor(args.cursor, "o", scope);
+		const points = Array.from(item.content);
+		if (page.offset > points.length) throw new Error("Invalid history cursor");
+		const meta = itemIdentity(item);
+		const shellBytes = Buffer.byteLength(
+			JSON.stringify({
+				item: {
+					...meta,
+					content: "",
+					has_more: true,
+					next_cursor: page.cursor(points.length),
+				},
+			}),
+		);
+		const slice = sliceCharsToFitBytes(
+			points,
+			page.offset,
+			MAX_READ_BYTES - shellBytes - 64,
+		);
+		const has_more = slice.nextOffset < points.length;
+		return {
+			item: {
+				...meta,
+				content: slice.text,
+				has_more,
+				...(has_more ? { next_cursor: page.cursor(slice.nextOffset) } : {}),
+			},
+		};
 	}
-	// Canonical IDs are exact; suffix aliases can select the wrong retained entry.
-	const item = candidate
-		? historyItem(candidate, args.window_id ?? "")
-		: undefined;
-	if (!item) return { item: null };
-	if (candidateSummary) item.role = "assistant";
-	const offset = boundedInteger(args.offset_chars, 0, item.content.length, 0);
-	const limit = boundedInteger(args.limit_chars, 8_000, 8_000, 0);
-	const content = contextTextSlice(item.content, offset, limit);
-	const nextOffset = offset + content.length;
-	return {
-		item: {
-			...itemIdentity(item),
-			content,
-			total_chars: item.content.length,
-			...(nextOffset < item.content.length
-				? { next_offset_chars: nextOffset }
-				: {}),
-		},
-	};
+	return { item: null };
 }
 
 async function readRankedHistory(
@@ -293,6 +314,7 @@ async function readRankedHistory(
 	ranked: RankedHistory,
 	activeIds: ReadonlySet<EntryId>,
 	scope: string,
+	page: ReturnType<typeof contextCursor>,
 	signal?: AbortSignal,
 ): Promise<JsonObject> {
 	signal?.throwIfAborted();
@@ -304,7 +326,6 @@ async function readRankedHistory(
 			{ cause: previousFailure },
 		);
 	}
-
 	async function* index() {
 		for await (const { entry, windowId, boundary, summary } of entries()) {
 			if (
@@ -320,21 +341,19 @@ async function readRankedHistory(
 			if (content) yield { id: String(entry.id), content };
 		}
 	}
-	const limit = boundedInteger(args.limit, 10, 25, 0);
+	const limit = page.offset + BROWSE_PAGE_LIMIT + 1;
 	const ids = await ranked.ranker.search({
 		scope,
 		items: index(),
 		query: args.query ?? "",
-		limit: limit + 1,
+		limit,
 		recentFirst: args.recent_first === true,
 		signal,
 	});
-	// Retain only the selected originals, never a second in-memory transcript.
-	const wanted = new Set(ids.slice(0, limit));
-	const canonical = new Map<
-		string,
-		NonNullable<ReturnType<typeof historyItem>>
-	>();
+	if (page.offset > ids.length) throw new Error("Invalid history cursor");
+	const selected = ids.slice(page.offset, limit);
+	const wanted = new Set(selected);
+	const previews = new Map<string, JsonObject>();
 	if (wanted.size)
 		for await (const { entry, windowId, boundary, summary } of entries()) {
 			if (
@@ -353,23 +372,17 @@ async function readRankedHistory(
 				!rankedHistoryText(entry)
 			)
 				continue;
-			canonical.set(item.item_id, item);
-			if (canonical.size === wanted.size) break;
+			previews.set(item.item_id, previewHistoryItem(item));
+			if (previews.size === wanted.size) break;
 		}
-	const maxChars = boundedInteger(args.max_chars_per_item, 1_000, 1_000, 0);
-	const previews = boundedPreviews(
-		ids.slice(0, limit).map((id) => {
-			const item = canonical.get(id);
+	return page.page(
+		selected.map((id) => {
+			const item = previews.get(id);
 			if (!item)
 				throw new Error("History ranker returned an out-of-scope item");
-			return previewHistoryItem(item, maxChars);
+			return item;
 		}),
 	);
-	return {
-		items: previews,
-		truncated: ids.length > previews.length,
-		search_mode: "ranked_earlier_context",
-	};
 }
 
 /** Awaited lifecycle refresh via public APIs. Optional index failures are reported

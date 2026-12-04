@@ -2,28 +2,17 @@
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 
+import {
+	BOARD_ACTIONS,
+	helpBackedParameters,
+	stringEnum,
+} from "../../../internal/comms-tools.ts";
+
 const BOARD_ID_PATTERN = /^[a-zA-Z0-9_.-]+$/;
-function stringEnum<T extends readonly string[]>(values: T) {
-	return Type.Unsafe<T[number]>({ type: "string", enum: values });
-}
-
-export const BOARD_ACTIONS = [
-	"list",
-	"read",
-	"search",
-	"post",
-	"reply",
-	"status",
-	"subscribe",
-	"unsubscribe",
-] as const;
-
 const LIST_KINDS = ["threads", "channels", "agents", "boards"] as const;
 const THREAD_STATUSES = ["open", "completed", "abandoned"] as const;
 
-export const BoardParameters = Type.Object({
-	action: Type.Optional(stringEnum(BOARD_ACTIONS)),
-});
+export const BoardParameters = helpBackedParameters(BOARD_ACTIONS);
 
 const string = Type.Optional(Type.String());
 const Request = Type.Object(

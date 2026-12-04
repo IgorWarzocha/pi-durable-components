@@ -42,6 +42,7 @@
 	"sideEffects": false,
 	"dependencies": {
 		"typebox": "1.4.7",
+		"unicode-case-folding": "2.1.0",
 		"@howaboua/pi-durable-components": "0.13.0"
 	},
 	"peerDependencies": {

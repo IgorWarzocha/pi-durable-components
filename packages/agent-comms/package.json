@@ -14,14 +14,14 @@
 		"node": ">=22.19.0"
 	},
 	"main": "./dist/index.js",
-	"types": "./dist/index.d.ts",
+	"types": "./dist/packages/agent-comms/src/index.d.ts",
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
+			"types": "./dist/packages/agent-comms/src/index.d.ts",
 			"import": "./dist/index.js"
 		},
 		"./component": {
-			"types": "./dist/activation.d.ts",
+			"types": "./dist/packages/agent-comms/src/activation.d.ts",
 			"import": "./dist/activation.js"
 		}
 	},

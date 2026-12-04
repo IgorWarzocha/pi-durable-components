@@ -112,10 +112,17 @@ export function createToolRollover(
 	const tool = defineTool({
 		name: "new_context",
 		description:
-			"Start fresh context window. Must save notes first and call alone",
-		parameters: newContextParameters(policy.taskCompletionRollover),
+			"Start fresh context window. Write or append notes first if preserving active work.",
+		parameters: newContextParameters(
+			policy.taskCompletionRollover,
+			policy.modelRoles !== undefined,
+		),
 		prepareArguments: (input) =>
-			prepareNewContextArguments(input, policy.taskCompletionRollover),
+			prepareNewContextArguments(
+				input,
+				policy.taskCompletionRollover,
+				policy.modelRoles !== undefined,
+			),
 		replay: "safe",
 		callers: ["model", "tools"],
 		executionMode: "sequential",
@@ -161,7 +168,7 @@ export function createToolRollover(
 			const role =
 				prior?.request?.tool === api.taskId
 					? prior.request.role
-					: args.role === undefined
+					: typeof args.role !== "string"
 						? undefined
 						: await prepareRole(
 								policy.modelRoles,

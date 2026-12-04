@@ -92,34 +92,39 @@ function array<T>(value: unknown, parse: (item: unknown) => T): T[] {
 	return value.map(parse);
 }
 function page(item: Record<string, unknown>) {
-	const has_more = boolean(item["has_more"]);
+	const has_more = boolean(item["has_more"] ?? false);
 	const next_cursor =
-		item["next_cursor"] === null ? null : string(item["next_cursor"]);
+		item["next_cursor"] == null ? null : string(item["next_cursor"]);
 	if (has_more !== (next_cursor !== null))
 		throw new TypeError("Invalid board continuation");
 	return { has_more, next_cursor };
 }
-function postMetadata(value: unknown): PostMetadata {
+function postMetadata(
+	value: unknown,
+	thread: string,
+	channel: string,
+): PostMetadata {
 	const item = object(value);
 	return {
 		message_id: string(item["message_id"]),
-		thread_id: string(item["thread_id"]),
-		channel_name: string(item["channel_name"]),
+		thread_id: string(item["thread_id"] ?? thread),
+		channel_name: string(item["channel_name"] ?? channel),
 		author: string(item["author"]),
 		created_at: string(item["created_at"]),
 	};
 }
-function post(value: unknown): BoardPostPreview {
+function post(
+	value: unknown,
+	thread: string,
+	channel: string,
+): BoardPostPreview {
 	const item = object(value);
+	const text_preview = string(item["text_preview"] ?? item["text"]);
 	return {
-		message_id: string(item["message_id"]),
-		thread_id: string(item["thread_id"]),
-		channel_name: string(item["channel_name"]),
-		author: string(item["author"]),
-		created_at: string(item["created_at"]),
-		text_preview: string(item["text_preview"]),
-		n_chars: count(item["n_chars"]),
-		truncated: boolean(item["truncated"]),
+		...postMetadata(item, thread, channel),
+		text_preview,
+		n_chars: count(item["n_chars"] ?? Array.from(text_preview).length),
+		truncated: boolean(item["truncated"] ?? false),
 	};
 }
 function belongs(
@@ -149,15 +154,16 @@ function status(item: Record<string, unknown>): Status {
 }
 function summary(value: unknown, thread: string): BoardDerivedSummary {
 	const item = object(value);
+	const text_preview = string(item["text_preview"] ?? item["text"]);
 	const result = {
 		thread_id: string(item["thread_id"]),
 		status_message_id: string(item["status_message_id"]),
 		through_message_id: string(item["through_message_id"]),
 		created_at: string(item["created_at"]),
-		has_newer_posts: boolean(item["has_newer_posts"]),
-		text_preview: string(item["text_preview"]),
-		n_chars: count(item["n_chars"]),
-		truncated: boolean(item["truncated"]),
+		has_newer_posts: boolean(item["has_newer_posts"] ?? false),
+		text_preview,
+		n_chars: count(item["n_chars"] ?? Array.from(text_preview).length),
+		truncated: boolean(item["truncated"] ?? false),
 		...(item["offset_chars"] === undefined
 			? {}
 			: { offset_chars: count(item["offset_chars"]) }),
@@ -175,6 +181,11 @@ export function parseBoardPresentationState(
 	const threads = array(state["threads"], (value): BoardThreadSummary => {
 		const item = object(value);
 		const thread_id = string(item["thread_id"]);
+		if (
+			item["channel_name"] !== undefined &&
+			item["channel_name"] !== channel_name
+		)
+			throw new TypeError("Board thread is outside the selected channel");
 		const common = {
 			thread_id,
 			...status(item),
@@ -183,9 +194,11 @@ export function parseBoardPresentationState(
 		};
 		if (item["summary"] !== undefined)
 			return { ...common, summary: summary(item["summary"], thread_id) };
-		const root_post = post(item["root_post"]);
+		const root_post = post(item["root_post"], thread_id, channel_name);
 		const latest_reply =
-			item["latest_reply"] === null ? null : post(item["latest_reply"]);
+			item["latest_reply"] == null
+				? null
+				: post(item["latest_reply"], thread_id, channel_name);
 		belongs(root_post, thread_id, channel_name, true);
 		if (latest_reply) belongs(latest_reply, thread_id, channel_name);
 		return { ...common, root_post, latest_reply };
@@ -194,11 +207,20 @@ export function parseBoardPresentationState(
 	if (state["detail"] !== null) {
 		const item = object(state["detail"]);
 		const thread_id = string(item["thread_id"]);
+		if (
+			item["channel_name"] !== undefined &&
+			item["channel_name"] !== channel_name
+		)
+			throw new TypeError("Board detail is outside the selected channel");
 		if (!threads.some((thread) => thread.thread_id === thread_id))
 			throw new TypeError("Detail thread is absent from supplied board page");
 		const common = { thread_id, ...status(item), ...page(item) };
 		if (item["view"] === "summary") {
-			const root_post = postMetadata(item["root_post"]);
+			const root_post = postMetadata(
+				item["root_post"],
+				thread_id,
+				channel_name,
+			);
 			belongs(root_post, thread_id, channel_name, true);
 			detail = {
 				...common,
@@ -209,9 +231,11 @@ export function parseBoardPresentationState(
 		} else {
 			if (item["view"] !== undefined && item["view"] !== "full")
 				throw new TypeError("Invalid thread view");
-			const root_post = post(item["root_post"]);
+			const root_post = post(item["root_post"], thread_id, channel_name);
 			belongs(root_post, thread_id, channel_name, true);
-			const results = array(item["results"], post);
+			const results = array(item["results"], (value) =>
+				post(value, thread_id, channel_name),
+			);
 			for (const reply of results) belongs(reply, thread_id, channel_name);
 			detail = { ...common, view: "full", root_post, results };
 		}

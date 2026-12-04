@@ -6,6 +6,7 @@ import {
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { BOARD_DESCRIPTION } from "../../../internal/comms-tools.ts";
 import { markBoardSeen } from "./awareness.ts";
 import { BoardParameters, boardHelp, parseBoardRequest } from "./contract.ts";
 import { BoardFamilies } from "./family-policy.ts";
@@ -23,7 +24,7 @@ export function createBoardTool(
 ) {
 	const tool = defineTool({
 		name: "board",
-		description: "Shared discussions and saved board history; {}→actions+args",
+		description: BOARD_DESCRIPTION,
 		parameters: BoardParameters,
 		structuredOutputSchema: Type.Object({}, { additionalProperties: true }),
 		replay: "safe",

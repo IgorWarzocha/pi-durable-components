@@ -1,7 +1,10 @@
 import type { Context } from "@earendil-works/chord/context";
-import type { ConversationId, Storage } from "@earendil-works/pi-durable";
+import type {
+	ConversationId,
+	Cursor,
+	Storage,
+} from "@earendil-works/pi-durable";
 import { canReadContextTarget } from "../../../internal/context-visibility.ts";
-import { targetConversationId } from "./tool-contract.ts";
 
 /** Host-owned stable family identities. This read-only catalogue never grants visibility. */
 export interface ContextRemoteCatalog {
@@ -15,83 +18,125 @@ export interface ContextRemoteCatalog {
 	}>;
 }
 
-export async function resolveContextTarget(
-	remote: ContextRemoteCatalog | undefined,
-	args: { target?: string | undefined; agent_name?: string | null | undefined },
-	caller: ConversationId,
-	context: Context,
-): Promise<{
-	target: ConversationId;
-	familyTargets?: readonly ConversationId[];
-}> {
-	context.abortSignal?.throwIfAborted();
-	if (!remote) {
-		if (args.agent_name != null)
-			throw new Error(
-				"Agent names require a host-configured remote Context catalogue",
-			);
-		return { target: targetConversationId(args.target, caller) };
-	}
-	if (args.target !== undefined && args.agent_name != null)
-		throw new Error("Supply target or agent_name, not both");
-	const catalog = await readRemoteCatalog(remote, caller, context);
-	if (args.target !== undefined) {
-		const target = targetConversationId(args.target, caller);
-		if (!catalog.agents.some((agent) => agent.conversationId === target))
-			throw new Error("Target is not in the caller's remote Context family");
-		return {
-			target,
-			familyTargets: catalog.agents.map((agent) => agent.conversationId),
-		};
-	}
-	const target = catalog.agents.find(
-		(agent) =>
-			agent.agentName === (args.agent_name || catalog.currentAgentName),
-	)?.conversationId;
-	if (target === undefined)
-		throw new Error("Agent is not in the caller's remote Context family");
-	return {
-		target,
-		familyTargets: catalog.agents.map((agent) => agent.conversationId),
-	};
+export type ContextAgent = { name: string; id: ConversationId };
+
+export function contextAgentName(name: string): string {
+	const path = name.startsWith("/") ? name : `/${name}`;
+	if (
+		path.length > 1024 ||
+		!/^\/[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/.test(path) ||
+		path
+			.slice(1)
+			.split("/")
+			.some(
+				(segment) => segment === "notes" || segment === "." || segment === "..",
+			)
+	)
+		throw new Error("Invalid Context agent namespace");
+	return path;
 }
 
-async function readRemoteCatalog(
-	remote: ContextRemoteCatalog,
+export async function contextAgents(
+	remote: ContextRemoteCatalog | undefined,
+	storage: Storage,
 	caller: ConversationId,
 	context: Context,
-) {
-	const catalog = await remote.catalog(caller, context);
+	selection: { all?: boolean; agent?: string } = {},
+): Promise<{
+	current: ContextAgent;
+	agents: ContextAgent[];
+	familyTargets?: ConversationId[];
+}> {
 	context.abortSignal?.throwIfAborted();
-	if (
-		!catalog ||
-		typeof catalog.familyId !== "string" ||
-		!catalog.familyId ||
-		typeof catalog.currentAgentName !== "string" ||
-		!catalog.currentAgentName ||
-		!Array.isArray(catalog.agents)
-	)
-		throw new Error("Remote Context catalogue is invalid");
-	const names = new Map<string, ConversationId>();
-	for (const agent of catalog.agents) {
+	let current: ContextAgent;
+	let agents: ContextAgent[];
+	let familyTargets: ConversationId[] | undefined;
+	if (remote) {
+		const catalog = await remote.catalog(caller, context);
 		if (
-			!agent ||
-			typeof agent.agentName !== "string" ||
-			!agent.agentName ||
-			!Number.isSafeInteger(agent.conversationId) ||
-			agent.conversationId <= 0 ||
-			names.has(agent.agentName)
+			!catalog ||
+			typeof catalog.familyId !== "string" ||
+			!catalog.familyId ||
+			typeof catalog.currentAgentName !== "string" ||
+			!Array.isArray(catalog.agents)
 		)
-			throw new Error(
-				"Remote Context catalogue contains an invalid or duplicate agent",
-			);
-		names.set(agent.agentName, agent.conversationId);
-	}
-	if (names.get(catalog.currentAgentName) !== caller)
-		throw new Error(
-			"Remote Context catalogue does not bind the caller identity",
+			throw new Error("Remote Context catalogue is invalid");
+		const names = new Set<string>();
+		agents = catalog.agents.map((agent) => {
+			if (
+				!agent ||
+				typeof agent.agentName !== "string" ||
+				!Number.isSafeInteger(agent.conversationId) ||
+				agent.conversationId <= 0
+			)
+				throw new Error("Remote Context catalogue contains an invalid agent");
+			const name = contextAgentName(agent.agentName);
+			if (names.has(name))
+				throw new Error("Remote Context catalogue contains a duplicate agent");
+			names.add(name);
+			return { name, id: agent.conversationId };
+		});
+		const found = agents.find(
+			(agent) => agent.name === contextAgentName(catalog.currentAgentName),
 		);
-	return catalog;
+		if (found?.id !== caller)
+			throw new Error(
+				"Remote Context catalogue does not bind the caller identity",
+			);
+		current = found;
+		familyTargets = agents.map((agent) => agent.id);
+	} else {
+		current = { name: `/${caller}`, id: caller };
+		agents = [current];
+		if (selection.all) {
+			let cursor: Cursor | undefined;
+			do {
+				context.abortSignal?.throwIfAborted();
+				const page = await storage.scanConversations({}, 64, cursor, context);
+				for (const record of page.items)
+					if (record.id !== caller)
+						agents.push({ name: `/${record.id}`, id: record.id });
+				cursor = page.next;
+			} while (cursor !== undefined);
+		} else if (selection.agent && selection.agent !== "me") {
+			const name = contextAgentName(selection.agent);
+			const numeric = Number(name.slice(1));
+			if (
+				/^\/[1-9][0-9]*$/.test(name) &&
+				Number.isSafeInteger(numeric) &&
+				name !== current.name
+			)
+				agents.push({ name, id: numeric as ConversationId });
+		}
+	}
+	if (!selection.all) {
+		const name =
+			selection.agent && selection.agent !== "me"
+				? contextAgentName(selection.agent)
+				: current.name;
+		const chosen =
+			agents.find((entry) => entry.name === name) ??
+			agents.find((entry) => `/${entry.id}` === name);
+		if (!chosen)
+			throw new Error("Agent is not in the caller's Context catalogue");
+		agents = [chosen];
+	}
+	const visible: ContextAgent[] = [];
+	for (const agent of agents) {
+		context.abortSignal?.throwIfAborted();
+		if (
+			agent.id === caller ||
+			(await canReadContextTarget(storage, caller, agent.id, context))
+		)
+			visible.push(agent);
+		else if (!selection.all)
+			throw new Error("This conversation's context is not visible here");
+	}
+	return {
+		current,
+		agents: visible,
+		...(familyTargets === undefined ? {} : { familyTargets }),
+	};
 }
 
 export async function remoteContextHelp(
@@ -101,31 +146,20 @@ export async function remoteContextHelp(
 	context: Context,
 ) {
 	if (!remote) return {};
-	const catalog = await readRemoteCatalog(remote, caller, context);
-	const agents = [];
-	for (const agent of catalog.agents) {
-		context.abortSignal?.throwIfAborted();
-		if (
-			agent.conversationId === caller ||
-			(await canReadContextTarget(
-				storage,
-				caller,
-				agent.conversationId,
-				context,
-			))
-		)
-			agents.push({
-				agent_name: agent.agentName,
-				target: String(agent.conversationId),
-			});
-	}
+	const { current, agents } = await contextAgents(
+		remote,
+		storage,
+		caller,
+		context,
+		{ all: true },
+	);
 	return {
 		remote: {
-			family_id: catalog.familyId,
-			current_agent_name: catalog.currentAgentName,
-			agents,
+			current_agent_name: current.name,
+			agents: agents.map(({ name, id }) => ({
+				agent_name: name,
+				target: String(id),
+			})),
 		},
-		agent_name:
-			"Select an authorised agent from remote.agents; defaults to current_agent_name; write own",
 	};
 }

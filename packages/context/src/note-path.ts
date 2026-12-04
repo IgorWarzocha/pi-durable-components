@@ -1,34 +1,25 @@
-// Adapted from pi-codex-conversion, Copyright (c) 2026 Igor Warzocha, MIT.
-import { requiredString } from "./tool-contract.ts";
+// Adapted from Agent Stuff bb12abc6, Copyright (c) 2026 Igor Warzocha, MIT.
+import { contextAgentName } from "./remote.ts";
 
-const NOTES_ROOT = "/notes";
-
-export function normalizeFilePath(value: unknown): string {
-	const input = requiredString(value, "Note file path is required");
-	const path = normalize(input, false);
-	if (!path.startsWith(`${NOTES_ROOT}/`))
-		throw new Error("Absolute note paths must use /notes/<path>");
-	return path;
-}
-
-export function normalizePrefix(value: unknown): string {
-	if (value === undefined || value === null || value === "")
-		return `${NOTES_ROOT}/`;
-	if (typeof value !== "string")
-		throw new Error("Note prefix must be a string");
-	const path = normalize(value, true);
-	if (path === NOTES_ROOT) return `${path}/`;
-	if (!path.startsWith(`${NOTES_ROOT}/`))
-		throw new Error("Absolute note prefixes must use /notes[/path]");
-	return path;
-}
-
-function normalize(input: string, prefix: boolean): string {
-	const path = input.startsWith("/") ? input : `${NOTES_ROOT}/${input}`;
-	const components = path.slice(1).split("/");
-	if (components.some((part) => !part || part === "." || part === ".."))
-		throw new Error(
-			`Note ${prefix ? "prefixes" : "paths"} cannot contain empty, . or .. components`,
-		);
-	return `/${components.join("/")}`;
+export function noteAddress(path: string) {
+	const marker = "/notes/";
+	const index = path.startsWith("/") ? path.indexOf(marker) : -1;
+	const agent = index > 0 ? contextAgentName(path.slice(0, index)) : undefined;
+	const relative = index >= 0 ? path.slice(index + marker.length) : path;
+	if (index < 0 && path.startsWith("/"))
+		throw new Error("Absolute notes paths must use /<agent>/notes/<path>");
+	const cleaned = relative.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+	if (
+		!cleaned ||
+		Buffer.byteLength(cleaned) > 4096 ||
+		/\p{Cc}/u.test(cleaned) ||
+		cleaned
+			.split("/")
+			.some(
+				(part) =>
+					!part || part === "." || part === ".." || part.trim() !== part,
+			)
+	)
+		throw new Error(`Invalid note path ${JSON.stringify(path)}`);
+	return { agent, path: `/notes/${cleaned}` };
 }

@@ -1,9 +1,8 @@
 // Adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 import type { JsonObject } from "@earendil-works/pi-durable";
+import { MAX_READ_BYTES } from "../../../internal/comms-paging.ts";
 import type { BoardAction, BoardParams } from "./contract.ts";
 
-export const MAX_BROWSE_BYTES = 16_000;
-export const MAX_READ_BYTES = 28_000;
 const MAX_MUTATION_BYTES = 8_000;
 
 function minuteTimestamp(value: string) {

@@ -1,8 +1,13 @@
 // Adapted from pi-codex-conversion, Copyright (c) 2026 Igor Warzocha, MIT.
 
-import type { ConversationId, JsonObject } from "@earendil-works/pi-durable";
+import type { JsonObject } from "@earendil-works/pi-durable";
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
+import {
+	helpBackedParameters,
+	NOTES_ACTIONS,
+	stringEnum,
+} from "../../../internal/comms-tools.ts";
 import { normalizeQueryInput } from "./query-input.ts";
 
 /** Source results are complete. Override Durable's configurable truncation defaults. */
@@ -36,122 +41,212 @@ export function contextToolResult(
 	};
 }
 
-const nullableString = Type.Union([Type.String(), Type.Null()]);
-const positiveInteger = Type.Integer({ minimum: 1 });
-const target = Type.Optional(
-	Type.String({
-		pattern: "^[1-9][0-9]*$",
-		description: "Durable conversation ID; defaults to caller",
-	}),
-);
+const HISTORY_ACTIONS = ["list", "read", "search"] as const;
+const HISTORY_LIST_KINDS = ["items", "windows"] as const;
+const HISTORY_ROLES = ["user", "assistant", "tool", "developer"] as const;
 
-export const historyParameters = Type.Object(
+export const notesParameters = helpBackedParameters(NOTES_ACTIONS);
+export const historyParameters = helpBackedParameters(HISTORY_ACTIONS);
+
+const string = Type.Optional(Type.String());
+const notesRequest = Type.Object(
 	{
-		action: Type.Optional(
-			Type.Union([
-				Type.Literal("help"),
-				Type.Literal("list_windows"),
-				Type.Literal("list"),
-				Type.Literal("read"),
-				Type.Literal("search"),
-			]),
-		),
-		target,
-		item_id: Type.Optional(Type.String()),
-		agent_name: Type.Optional(nullableString),
-		limit: Type.Optional(positiveInteger),
-		limit_chars: Type.Optional(positiveInteger),
-		max_chars_per_item: Type.Optional(positiveInteger),
-		offset_chars: Type.Optional(Type.Integer({ minimum: 0 })),
-		query: Type.Optional(Type.String()),
+		action: stringEnum(NOTES_ACTIONS),
+		path: string,
+		content: string,
+		query: string,
+		agent: string,
+		cursor: string,
+	},
+	{ additionalProperties: false },
+);
+const historyRequest = Type.Object(
+	{
+		action: stringEnum(HISTORY_ACTIONS),
+		of: Type.Optional(stringEnum(HISTORY_LIST_KINDS)),
+		item_id: string,
+		window_id: string,
+		query: string,
+		role: Type.Optional(stringEnum(HISTORY_ROLES)),
+		tool_name: string,
+		agent: string,
 		recent_first: Type.Optional(Type.Boolean()),
-		role: Type.Optional(
-			Type.Union([
-				Type.Literal("user"),
-				Type.Literal("assistant"),
-				Type.Literal("tool"),
-				Type.Literal("system"),
-				Type.Literal("developer"),
-				Type.Null(),
-			]),
-		),
-		tool_name: Type.Optional(nullableString),
-		tool_namespace: Type.Optional(nullableString),
-		window_id: Type.Optional(
-			Type.Union([Type.String(), Type.Null()], {
-				description: "Required with item_id for read",
-			}),
-		),
+		cursor: string,
 	},
 	{ additionalProperties: false },
 );
+export type NotesArguments = Static<typeof notesRequest>;
+export type HistoryArguments = Static<typeof historyRequest>;
 
-export const notesParameters = Type.Object(
-	{
-		action: Type.Optional(
-			Type.Union([
-				Type.Literal("help"),
-				Type.Literal("list"),
-				Type.Literal("read"),
-				Type.Literal("search"),
-				Type.Literal("append"),
-				Type.Literal("write"),
-			]),
-		),
-		target,
-		agent_name: Type.Optional(nullableString),
-		file_order: Type.Optional(
-			Type.Union([Type.Literal("ascending"), Type.Literal("descending")]),
-		),
-		file_order_by: Type.Optional(
-			Type.Union([
-				Type.Literal("name"),
-				Type.Literal("created_at"),
-				Type.Literal("updated_at"),
-			]),
-		),
-		limit: Type.Optional(positiveInteger),
-		max_matches_per_file: Type.Optional(positiveInteger),
-		path: Type.Optional(
-			Type.Union([Type.String(), Type.Null()], {
-				description:
-					"Virtual note path, not a project file; prefix for list/search",
-			}),
-		),
-		query: Type.Optional(Type.String()),
-		recent_file_first: Type.Optional(Type.Boolean()),
-		start_line: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
-		stop_line: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
-		limit_chars: Type.Optional(positiveInteger),
-		offset_chars: Type.Optional(Type.Integer({ minimum: 0 })),
-		text: Type.Optional(Type.String()),
-	},
-	{ additionalProperties: false },
-);
+const notesFields = {
+	list: ["agent", "cursor"],
+	read: ["path", "agent", "cursor"],
+	search: ["query", "agent", "cursor"],
+	write: ["path", "content"],
+	append: ["path", "content"],
+	delete: ["path"],
+} satisfies Record<NotesArguments["action"], readonly string[]>;
+const historyFields = {
+	list: [
+		"of",
+		"window_id",
+		"role",
+		"tool_name",
+		"agent",
+		"recent_first",
+		"cursor",
+	],
+	read: ["item_id", "window_id", "agent", "cursor"],
+	search: [
+		"query",
+		"window_id",
+		"role",
+		"tool_name",
+		"agent",
+		"recent_first",
+		"cursor",
+	],
+} satisfies Record<HistoryArguments["action"], readonly string[]>;
+const requiredFields: Record<string, readonly string[]> = {
+	"notes:read": ["path"],
+	"notes:search": ["query"],
+	"notes:write": ["path", "content"],
+	"notes:append": ["path", "content"],
+	"notes:delete": ["path"],
+	"history:read": ["item_id"],
+	"history:search": ["query"],
+};
+const choices: Record<string, readonly string[]> = {
+	of: HISTORY_LIST_KINDS,
+	role: HISTORY_ROLES,
+};
 
-export type NotesArguments = Static<typeof notesParameters>;
-export type HistoryArguments = Static<typeof historyParameters>;
+function actionHelp(
+	namespace: "notes" | "history",
+	action: string,
+	fields: readonly string[],
+) {
+	return fields
+		.map((field) => {
+			const variants = choices[field];
+			const label = variants ? `${field}=${variants.join("|")}` : field;
+			return `${label}${requiredFields[`${namespace}:${action}`]?.includes(field) ? "" : "?"}`;
+		})
+		.join(" ");
+}
 
-export function newContextParameters(taskCompletionRollover: boolean) {
+export function contextToolHelp(namespace: "notes" | "history") {
+	const actions = Object.fromEntries(
+		Object.entries(namespace === "notes" ? notesFields : historyFields).map(
+			([action, fields]) => [action, actionHelp(namespace, action, fields)],
+		),
+	);
+	return {
+		actions,
+		rules:
+			namespace === "notes"
+				? {
+						ownership:
+							"write, append, delete target own namespace. Omit leading / or pass your /<session>/notes/<path>.",
+						read: "Whole note. Pass /<agent>/notes/<path> or relative path + agent?. has_more → next_cursor.",
+						list_search:
+							'Omit agent → all readable. agent="me" or "/<id>" filters. search is case-insensitive.',
+					}
+				: {
+						read: "Whole item by default; window_id optional. has_more → pass next_cursor.",
+						query: "query alone → search. Copy exact IDs.",
+					},
+	};
+}
+
+export function prepareNotesArguments(
+	input: unknown,
+): NotesArguments | { action?: never } {
+	const args = normalizeQueryInput("notes", input);
+	if (!Object.keys(args).length) return {};
+	const action = NOTES_ACTIONS.find(
+		(candidate) => candidate === args["action"],
+	);
+	if (!action)
+		throw new Error(
+			`Supply a supported notes action (${NOTES_ACTIONS.join(", ")}); {}→actions+args`,
+		);
+	validateFields("notes", action, args, notesFields[action]);
+	if (!Check(notesRequest, args))
+		throw new Error(
+			`Invalid notes ${action} args. Args: ${actionHelp("notes", action, notesFields[action])}`,
+		);
+	return args;
+}
+
+export function prepareHistoryArguments(
+	input: unknown,
+): HistoryArguments | { action?: never } {
+	const args = normalizeQueryInput("history", input);
+	if (!Object.keys(args).length) return {};
+	const action = HISTORY_ACTIONS.find(
+		(candidate) => candidate === args["action"],
+	);
+	if (!action)
+		throw new Error(
+			`Supply a supported history action (${HISTORY_ACTIONS.join(", ")}); {}→actions+args`,
+		);
+	validateFields("history", action, args, historyFields[action]);
+	if (!Check(historyRequest, args))
+		throw new Error(
+			`Invalid history ${action} args. Args: ${actionHelp("history", action, historyFields[action])}`,
+		);
+	return args;
+}
+
+function validateFields(
+	namespace: "notes" | "history",
+	action: string,
+	args: Record<string, unknown>,
+	fields: readonly string[],
+) {
+	const hint = actionHelp(namespace, action, fields);
+	for (const key of Object.keys(args))
+		if (key !== "action" && !fields.includes(key))
+			throw new Error(
+				`${namespace} ${action} does not accept ${key}. Args: ${hint}`,
+			);
+	for (const field of requiredFields[`${namespace}:${action}`] ?? []) {
+		const value = args[field];
+		if (typeof value !== "string" || (field !== "content" && !value.trim()))
+			throw new Error(
+				`${namespace} ${action} requires ${field}. Args: ${hint}`,
+			);
+	}
+}
+
+export function newContextParameters(
+	taskCompletionRollover: boolean,
+	hasRoles: boolean,
+) {
 	return Type.Object(
 		{
-			...(taskCompletionRollover
+			...(hasRoles
 				? {
-						resume: Type.Optional(
-							Type.Boolean({
-								description:
-									"False: finish this reply, then wait in a fresh window",
+						role: Type.Optional(
+							Type.String({
+								minLength: 1,
+								description: "Your next role in this session",
 							}),
 						),
 					}
 				: {}),
-			role: Type.Optional(
-				Type.String({
-					minLength: 1,
-					description:
-						"Configured model-role ID, not an agent name or handoff text",
-				}),
-			),
+			...(taskCompletionRollover
+				? {
+						resume: Type.Optional(
+							Type.Boolean({
+								default: true,
+								description:
+									"False: task complete; finish reply, then wait in fresh context. True: continue immediately",
+							}),
+						),
+					}
+				: {}),
 		},
 		{ additionalProperties: false },
 	);
@@ -160,208 +255,12 @@ export function newContextParameters(taskCompletionRollover: boolean) {
 export function prepareNewContextArguments(
 	input: unknown,
 	taskCompletionRollover: boolean,
+	hasRoles: boolean,
 ) {
 	const args = input ?? {};
-	if (!Check(newContextParameters(taskCompletionRollover), args))
+	if (!Check(newContextParameters(taskCompletionRollover, hasRoles), args))
 		throw new Error(
-			taskCompletionRollover
-				? 'Use {}, {role: "name"}, or set resume to false after completing the task.'
-				: 'Use {} to keep the current role, or {role: "name"} for a configured model-role ID.',
+			"Use {} or set role to a configured ID. If available, resume must be boolean.",
 		);
 	return args;
-}
-
-export function prepareNotesArguments(input: unknown): NotesArguments {
-	const args = normalizeQueryInput("notes", input);
-	if (!Check(notesParameters, args))
-		throw new Error("Supply valid notes arguments; omit arguments for help");
-	return args;
-}
-
-export function prepareHistoryArguments(input: unknown): HistoryArguments {
-	const args = normalizeQueryInput("history", input);
-	if (!Check(historyParameters, args))
-		throw new Error("Supply valid history arguments; omit arguments for help");
-	return args;
-}
-
-const notesFields = {
-	help: [],
-	list: ["file_order", "file_order_by", "limit", "path"],
-	read: ["path", "start_line", "stop_line", "limit_chars", "offset_chars"],
-	search: [
-		"limit",
-		"max_matches_per_file",
-		"path",
-		"query",
-		"recent_file_first",
-	],
-	append: ["path", "text"],
-	write: ["path", "text"],
-} satisfies Record<NonNullable<NotesArguments["action"]>, readonly string[]>;
-const historyFields = {
-	help: [],
-	list_windows: ["limit", "recent_first"],
-	list: [
-		"limit",
-		"max_chars_per_item",
-		"recent_first",
-		"role",
-		"tool_name",
-		"tool_namespace",
-		"window_id",
-	],
-	read: ["item_id", "limit_chars", "offset_chars", "window_id"],
-	search: [
-		"limit",
-		"query",
-		"recent_first",
-		"role",
-		"tool_name",
-		"tool_namespace",
-		"window_id",
-	],
-} satisfies Record<NonNullable<HistoryArguments["action"]>, readonly string[]>;
-
-export function contextToolHelp(
-	namespace: "notes" | "history",
-	args: NotesArguments | HistoryArguments,
-	rankedHistory = false,
-) {
-	if (Object.keys(args).length && args.action !== "help") return undefined;
-	if (Object.keys(args).some((key) => key !== "action"))
-		throw new Error("Help accepts only action: help");
-	const fields = namespace === "notes" ? notesFields : historyFields;
-	return {
-		...(namespace === "notes"
-			? {
-					results:
-						"list: files; search: files[].matches; read: file.content or file=null; write/append: file.path",
-				}
-			: {}),
-		actions: Object.fromEntries(
-			Object.entries(fields).map(([action, names]) => [
-				action,
-				names
-					.map((name) =>
-						(name === "path"
-							? ["read", "write", "append"].includes(action)
-							: ["text", "query", "item_id"].includes(name)) ||
-						(action === "read" && name === "window_id")
-							? name
-							: `${name}?`,
-					)
-					.join(" "),
-			]),
-		),
-		target:
-			"Durable conversation ID; defaults to caller; reads require the same Context visibility group; write own",
-		...(namespace === "notes"
-			? {
-					writes: "write replaces; append adds",
-					paths:
-						"Virtual note paths, inaccessible to filesystem tools. Relative to /notes; target selects a conversation, read-only unless your own",
-					usage: '{ "action": "read", "path": "checkpoint" }',
-					ranges:
-						"start_line/stop_line inclusive, 1-based; negative counts from end; 0/null/omitted uses first/last line; out-of-range clamps; reversed range returns empty content",
-					paging:
-						"read returns the full selected lines by default. Optional limit_chars and offset_chars select a page; continue with next_offset_chars and the same line range",
-					defaults:
-						"list limit 20; search limit/max_matches_per_file 20; positive limits capped at 100; list name ascending; search name ascending, recent_file_first sorts created_at descending",
-				}
-			: {
-					usage:
-						"With query, action defaults to search. Search past chat, don't browse it. Pass returned IDs unchanged",
-					search: rankedHistory
-						? "Own earlier conversation: user/assistant visible text, all keywords, case/accent-insensitive, relevance order. Explicit live/tool/metadata scopes or agent_name: case-sensitive literal substring. list/read retain the full transcript. recent_first=true uses newest first"
-						: "Case-sensitive literal substring. recent_first=true uses newest first",
-				}),
-	};
-}
-
-export function validateNotesArguments(args: NotesArguments): void {
-	validateFields(
-		"notes",
-		args,
-		args.action === undefined ? [] : notesFields[args.action],
-	);
-	if (
-		args.action === "read" ||
-		args.action === "append" ||
-		args.action === "write"
-	)
-		requiredString(args.path, `notes ${args.action} requires path`);
-	if (args.action === "search")
-		requiredString(args.query, "notes search requires query");
-	if (args.action === "append" || args.action === "write")
-		requiredString(args.text, `notes ${args.action} requires text`, true);
-}
-
-export function validateHistoryArguments(args: HistoryArguments): void {
-	validateFields(
-		"history",
-		args,
-		args.action === undefined ? [] : historyFields[args.action],
-	);
-	if (args.action === "read") {
-		const hint =
-			" as a string. Copy window_id and item_id from the same search or list result";
-		requiredString(args.window_id, `history read requires window_id${hint}`);
-		requiredString(args.item_id, `history read requires item_id${hint}`);
-	}
-	if (args.action === "search")
-		requiredString(args.query, "history search requires query");
-}
-
-function validateFields(
-	namespace: string,
-	args: { action?: string },
-	fields: readonly string[],
-): void {
-	if (!fields || args.action === undefined)
-		throw new Error(`${namespace} requires a supported action`);
-	const unexpected = Object.keys(args).find(
-		(key) =>
-			key !== "action" &&
-			key !== "target" &&
-			key !== "agent_name" &&
-			!fields.includes(key),
-	);
-	if (unexpected)
-		throw new Error(
-			`${namespace} ${args.action} does not accept ${unexpected}`,
-		);
-}
-
-export function targetConversationId(
-	value: string | undefined,
-	caller: ConversationId,
-): ConversationId {
-	if (value === undefined) return caller;
-	if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))
-		throw new Error(
-			"target must be a positive safe-integer Durable conversation ID",
-		);
-	return Number(value) as ConversationId;
-}
-
-export function requiredString(
-	value: unknown,
-	message: string,
-	allowEmpty = false,
-): string {
-	if (typeof value !== "string" || (!allowEmpty && value === ""))
-		throw new Error(message);
-	return value;
-}
-
-export function boundedInteger(
-	value: unknown,
-	fallback: number,
-	maximum: number,
-	minimum = 1,
-): number {
-	return typeof value === "number" && Number.isInteger(value)
-		? Math.max(minimum, Math.min(value, maximum))
-		: fallback;
 }

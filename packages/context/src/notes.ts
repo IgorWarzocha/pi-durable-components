@@ -1,38 +1,39 @@
-// Adapted from pi-codex-conversion, Copyright (c) 2026 Igor Warzocha, MIT.
+// Adapted from Agent Stuff bb12abc6, Copyright (c) 2026 Igor Warzocha, MIT.
 
-import {
-	type ConversationId,
-	defineTool,
-	type JsonObject,
-	type Storage,
-	type Tx,
-} from "@earendil-works/pi-durable";
+import { createHash } from "node:crypto";
+import { defineTool, type Storage, type Tx } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
-import { canReadContextTarget } from "../../../internal/context-visibility.ts";
-import { normalizeFilePath, normalizePrefix } from "./note-path.ts";
+import { caseFold } from "unicode-case-folding";
+import {
+	BROWSE_PAGE_LIMIT,
+	MAX_READ_BYTES,
+	sliceCharsToFitBytes,
+} from "../../../internal/comms-paging.ts";
+import { NOTES_DESCRIPTION } from "../../../internal/comms-tools.ts";
+import { contextCursor } from "./context-cursor.ts";
+import { noteAddress } from "./note-path.ts";
 import {
 	beginNoteWrite,
+	deleteNote,
 	mutateNote,
+	type NoteMetadata,
 	NotesState,
-	noteMetadata,
 	readNoteText,
 } from "./note-store.ts";
 import {
+	type ContextAgent,
 	type ContextRemoteCatalog,
+	contextAgentName,
+	contextAgents,
 	remoteContextHelp,
-	resolveContextTarget,
 } from "./remote.ts";
 import {
-	boundedInteger,
 	contextOutputLimits,
-	contextTextSlice,
 	contextToolHelp,
 	contextToolResult,
 	type NotesArguments,
 	notesParameters,
 	prepareNotesArguments,
-	requiredString,
-	validateNotesArguments,
 } from "./tool-contract.ts";
 
 export function createNotesTool(options: {
@@ -42,205 +43,252 @@ export function createNotesTool(options: {
 }) {
 	const tool = defineTool({
 		name: "notes",
-		description: "Virtual filesystem task checkpoints",
+		description: NOTES_DESCRIPTION,
 		parameters: notesParameters,
 		structuredOutputSchema: Type.Object({}, { additionalProperties: true }),
 		prepareArguments: prepareNotesArguments,
 		replay: "safe",
+		executionMode: "sequential",
 		outputLimits: contextOutputLimits,
-		async execute(args = {}, api, context) {
-			const writing = args.action === "append" || args.action === "write";
-			if (writing)
-				await api.commit(
-					(tx) => beginNoteWrite(tx, api.conversationId, api.taskId),
-					context,
-				);
-			let help = contextToolHelp("notes", args);
-			if (help)
-				help = {
-					...help,
+		async execute(input, api, context) {
+			const args = prepareNotesArguments(input);
+			if (!args.action)
+				return contextToolResult({
+					...contextToolHelp("notes"),
 					...(await remoteContextHelp(
 						options.remote,
 						api.conversationId,
 						options.storage(),
 						context,
 					)),
-				};
-			if (help) {
-				return contextToolResult(help);
-			}
-			validateNotesArguments(args);
-			context.abortSignal?.throwIfAborted();
-			const { target } = await resolveContextTarget(
+				});
+			const writing =
+				args.action === "write" ||
+				args.action === "append" ||
+				args.action === "delete";
+			if (writing)
+				await api.commit(
+					(tx) => beginNoteWrite(tx, api.conversationId, api.taskId),
+					context,
+				);
+			const address =
+				args.path === undefined ? undefined : noteAddress(args.path);
+			const filter = args.agent || address?.agent;
+			const { current, agents } = await contextAgents(
 				options.remote,
-				args,
+				options.storage(),
 				api.conversationId,
 				context,
+				{
+					all: !filter && (args.action === "list" || args.action === "search"),
+					...(filter === undefined ? {} : { agent: filter }),
+				},
 			);
-			if (writing && target !== api.conversationId)
-				throw new Error("Notes writes may only target the caller conversation");
+			const selected = agents[0];
 			if (
-				!writing &&
-				target !== api.conversationId &&
-				!(await canReadContextTarget(
-					options.storage(),
-					api.conversationId,
-					target,
-					context,
-				))
+				address?.agent &&
+				address.agent !== selected?.name &&
+				address.agent !== `/${selected?.id}`
 			)
-				throw new Error("This conversation's context is not visible here");
-			// tx.doc creates missing documents, even for reads. An absent catalog is
-			// an empty snapshot, not permission to initialize a foreign conversation.
-			const hasCatalog =
-				writing ||
-				(await api.snapshot(NotesState, target, context)) !== undefined;
-			const result = await api
-				.commit(async (tx) => {
-					if (!(await tx.conversation(target)))
-						throw new Error(`Conversation ${target} does not exist`);
-					if (writing) {
-						const file = await mutateNote(tx, {
-							conversationId: api.conversationId,
-							taskId: api.taskId,
-							path: normalizeFilePath(args.path),
-							text: requiredString(
-								args.text,
-								`notes ${args.action} requires text`,
-								true,
-							),
-							append: args.action === "append",
-							now: options.now,
-						});
-						// A saved note must have a deliverable acknowledgement in the same commit.
-						return contextToolResult({ file: { path: file.path } });
-					}
-					return readNotes(tx, target, args, hasCatalog);
-				}, context)
-				.catch((error: unknown) => {
-					if (writing && options.remote && context.abortSignal?.aborted)
-						throw new Error(
-							"Notes write was interrupted after dispatch; its outcome is uncertain. Read the note before another write",
-							{ cause: error },
+				throw new Error("Note path and agent select different namespaces");
+			if (args.agent && args.agent !== "me" && !selected)
+				throw new Error(
+					`Notes agent not found: ${contextAgentName(args.agent)}`,
+				);
+			if (writing && selected?.id !== current.id)
+				throw new Error(
+					"Notes can only be modified inside your own session namespace; pass a relative path",
+				);
+			if (writing) {
+				if (!address) throw new Error("Note file path is required");
+				return api.commit(async (tx) => {
+					const path = current.name + address.path;
+					if (args.action === "delete") {
+						const deleted = await deleteNote(
+							tx,
+							current.id,
+							api.taskId,
+							address.path,
 						);
-					throw error;
-				});
-			return result;
+						return contextToolResult({ path, deleted });
+					}
+					const { file, created } = await mutateNote(tx, {
+						conversationId: current.id,
+						taskId: api.taskId,
+						path: address.path,
+						text: args.content ?? "",
+						append: args.action === "append",
+						now: options.now,
+					});
+					return contextToolResult({
+						...describeNote(current, file),
+						...(created ? { created: true } : {}),
+					});
+				}, context);
+			}
+			if (
+				args.action === "read" &&
+				(!selected || !(await api.snapshot(NotesState, selected.id, context)))
+			)
+				throw new Error(
+					`Note not found: ${selected?.name ?? current.name}${address?.path ?? ""}`,
+				);
+			const providers: ContextAgent[] = [];
+			for (const agent of agents) {
+				context.abortSignal?.throwIfAborted();
+				if (
+					args.action === "read" ||
+					(await api.snapshot(NotesState, agent.id, context))
+				)
+					providers.push(agent);
+			}
+			return api.commit(
+				async (tx) =>
+					contextToolResult(
+						await readNotes(
+							tx,
+							current,
+							providers,
+							args,
+							address?.path,
+							context.abortSignal,
+						),
+					),
+				context,
+			);
 		},
 	});
 	return { ...tool, executionHints: { discovery: "help" as const } };
 }
 
-async function readNotes(
-	tx: Tx,
-	id: ConversationId,
-	args: NotesArguments,
-	hasCatalog: boolean,
-): Promise<ReturnType<typeof contextToolResult>> {
-	const state = hasCatalog ? await tx.doc(NotesState, id) : { files: [] };
-	if (args.action === "read") {
-		const path = normalizeFilePath(args.path);
-		const file = state.files.find((file) => file.path === path);
-		if (!file) return contextToolResult({ file: null });
-		const lines = (await readNoteText(tx, id, path)).split("\n");
-		const start = lineIndex(args.start_line, lines.length, 0);
-		const stop = lineIndex(args.stop_line, lines.length, lines.length - 1);
-		const selected =
-			start <= stop ? lines.slice(start, stop + 1).join("\n") : "";
-		const offset = boundedInteger(args.offset_chars, 0, selected.length, 0);
-		const limit = boundedInteger(
-			args.limit_chars,
-			selected.length,
-			selected.length,
-			0,
-		);
-		const content = contextTextSlice(selected, offset, limit);
-		const nextOffset = offset + content.length;
-		const detail = {
-			path: file.path,
-			content,
-			total_chars: selected.length,
-			...(nextOffset < selected.length
-				? { next_offset_chars: nextOffset }
-				: {}),
-			start_line: start + 1,
-			stop_line: Math.max(start, stop) + 1,
-			total_lines: lines.length,
-		};
-		return contextToolResult(
-			{ file: detail },
-			{ file: { ...noteMetadata(file), ...detail } },
-		);
-	}
-	if (args.action === "list") {
-		const prefix = normalizePrefix(args.path);
-		const direction = args.file_order === "descending" ? -1 : 1;
-		const files = state.files
-			.filter((file) => file.path.startsWith(prefix))
-			.sort((left, right) => {
-				const compared =
-					args.file_order_by === "created_at"
-						? left.createdAt - right.createdAt
-						: args.file_order_by === "updated_at"
-							? left.updatedAt - right.updatedAt
-							: left.path.localeCompare(right.path);
-				return compared * direction;
-			});
-		const limit = boundedInteger(args.limit, 20, 100);
-		const selected = files.slice(0, limit);
-		const truncated = files.length > limit ? { truncated: true } : {};
-		return contextToolResult(
-			{
-				files: selected.map((file) => ({
-					path: file.path,
-					updated_at: new Date(file.updatedAt).toISOString(),
-					...(args.file_order_by === "created_at"
-						? { created_at: new Date(file.createdAt).toISOString() }
-						: {}),
-				})),
-				...truncated,
-			},
-			{ files: selected.map(noteMetadata), ...truncated },
-		);
-	}
-	const query = requiredString(args.query, "notes search requires query");
-	const prefix = normalizePrefix(args.path);
-	const fileLimit = boundedInteger(args.limit, 20, 100);
-	const matchLimit = boundedInteger(args.max_matches_per_file, 20, 100);
-	const candidates = state.files
-		.filter((file) => file.path.startsWith(prefix))
-		.sort((left, right) =>
-			args.recent_file_first === true
-				? right.createdAt - left.createdAt
-				: left.path.localeCompare(right.path),
-		);
-	const files: JsonObject[] = [];
-	for (const file of candidates) {
-		const matches: JsonObject[] = [];
-		const lines = (await readNoteText(tx, id, file.path)).split("\n");
-		for (const [index, line] of lines.entries()) {
-			if (line.includes(query))
-				matches.push({
-					line_number: index + 1,
-					line,
-				});
-			if (matches.length > matchLimit) break;
-		}
-		if (!matches.length) continue;
-		if (files.length === fileLimit)
-			return contextToolResult({ files, truncated: true });
-		files.push({
-			path: file.path,
-			matches: matches.slice(0, matchLimit),
-			...(matches.length > matchLimit ? { truncated: true } : {}),
-		});
-	}
-	return contextToolResult({ files });
+function describeNote(agent: ContextAgent, file: NoteMetadata) {
+	return {
+		path: agent.name + file.path,
+		agent: agent.name,
+		updated_at: new Date(file.updatedAt).toISOString().slice(0, 16) + "Z",
+		bytes: file.bytes,
+	};
 }
 
-function lineIndex(value: unknown, count: number, fallback: number): number {
-	if (typeof value !== "number" || !Number.isInteger(value) || value === 0)
-		return fallback;
-	const index = value > 0 ? value - 1 : count + value;
-	return Math.max(0, Math.min(index, Math.max(0, count - 1)));
+async function readNotes(
+	tx: Tx,
+	caller: ContextAgent,
+	agents: readonly ContextAgent[],
+	args: NotesArguments,
+	path: string | undefined,
+	signal?: AbortSignal,
+) {
+	if (args.action === "read") {
+		const owner = agents[0];
+		if (!owner || !path) throw new Error("Note file path is required");
+		const file = (await tx.doc(NotesState, owner.id)).files.find(
+			(note) => note.path === path,
+		);
+		if (!file) throw new Error(`Note not found: ${owner.name}${path}`);
+		const text = await readNoteText(tx, owner.id, path);
+		const page = contextCursor(args.cursor, "o", [
+			"notes",
+			caller.id,
+			owner.id,
+			path,
+			createHash("sha256").update(text).digest("base64url"),
+		]);
+		const chars = Array.from(text);
+		if (page.offset > chars.length) throw new Error("Invalid notes cursor");
+		const { bytes: _bytes, ...meta } = describeNote(owner, file);
+		const shellBytes = Buffer.byteLength(
+			JSON.stringify({
+				...meta,
+				content: "",
+				has_more: true,
+				next_cursor: page.cursor(chars.length),
+			}),
+		);
+		const slice = sliceCharsToFitBytes(
+			chars,
+			page.offset,
+			MAX_READ_BYTES - shellBytes - 64,
+		);
+		const has_more = slice.nextOffset < chars.length;
+		return {
+			...meta,
+			content: slice.text,
+			has_more,
+			...(has_more ? { next_cursor: page.cursor(slice.nextOffset) } : {}),
+		};
+	}
+	const items: { agent: ContextAgent; file: NoteMetadata }[] = [];
+	for (const agent of agents) {
+		signal?.throwIfAborted();
+		for (const file of (await tx.doc(NotesState, agent.id)).files)
+			items.push({ agent, file });
+	}
+	items.sort(
+		(a, b) =>
+			b.file.updatedAt - a.file.updatedAt ||
+			(a.agent.name + a.file.path).localeCompare(b.agent.name + b.file.path),
+	);
+	const query =
+		args.action === "search" ? caseFold(args.query?.trim() ?? "") : undefined;
+	const page = contextCursor(args.cursor, "i", [
+		"notes",
+		caller.id,
+		args.action,
+		args.agent ?? null,
+		query ?? null,
+	]);
+	if (query === undefined) {
+		if (page.offset > items.length) throw new Error("Invalid notes cursor");
+		return page.page(
+			items
+				.slice(page.offset, page.offset + BROWSE_PAGE_LIMIT + 1)
+				.map(({ agent, file }) => describeNote(agent, file)),
+		);
+	}
+	const hits = [];
+	let skip = page.offset;
+	for (const { agent, file } of items) {
+		signal?.throwIfAborted();
+		const meta = describeNote(agent, file);
+		const { match_count, snippets } = searchSnippets(
+			await readNoteText(tx, agent.id, file.path),
+			query,
+		);
+		const total = match_count + (caseFold(meta.path).includes(query) ? 1 : 0);
+		if (!total) continue;
+		if (skip > 0) {
+			skip--;
+			continue;
+		}
+		hits.push({ ...meta, match_count: total, snippets });
+		if (hits.length > BROWSE_PAGE_LIMIT) break;
+	}
+	if (skip > 0) throw new Error("Invalid notes cursor");
+	return page.page(hits);
+}
+
+function searchSnippets(text: string, query: string) {
+	const folded = caseFold(text);
+	let match_count = 0;
+	const snippets: string[] = [];
+	let index = 0;
+	while ((index = folded.indexOf(query, index)) !== -1) {
+		match_count++;
+		if (snippets.length < 3 && folded.length === text.length) {
+			const start = Math.max(0, index - 80);
+			const end = Math.min(
+				text.length,
+				index + Math.min(query.length, 120) + 80,
+			);
+			snippets.push(
+				`${start ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`,
+			);
+		}
+		index += Math.max(query.length, 1);
+	}
+	if (match_count && !snippets.length) {
+		const line = text.replace(/\s+/g, " ").trim();
+		snippets.push(line.length > 160 ? line.slice(0, 160) + "…" : line);
+	}
+	return { match_count, snippets };
 }

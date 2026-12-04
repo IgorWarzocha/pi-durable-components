@@ -1,5 +1,13 @@
 # Context management
 
+## Unified tool contracts at `bb12abc6`
+
+Notes and History publish the current Agent Stuff help-backed action schemas and descriptions. Notes writes use `content`, delete is supported, and reads return canonical virtual paths and whole-note cursors. Lists and case-folded searches can span readable namespaces. History uses `list(of="windows")`, permits item reads without a window ID, and pages lists, searches and long items. The optional native ranker still indexes retired visible content only.
+
+Document keys and visibility groups are unchanged. The default namespace is `/<conversation-id>`. A host catalogue can supply names without widening visibility. Notes mutations are caller-owned. Delete removes the live note and never qualifies as a checkpoint. Cold replay uses the same mutation receipt. Context rollover retains its owned checkpoint requirement. Configured roles are validated per conversation rather than emitted as a static enum.
+
+An emitted-package Harness verified provider schemas, private-group refusal, cross-owner delete refusal, case folding, newline append, Unicode continuation, stale cursors, checkpoint refusal after delete, History paging and optional-window reads. V8 and Deno discovered Notes and Board over ordinary registrations. The retained append-recovery, held-input and mode-switching workflows passed using the new arguments. The sections below describe earlier pins.
+
 ## PR #575 and Durable 1.5 alignment
 
 Traced read-only Pi Stuff `e4aa5bb43c560b722829a5123b3f2e05d3d9a19d..1eb7fb0c`. Notes accepts `address` as `path` and write/append `body` as `text`, preserving conflict rejection. History infers search when `query` is supplied without an action and drops stale `offset_chars` outside read. Discovery, checkpoint policy and recent-note hints distinguish virtual task checkpoints from project files and deliverables. Milestones, task switches, completion and delegate handoffs explicitly require maintained checkpoints.

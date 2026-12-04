@@ -1,12 +1,17 @@
 import { defineTool, type JsonObject } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import {
+	BOARD_ACTIONS,
+	BOARD_DESCRIPTION,
+	helpBackedParameters,
+	NOTES_ACTIONS,
+	NOTES_DESCRIPTION,
+} from "../../../internal/comms-tools.ts";
 import { postComms, sessionDelivery } from "./client.ts";
 import {
 	type AgentCommsOptions,
-	boardActions,
 	boardMutations,
 	checkRequest,
-	notesActions,
 	notesMutations,
 	resolveRoute,
 } from "./contracts.ts";
@@ -19,14 +24,6 @@ function result(value: JsonObject) {
 	};
 }
 
-// Keep discovery compact. The server owns action-specific field validation and help.
-function parameters(actions: readonly string[]) {
-	return Type.Object(
-		{ action: Type.Optional(Type.Enum(actions)) },
-		{ additionalProperties: true },
-	);
-}
-
 const outputSchema = Type.Object({}, { additionalProperties: true });
 const outputLimits = { maxBytes: 32_000, maxLines: Number.MAX_SAFE_INTEGER };
 
@@ -36,15 +33,15 @@ export function createCommsTools(
 ) {
 	const board = defineTool({
 		name: "board",
-		description: "Shared discussion archive, not task assignment",
-		parameters: parameters(boardActions),
+		description: BOARD_DESCRIPTION,
+		parameters: helpBackedParameters(BOARD_ACTIONS),
 		structuredOutputSchema: outputSchema,
 		outputLimits,
 		replay: "unsafe",
 		executionMode: "sequential",
 		async execute(input, api, context) {
 			const request: Record<string, unknown> = { ...input };
-			const action = checkRequest(request, boardActions);
+			const action = checkRequest(request, BOARD_ACTIONS);
 			const route = await resolveRoute(options, api.conversationId, context);
 			if (!route)
 				throw new Error("No Agent Comms Board grant for this conversation");
@@ -71,33 +68,49 @@ export function createCommsTools(
 				if (delivery["session_ref"] !== sessionRef)
 					throw new Error("Agent Comms returned a different session identity");
 			}
-			return result(
-				await postComms(
-					options.fetch,
-					route,
-					"/api/call",
-					{
-						board_id: target,
-						...(target === route.boardId ? { session_ref: sessionRef } : {}),
-						invocation_id: `durable:${api.taskId}`,
-						request,
-					},
-					context.abortSignal,
-					writing ? "Board" : undefined,
-				),
+			const value = await postComms(
+				options.fetch,
+				route,
+				"/api/call",
+				{
+					board_id: target,
+					...(target === route.boardId ? { session_ref: sessionRef } : {}),
+					invocation_id: `durable:${api.taskId}`,
+					request,
+				},
+				context.abortSignal,
+				writing ? "Board" : undefined,
 			);
+			// The bearer can be broader than this conversation's grant.
+			if (
+				action === "list" &&
+				request["of"] === "boards" &&
+				Array.isArray(value["results"])
+			) {
+				const results = value["results"].filter(
+					(row) =>
+						row &&
+						typeof row === "object" &&
+						!Array.isArray(row) &&
+						typeof row["board_id"] === "string" &&
+						(row["board_id"] === route.boardId ||
+							route.readableBoards.includes(row["board_id"])),
+				);
+				return result({ ...value, results, n_returned: results.length });
+			}
+			return result(value);
 		},
 	});
 	const notes = defineTool({
 		name: "notes",
-		description: "Virtual filesystem task checkpoints",
-		parameters: parameters(notesActions),
+		description: NOTES_DESCRIPTION,
+		parameters: helpBackedParameters(NOTES_ACTIONS),
 		structuredOutputSchema: outputSchema,
 		outputLimits,
 		replay: "unsafe",
 		executionMode: "sequential",
 		async execute(request, api, context) {
-			const action = checkRequest(request, notesActions);
+			const action = checkRequest(request, NOTES_ACTIONS);
 			const route = await resolveRoute(options, api.conversationId, context);
 			if (!route?.notes)
 				throw new Error("No Agent Comms Notes grant for this conversation");

@@ -66,6 +66,8 @@ const NoteFile = defineDocFamily<{ text: string }, null>({
 });
 const WriteReceipt = defineDoc<{
 	file?: NoteMetadata;
+	created?: boolean;
+	deleted?: boolean;
 	attempted?: boolean;
 }>({
 	kind: "howaboua.context.note-write-receipt",
@@ -346,7 +348,8 @@ export async function beginNoteWrite(
 ) {
 	const receipt = await tx.doc(WriteReceipt, taskId);
 	// Old successful receipts and recovered attempts must not refresh authority.
-	if (receipt.attempted || receipt.file) return;
+	if (receipt.attempted || receipt.file || receipt.deleted !== undefined)
+		return;
 	receipt.attempted = true;
 	(await tx.doc(NotesState, id)).lastAttempt = taskId;
 }
@@ -362,16 +365,24 @@ export async function mutateNote(
 		append: boolean;
 		now: () => number;
 	},
-): Promise<NoteMetadata> {
+): Promise<{ file: NoteMetadata; created: boolean }> {
 	const receipt = await tx.doc(WriteReceipt, input.taskId);
-	if (receipt.file) return { ...receipt.file };
+	if (receipt.file)
+		return { file: { ...receipt.file }, created: receipt.created ?? false };
 	const userEntry = await latestUserEntry(tx, input.conversationId);
 	const windowId = await requireNotesWindow(tx, input.conversationId);
 	const catalog = await tx.doc(NotesState, input.conversationId);
 	const index = catalog.files.findIndex((file) => file.path === input.path);
 	const previous = catalog.files[index];
 	const file = await tx.doc(NoteFile, input.conversationId, input.path, null);
-	const text = input.append ? file.text + input.text : input.text;
+	const separator =
+		file.text &&
+		input.text &&
+		!file.text.endsWith("\n") &&
+		!input.text.startsWith("\n")
+			? "\n"
+			: "";
+	const text = input.append ? file.text + separator + input.text : input.text;
 	const bytes = Buffer.byteLength(text, "utf8");
 	if (bytes > 1_000_000)
 		throw new Error("Note file exceeds the 1,000,000-byte limit");
@@ -410,16 +421,30 @@ export async function mutateNote(
 	catalog.totalBytes = totalBytes;
 	catalog.lastWrite = freshness;
 	receipt.file = metadata;
-	return metadata;
+	receipt.created = previous === undefined;
+	return { file: metadata, created: receipt.created };
 }
 
-export function noteMetadata(file: NoteMetadata) {
-	return {
-		path: file.path,
-		bytes: file.bytes,
-		created_at: new Date(file.createdAt).toISOString(),
-		updated_at: new Date(file.updatedAt).toISOString(),
-	};
+/** Delete from the live catalogue without scattering tombstones or authorizing a context cut. */
+export async function deleteNote(
+	tx: Tx,
+	id: ConversationId,
+	task: TaskId,
+	path: string,
+) {
+	const receipt = await tx.doc(WriteReceipt, task);
+	if (receipt.deleted !== undefined) return receipt.deleted;
+	const state = await tx.doc(NotesState, id);
+	const present = state.files.find((file) => file.path === path);
+	if (present) {
+		const body = await tx.doc(NoteFile, id, path, null);
+		body.text = "";
+		state.files = state.files.filter((file) => file.path !== path);
+		state.totalBytes -= present.bytes;
+		delete state.lastWrite;
+	}
+	receipt.deleted = present !== undefined;
+	return receipt.deleted;
 }
 
 /** Bootstrap lists paths, never loads bodies. */
@@ -439,7 +464,7 @@ export async function renderNotesThreadHint(
 	const lines: string[] = [];
 	for (const file of files) {
 		if (lines.length >= 5) break;
-		const line = `- ${file.path} (${file.lines} ${file.lines === 1 ? "line" : "lines"}, ${file.bytes} UTF-8 bytes)`;
+		const line = `- ${file.path.slice("/notes/".length)} (${file.lines} ${file.lines === 1 ? "line" : "lines"}, ${file.bytes} UTF-8 bytes)`;
 		if (
 			Buffer.byteLength([header, ...lines, line].join("\n"), "utf8") <=
 			Math.min(maxBytes, 4_000)

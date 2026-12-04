@@ -116,9 +116,9 @@ async function fixture(path: string, state: ReturnType<typeof driver>) {
 					errorMessage: "checkpoint rejected",
 				});
 			return call("notes", {
-				action: "append_to_file",
+				action: "append",
 				path: "active.md",
-				text: "CHECKPOINT\n",
+				content: "CHECKPOINT\n",
 			});
 		}
 		if (input.startsWith("{")) {
@@ -134,7 +134,7 @@ async function fixture(path: string, state: ReturnType<typeof driver>) {
 		hooks: [
 			hook(ToolTask, {
 				async afterTool(call, _result, _api, ctx) {
-					if (call.name === "notes" && call.arguments["text"] === "APPEND\n")
+					if (call.name === "notes" && call.arguments["content"] === "APPEND\n")
 						await state.appendGate?.wait(ctx.abortSignal);
 				},
 			}),
@@ -232,9 +232,9 @@ test("replayed note appends commit once and remain readable through retained his
 	let f = await fixture(path, state);
 	try {
 		await invoke(f, state, "notes", {
-			action: "write_file",
+			action: "write",
 			path: "active.md",
-			text: "BASE\n",
+			content: "BASE\n",
 		});
 		state.appendGate = gate();
 		const append = await f.component.submit(
@@ -245,9 +245,9 @@ test("replayed note appends commit once and remain readable through retained his
 				content: JSON.stringify({
 					tool: "notes",
 					args: {
-						action: "append_to_file",
+						action: "append",
 						path: "active.md",
-						text: "APPEND\n",
+						content: "APPEND\n",
 					},
 				}),
 			},
@@ -273,12 +273,10 @@ test("replayed note appends commit once and remain readable through retained his
 		assert.equal(appended.status, "done");
 		assert.ok(appended.status === "done");
 		const read = await invoke(f, state, "notes", {
-			action: "read_file",
+			action: "read",
 			path: "active.md",
-			start_line: 1,
-			stop_line: -1,
 		});
-		assert.equal(object(read["file"])["content"], "BASE\nAPPEND\n");
+		assert.equal(read["content"], "BASE\nAPPEND\n");
 		const firstWindow = (await f.component.status(f.root.id, context)).window
 			?.window;
 		assert.ok(firstWindow);
@@ -296,23 +294,20 @@ test("replayed note appends commit once and remain readable through retained his
 			!view.messages.some((message) => textOf(message).includes("APPEND")),
 		);
 		const search = await invoke(f, state, "history", {
-			action: "search_contents",
+			action: "search",
 			query: "APPEND",
 			role: "user",
 			window_id: firstWindow.id,
 			recent_first: true,
-			limit: 1,
 		});
-		assert.ok(Array.isArray(search["items"]));
-		const item = object(search["items"][0]);
+		assert.ok(Array.isArray(search["results"]));
+		const item = object(search["results"][0]);
 		assert.equal(item["window_id"], firstWindow.id);
 		assert.ok(typeof item["item_id"] === "string");
 		const history = await invoke(f, state, "history", {
-			action: "read_item",
+			action: "read",
 			item_id: item["item_id"],
 			window_id: firstWindow.id,
-			offset_chars: 0,
-			limit_chars: 8_000,
 		});
 		assert.match(String(object(history["item"])["content"]), /APPEND/);
 		assert.deepEqual(f.failures, []);

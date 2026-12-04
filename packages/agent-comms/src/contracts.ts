@@ -1,5 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
+import { BOARD_ACTIONS, NOTES_ACTIONS } from "../../../internal/comms-tools.ts";
 
 export interface CommsRoute {
 	readonly url: string;
@@ -71,29 +72,11 @@ export async function resolveRoute(
 	return { ...route, url: endpoint.href.replace(/\/+$/, "") };
 }
 
-export const boardActions = [
-	"list",
-	"read",
-	"search",
-	"post",
-	"reply",
-	"status",
-	"subscribe",
-	"unsubscribe",
-] as const;
 export const boardMutations: ReadonlySet<string> = new Set(
-	boardActions.slice(3),
+	BOARD_ACTIONS.slice(3),
 );
-export const notesActions = [
-	"list",
-	"read",
-	"search",
-	"write",
-	"append",
-	"delete",
-] as const;
 export const notesMutations: ReadonlySet<string> = new Set(
-	notesActions.slice(3),
+	NOTES_ACTIONS.slice(3),
 );
 
 export function checkRequest(
