@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,
-	open,
 	readdir,
 	readFile,
 	rename,
@@ -9,7 +8,10 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, JsonObject } from "@earendil-works/pi-durable";
+import { getOrThrow } from "@earendil-works/pi-durable/env";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 import { jsonObject } from "./events-wire.ts";
@@ -76,6 +78,7 @@ function absent(error: unknown): boolean {
 /** Profiles and environments never share callback keys or subscription files. */
 export class EventSubscriptions {
 	readonly #directory: string;
+	readonly #stateEnv: NodeExecutionEnv;
 	constructor(stateDirectory: string, environmentId: string) {
 		if (!isAbsolute(stateDirectory))
 			throw new Error("MCP stateDirectory must be an absolute private path");
@@ -84,6 +87,7 @@ export class EventSubscriptions {
 			createHash("sha256").update(environmentId).digest("hex"),
 			"events",
 		);
+		this.#stateEnv = new NodeExecutionEnv({ cwd: this.#directory });
 	}
 	#file(id: string): string {
 		if (!eventHandlePattern.test(id))
@@ -134,11 +138,10 @@ export class EventSubscriptions {
 		await this.#syncDirectory();
 	}
 	async #syncDirectory() {
-		const directory = await open(this.#directory, "r");
-		try {
-			await directory.sync();
-		} finally {
-			await directory.close();
-		}
+		// These profile-state writes are already published, so finish the flush
+		// even if the conversation that initiated the write has gone away.
+		getOrThrow(
+			await this.#stateEnv.flushDir(this.#directory, BACKGROUND_CONTEXT),
+		);
 	}
 }
