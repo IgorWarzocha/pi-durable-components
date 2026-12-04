@@ -26,22 +26,29 @@ export async function observeVoiceAgent(
 	let text = "";
 	let stopped = false;
 	let work = Promise.resolve();
-	callbacks.state(Boolean(previous.run));
+	function deliver(entries: readonly EntryRecord[]): void {
+		for (const entry of entries) {
+			if (stopped) return;
+			if (newest !== undefined && entry.id <= newest) continue;
+			callbacks.entry(entry);
+			newest = entry.id;
+		}
+	}
 	async function advance(view: ConversationView): Promise<void> {
 		if (stopped) return;
 		const live = liveState(view);
 		if (live.run) callbacks.state(true);
-		const upTo = view.entries.at(-1)?.id;
-		if (upTo !== undefined && (newest === undefined || upTo > newest)) {
-			// Watches fold commits and trim their entry windows. Read the gap from
-			// native history instead of losing delegations or a completed answer.
+		const before = view.before;
+		if (before !== undefined && (newest === undefined || before > newest)) {
+			// The watch already carries the new entries, except when folding
+			// commits trimmed them out of the window. Page only that gap.
 			const from = newest;
 			let cursor: Cursor | undefined;
 			do {
 				const page = await conversation.entries(
 					{
 						...(from === undefined ? {} : { minEntryId: from }),
-						maxEntryId: upTo,
+						maxEntryId: before,
 						order: "ascending",
 					},
 					128,
@@ -49,14 +56,12 @@ export async function observeVoiceAgent(
 					context,
 				);
 				if (stopped) return;
-				for (const entry of page.items) {
-					if (newest !== undefined && entry.id <= newest) continue;
-					callbacks.entry(entry);
-					newest = entry.id;
-				}
+				deliver(page.items);
 				cursor = page.next;
 			} while (cursor);
 		}
+		deliver(view.entries);
+		if (stopped) return;
 		const partial = live.generation?.message;
 		const nextText =
 			partial?.content
@@ -91,12 +96,21 @@ export async function observeVoiceAgent(
 		if (!live.run) callbacks.state(false);
 		previous = live;
 	}
-	watch.start((call) => {
-		work =
-			call.kind === "failed" ? Promise.reject(call.error) : advance(call.value);
-		return work;
-	});
+	try {
+		callbacks.state(Boolean(previous.run));
+		watch.start((call) => {
+			work =
+				call.kind === "failed"
+					? Promise.reject(call.error)
+					: advance(call.value);
+			return work;
+		});
+	} catch (error) {
+		await watch.stop();
+		throw error;
+	}
 	void watch.closed.then((end) => {
+		stopped = true;
 		if (end.kind === "failed" || end.kind === "listener_error")
 			callbacks.failed(end.error);
 	});
