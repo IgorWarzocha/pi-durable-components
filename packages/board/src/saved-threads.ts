@@ -28,7 +28,7 @@ export type SavedThread = {
 };
 
 /**
- * Supply an immutable storage view for coherent catalog/body reads. Storage stays caller-owned.
+ * Use a dedicated immutable storage view, never a live Harness backend. A storage fault can close the view.
  * Includes archived boards owned by this root, never another tree's conversations.
  */
 export async function readSavedThreads(

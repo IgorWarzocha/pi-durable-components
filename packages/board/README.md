@@ -32,7 +32,7 @@ Subscriptions deliver notices only to active inputs. They never wake an idle con
 
 The host enrols idle conversations. Former boards remain readable using the `board` argument. Model calls cannot use it to write to another board.
 
-`readSavedThreads(storage, rootConversationId, context)` reads saved threads, including archived boards owned by that root. Supply an immutable storage view for coherent reads. Storage remains caller-owned.
+`readSavedThreads(storage, rootConversationId, context)` reads saved threads, including archived boards owned by that root. Use a dedicated immutable storage view, never the storage backend of a live Harness. A storage fault can close the view.
 
 For delegation handoffs, `board.threadReference(tx, callerConversationId, threadId)` validates a thread in the caller's current board and returns a read-reference sentence. Agents can accept this component through their optional `board` option. Board itself has no Agents dependency.
 

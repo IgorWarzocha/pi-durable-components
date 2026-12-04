@@ -84,7 +84,7 @@ export type SavedNote = {
 	updatedAt: number;
 };
 
-/** Supply an immutable storage view for coherent catalog/body reads. Storage stays caller-owned. */
+/** Use a dedicated immutable storage view, never a live Harness backend. A storage fault can close the view. */
 export async function readSavedNotes(
 	storage: Storage,
 	conversationId: ConversationId,
