@@ -15,6 +15,9 @@
 	},
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
+	"bin": {
+		"durable-pet": "./dist/authoring/cli.js"
+	},
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
@@ -27,6 +30,7 @@
 	},
 	"files": [
 		"dist",
+		"authoring",
 		"README.md",
 		"NOTICE",
 		"LICENSE"

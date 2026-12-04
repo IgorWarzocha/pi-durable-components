@@ -123,9 +123,12 @@ if (command === "test") {
 			join(directory, "tsconfig.json"),
 		]);
 		// Bundle only owned source. The host must supply one shared Durable runtime.
-		const entries = Object.values(manifest.exports).filter(
-			(entry) => typeof entry === "object" && entry.import,
-		);
+		const entries = [
+			...Object.values(manifest.exports).filter(
+				(entry) => typeof entry === "object" && entry.import,
+			),
+			...Object.values(manifest.bin ?? {}).map((path) => ({ import: path })),
+		];
 		for (const entry of entries)
 			await run(
 				[
@@ -211,7 +214,12 @@ if (command === "test") {
 				);
 			const pet = join(directory, "dist/pets/clawa");
 			await mkdir(pet, { recursive: true });
-			for (const asset of ["pet.json", "spritesheet.webp"])
+			for (const asset of [
+				"pet.json",
+				"spritesheet.webp",
+				"PET.md",
+				"validation.json",
+			])
 				await copyFile(
 					join(directory, "src/pets/clawa", asset),
 					join(pet, asset),
@@ -301,6 +309,8 @@ if (command === "test") {
 				"pet-web/pet.webmanifest",
 				"pets/clawa/pet.json",
 				"pets/clawa/spritesheet.webp",
+				"pets/clawa/PET.md",
+				"pets/clawa/validation.json",
 			])
 				if (!paths.has("dist/" + asset))
 					throw new Error(`Pet package is missing ${asset}`);
@@ -310,6 +320,7 @@ if (command === "test") {
 			"NOTICE",
 			manifest.main,
 			manifest.types,
+			...Object.values(manifest.bin ?? {}),
 			...Object.values(manifest.exports).flatMap((entry) =>
 				typeof entry === "object"
 					? [entry.import, entry.types].filter(Boolean)
@@ -337,13 +348,16 @@ if (command === "test") {
 				`${manifest.name} tarball includes development or runtime state`,
 			);
 		}
-		const expectedJavaScript = new Set(
-			Object.values(manifest.exports).flatMap((entry) =>
+		const expectedJavaScript = new Set([
+			...Object.values(manifest.exports).flatMap((entry) =>
 				typeof entry === "object" && entry.import
 					? [entry.import.replace(/^\.\//, "")]
 					: [],
 			),
-		);
+			...Object.values(manifest.bin ?? {}).map((path) =>
+				path.replace(/^\.\//, ""),
+			),
+		]);
 		if (manifest.name === "@howaboua/pi-durable-worker-code") {
 			const dependency = createRequire(join(directory, "package.json"));
 			const shipped = await readFile(join(directory, "dist/quickjs.wasm"));

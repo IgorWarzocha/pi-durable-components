@@ -1,5 +1,11 @@
 # Functionality parity
 
+## Agent Stuff non-voice updates through `3327215c`
+
+Board and Guardian expose opt-in host callbacks for usage from their auxiliary model requests, before validating or discarding the response. Both attribute requests to the originating Durable conversation and task, without creating transcript entries or mutating Durable's own model ledger. Suggestions' existing editor callback now reports the actual returned model when available. Guardian no longer prices the reviewer at its parent model's rates. Imagegen retains raw provider usage in the tool error when an accepted request does not yield a usable artifact. It does not synthesize a price. A disposable SQLite Harness with emitted packages exercised successful and failed Board summaries and confirmed Imagegen's usage metadata survived artifact failure without replay.
+
+Pet ships the pinned Hatch authoring workflow and `durable-pet prepare`, `validate` and `rebuild` commands. These require explicit local workspace paths. Pet selection and remount remain host-owned. A disposable npm tarball produced a Clawa workspace and a byte-identical web export. The packaged Hatch validator ran under locked uv and decoded all 88 cells. The CLI rejects symlinked assets and preserves existing workspaces and web exports. This is not the Pi Electron launcher.
+
 ## Durable 1.8 alignment
 
 The 0.13.0 archives pin the published Chord, pi-ai, Durable, pi-schema and pi-codemode 1.8.0 packages from [earendil-works/pi v1.8.0](https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea). JS Notebook updates the loader but keeps the exact QuickJS WASI 3.6.3 engine and checkpoint format. The existing dependency declaration exception remains unchanged.
