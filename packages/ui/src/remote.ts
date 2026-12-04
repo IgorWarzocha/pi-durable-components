@@ -137,10 +137,9 @@ export async function connectUiBinding(
 						check();
 						const streamSignal = AbortSignal.any([signal, invocation.signal]);
 						streamSignal.throwIfAborted();
-						const stream = transport.stream;
-						if (!stream)
+						if (!transport.stream)
 							throw new Error("UI transport does not support streams");
-						for await (const value of stream(name, input, {
+						for await (const value of transport.stream(name, input, {
 							signal: streamSignal,
 						})) {
 							streamSignal.throwIfAborted();
