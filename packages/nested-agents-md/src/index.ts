@@ -28,19 +28,22 @@ function savedScopes(
 	return state?.environments[`env:${id}`] ?? [];
 }
 
-async function ancestors(
+async function addAncestors(
 	env: ExecutionEnv,
 	directory: string,
+	known: Set<string>,
 	context: Context,
 ) {
 	const paths: string[] = [];
 	let current = getOrThrow(await env.absolutePath(directory, context));
-	while (true) {
+	while (!known.has(current)) {
 		paths.push(current);
 		const parent = getOrThrow(await env.joinPath([current, ".."], context));
-		if (parent === current) return paths.reverse();
+		if (parent === current) break;
 		current = parent;
 	}
+	// A known scope already includes its ancestors. Preserve root-first order.
+	for (const path of paths.reverse()) known.add(path);
 }
 
 function object(value: JsonValue | undefined) {
@@ -70,21 +73,16 @@ async function remember(
 ) {
 	const env = api.env;
 	if (!env || targetDirectories.length === 0) return;
-	const baseline = new Set(await ancestors(env, env.cwd, context));
-	const directories = new Set<string>();
-	for (const target of new Set(targetDirectories)) {
-		for (const directory of await ancestors(env, target, context)) {
-			if (!baseline.has(directory)) directories.add(directory);
-		}
-	}
-	if (!directories.size) return;
+	const known = new Set<string>();
+	await addAncestors(env, env.cwd, known, context);
+	const baselineSize = known.size;
+	for (const target of new Set(targetDirectories))
+		await addAncestors(env, target, known, context);
+	if (known.size === baselineSize) return;
+	const directories = [...known].slice(baselineSize);
 	const snapshot = await api.snapshot(Scopes, api.conversationId, context);
-	if (
-		[...directories].every((path) =>
-			savedScopes(snapshot, env.id).includes(path),
-		)
-	)
-		return;
+	const saved = new Set(savedScopes(snapshot, env.id));
+	if (directories.every((path) => saved.has(path))) return;
 	await api.commit(async (tx) => {
 		const state = await tx.doc(Scopes, api.conversationId);
 		state.environments[`env:${env.id}`] = [
@@ -211,7 +209,8 @@ export function createNestedAgentsMd(
 					input.conversationId,
 					context,
 				);
-				const directories = new Set(await ancestors(env, env.cwd, context));
+				const directories = new Set<string>();
+				await addAncestors(env, env.cwd, directories, context);
 				for (const directory of savedScopes(state, env.id))
 					directories.add(directory);
 				const chunks: string[] = [];
