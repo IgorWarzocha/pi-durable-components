@@ -32,12 +32,10 @@
 	"files": [
 		"dist",
 		"README.md",
-		"NOTICE",
 		"LICENSE"
 	],
 	"sideEffects": false,
 	"dependencies": {
-		"ignore": "7.0.17",
 		"yaml": "2.9.1",
 		"typebox": "1.4.7",
 		"@howaboua/pi-durable-components": "0.13.0"

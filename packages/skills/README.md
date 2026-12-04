@@ -39,9 +39,7 @@ read tooling writing style
 read tooling api; read writing style; list code
 ```
 
-Roots contain `<package>/SKILL.md` or `<category>/<package>/SKILL.md`. Documents need YAML frontmatter with a valid lowercase hyphenated name, a description, and a Markdown body. Root skills appear before categorized skills. Names must be unique within each root. Session skills override global names and appear in `session`. A session skill with `disable-model-invocation: true` hides the corresponding global name.
-
-Hidden-skill discovery honors `.gitignore`, `.ignore`, and `.fdignore`, including nested rules and negation. Boolean metadata supports YAML quoted keys, explicit types, and aliases. As in the source tool, these ignore rules affect hidden declarations only, not the visible package inventory. An ignore-listed disabled package remains visible. Hidden declarations in root Markdown files and deeper packages can mask global names even when those files are not visible packages themselves.
+Roots contain `<package>/SKILL.md` or `<category>/<package>/SKILL.md`. Follow the [Agent Skills specification](https://agentskills.io/specification): the YAML frontmatter needs a name matching the skill directory and a description, followed by Markdown instructions. Session skills override global names and appear in `session`. To keep a skill out of the catalogue, leave it outside the configured roots or omit it from the host catalogue.
 
 Read one skill to see its instructions and package paths. Read references by their names, relative reference paths, qualified paths such as `tooling/references/api.md`, or the absolute paths returned by the tool. Reference-only reads omit the main instructions. Additional skill names change the scope of following reference names. Ambiguous references return qualified retry paths.
 
@@ -53,7 +51,7 @@ Native result details include `skillReads: { version: 1, reads, continuation }`.
 
 ## Host catalogs
 
-Supply `loadedSkills` for package-managed skills or other host discovery policies. A nonempty catalog is authoritative and replaces root discovery. Each entry has `name`, `description`, `filePath`, and `baseDir`. Optional `disableModelInvocation` hides entries. `sourceInfo.scope: "project"` categorizes an entry as `session`. Files still belong to the conversation's environment.
+Supply `loadedSkills` for package-managed skills or other host discovery policies. A nonempty catalog is authoritative and replaces root discovery. Each entry has `name`, `description`, `filePath`, and `baseDir`. `sourceInfo.scope: "project"` categorizes an entry as `session`. Files still belong to the conversation's environment.
 
 For trusted project discovery, pass `trustedProject: { cwd, userAgentsRoot }` with both paths in the conversation's environment. Skills searches `.pi/skills` at that cwd, then `.agents/skills` from the cwd up to its repository root. Outside Git, only the cwd contributes. The user-global `.agents/skills` directory is excluded. When supplying only a loaded catalogue, set `userAgentsRoot` separately to exclude that directory. Listing loaded entries does not read their bodies.
 

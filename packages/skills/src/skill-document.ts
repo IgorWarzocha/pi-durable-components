@@ -1,4 +1,6 @@
 // Adapted from pi-better-skills-tool at b2006db9. MIT, Copyright (c) 2026 Igor Warzocha.
+import { parse } from "yaml";
+
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 
@@ -14,97 +16,62 @@ interface SkillFields {
 	body: string;
 }
 
-function decodeQuotedScalar(
-	value: string,
-	path: string,
-	field: string,
-): string {
-	if (value.startsWith('"')) {
-		try {
-			const parsed: unknown = JSON.parse(value);
-			if (typeof parsed !== "string") throw new Error();
-			return parsed;
-		} catch {
-			throw new Error(`${path}: ${field} must be a valid quoted YAML string`);
-		}
-	}
-	if (value.startsWith("'")) {
-		if (!value.endsWith("'") || value.length < 2) {
-			throw new Error(`${path}: ${field} must be a valid quoted YAML string`);
-		}
-		return value.slice(1, -1).replace(/''/g, "'");
-	}
-	return value;
-}
-
-function parseBlockScalar(
-	lines: string[],
-	start: number,
-	parentIndent: number,
-	style: string,
-): { value: string; nextIndex: number } {
-	const values: string[] = [];
-	let commonIndent: number | undefined;
-	let index = start;
-	for (; index < lines.length; index += 1) {
-		const line = lines[index] ?? "";
-		if (!line.trim()) {
-			values.push("");
-			continue;
-		}
-		const indent = line.match(/^\s*/)?.[0].length ?? 0;
-		if (indent <= parentIndent) break;
-		commonIndent =
-			commonIndent === undefined ? indent : Math.min(commonIndent, indent);
-		values.push(line);
-	}
-	const indent = commonIndent ?? parentIndent + 1;
-	const normalized = values.map((line) =>
-		line.slice(Math.min(indent, line.length)),
-	);
-	const value =
-		style === ">"
-			? normalized.join("\n").replace(/([^\n])\n(?=[^\n])/g, "$1 ")
-			: normalized.join("\n");
-	return { value: value.trim(), nextIndex: index };
+function record(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function parseSkillDocument(
 	content: string,
 	label: string,
 ): SkillDocument {
-	const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-	const lines = normalized.split("\n");
+	const lines = content
+		.replace(/^\uFEFF/, "")
+		.replace(/\r\n?/g, "\n")
+		.split("\n");
 	if (lines[0] !== "---") throw new Error(`${label}: missing YAML frontmatter`);
 	const end = lines.findIndex(
 		(line, index) => index > 0 && (line === "---" || line === "..."),
 	);
 	if (end < 0) throw new Error(`${label}: unterminated YAML frontmatter`);
 
-	const fields: SkillDocument["frontmatter"] = {};
-	for (let index = 1; index < end; index += 1) {
-		const line = lines[index] ?? "";
-		const match = /^(\s*)(name|description):\s*(.*)$/.exec(line);
-		if (!match) continue;
-		const whitespace = match[1] ?? "";
-		const field = match[2] as "name" | "description";
-		const rawValue = match[3] ?? "";
-		const block = /^([>|])[-+]?\s*$/.exec(rawValue);
-		if (block) {
-			const parsed = parseBlockScalar(
-				lines.slice(0, end),
-				index + 1,
-				whitespace.length,
-				block[1] ?? "|",
-			);
-			fields[field] = parsed.value;
-			index = parsed.nextIndex - 1;
-			continue;
-		}
-		fields[field] = decodeQuotedScalar(rawValue.trim(), label, field);
+	let fields: unknown;
+	try {
+		fields = parse(lines.slice(1, end).join("\n"));
+	} catch (error) {
+		throw new Error(`${label}: invalid YAML frontmatter`, { cause: error });
 	}
+	if (!record(fields))
+		throw new Error(`${label}: YAML frontmatter must be a mapping`);
+	const metadataFields = fields;
+
+	function field(key: string): string | undefined {
+		const value = metadataFields[key];
+		if (value !== undefined && typeof value !== "string")
+			throw new Error(`${label}: ${key} must be a string`);
+		return value;
+	}
+	const name = field("name");
+	const description = field("description");
+	field("license");
+	field("allowed-tools");
+	const compatibility = field("compatibility");
+	if (
+		compatibility !== undefined &&
+		(!compatibility.trim() || compatibility.length > 500)
+	)
+		throw new Error(`${label}: compatibility must be 1-500 characters`);
+	const metadata = fields["metadata"];
+	if (
+		metadata !== undefined &&
+		(!record(metadata) ||
+			Object.values(metadata).some((value) => typeof value !== "string"))
+	)
+		throw new Error(`${label}: metadata must map strings to strings`);
 	return {
-		frontmatter: fields,
+		frontmatter: {
+			...(name !== undefined && { name }),
+			...(description !== undefined && { description }),
+		},
 		body: lines
 			.slice(end + 1)
 			.join("\n")
@@ -112,7 +79,7 @@ export function parseSkillDocument(
 	};
 }
 
-export function validateSkill(skill: SkillFields): void {
+export function validateSkill(skill: SkillFields, folder?: string): void {
 	const errors: string[] = [];
 	if (!skill.name) errors.push("name is required");
 	else {
@@ -123,6 +90,8 @@ export function validateSkill(skill: SkillFields): void {
 				"name must contain only lowercase letters, numbers, and single hyphens",
 			);
 		}
+		if (folder !== undefined && skill.name !== folder)
+			errors.push(`name must match the skill directory (${folder})`);
 	}
 	if (!skill.description?.trim()) errors.push("description is required");
 	else if (skill.description.length > MAX_DESCRIPTION_LENGTH) {

@@ -1,3 +1,3 @@
-- Hidden-skill discovery follows loader YAML and ignore rules. Visible inventory uses the tool's separate document parser. Do not merge those policies or apply loader ignore rules to package path listings.
+- Use the official Agent Skills format for `SKILL.md`. The host controls which skills are offered through catalogue and root selection. Do not add loader-specific frontmatter or repository ignore rules as visibility policy.
 - Package traversal confines canonical paths to the package, breaks symlink cycles, skips `node_modules` and lists only immediate `assets` children. Keep those rules together.
 - Read selectors resolve left to right. Selecting another skill changes the local reference context. Reference-only additions omit the primary skill body.

@@ -13,6 +13,8 @@ If a portable package differs from Agent Stuff, carry the change or verify the s
 
 Update this pin only after resolving the whole diff in scope. Keep earlier sync evidence in Git history, not in another Markdown log.
 
+Skills follows the official Agent Skills format, not Agent Stuff's Pi-specific hidden-skill policy.
+
 **Last check:** Compared `6e908bf5..9f34278b` for implementation changes. Gemini routes through the usual Google provider. Live Hydrogen passed a native developer update and signed tool continuation. The Grok fixture verified automatic web search and image generation on subscription requests, without X search. The portable tool-contract pass also checked empty-call discovery, native schemas and four execution runtimes. `bun run check` passed 28 tests and 37 package checks.
 
 ## Durable 1.8 alignment

@@ -1,6 +1,5 @@
 // Adapted from pi-better-skills-tool at b2006db9. MIT, Copyright (c) 2026 Igor Warzocha.
 import { isWithin, relative, SkillFiles } from "./files.ts";
-import { discoverHiddenSkills, visitSkillMetadata } from "./hidden-skills.ts";
 import { parseSkillDocument, validateSkill } from "./skill-document.ts";
 
 export interface LoadedSkill {
@@ -8,7 +7,6 @@ export interface LoadedSkill {
 	description: string;
 	filePath: string;
 	baseDir: string;
-	disableModelInvocation?: boolean;
 	sourceInfo?: { scope?: string };
 }
 
@@ -34,25 +32,18 @@ export interface CatalogSkill {
 	body?: string;
 }
 
-interface DirectoryCatalog {
-	skills: CatalogSkill[];
-	hiddenNames: Set<string>;
-}
-
 async function loadSkill(
 	files: SkillFiles,
 	directory: string,
 	packageName: string,
 	category: string | undefined,
-	hiddenPaths: ReadonlySet<string>,
-): Promise<CatalogSkill | null | undefined> {
+): Promise<CatalogSkill | undefined> {
 	const path = await files.join(directory, "SKILL.md");
 	if (!(await files.exists(path))) return undefined;
-	if (hiddenPaths.has(path)) return null;
 	const content = await files.text(path);
 	const document = parseSkillDocument(content, packageName);
 	const skill = {
-		name: document.frontmatter.name || packageName.split("/").at(-1) || "",
+		name: document.frontmatter.name ?? "",
 		description: document.frontmatter.description ?? "",
 		packageName,
 		category,
@@ -60,7 +51,7 @@ async function loadSkill(
 		path,
 		body: document.body,
 	};
-	validateSkill(skill);
+	validateSkill(skill, packageName.split("/").at(-1));
 	return skill;
 }
 
@@ -79,23 +70,15 @@ function sortSkills(skills: CatalogSkill[]): CatalogSkill[] {
 async function discoverDirectoryCatalog(
 	files: SkillFiles,
 	root: string,
-): Promise<DirectoryCatalog> {
-	if (!(await files.exists(root)))
-		return { skills: [], hiddenNames: new Set() };
-	const hidden = await discoverHiddenSkills(files, root);
+): Promise<CatalogSkill[]> {
+	if (!(await files.exists(root))) return [];
 	const skills: CatalogSkill[] = [];
 	for (const entry of await files.entries(root)) {
 		const directory = await files.join(root, entry.name);
 		if ((await files.kind(entry, directory)) !== "directory") continue;
-		const direct = await loadSkill(
-			files,
-			directory,
-			entry.name,
-			undefined,
-			hidden.paths,
-		);
-		if (direct !== undefined) {
-			if (direct) skills.push(direct);
+		const direct = await loadSkill(files, directory, entry.name, undefined);
+		if (direct) {
+			skills.push(direct);
 			continue;
 		}
 		if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name))
@@ -110,7 +93,6 @@ async function discoverDirectoryCatalog(
 				childDirectory,
 				`${entry.name}/${child.name}`,
 				entry.name,
-				hidden.paths,
 			);
 			if (skill) skills.push(skill);
 		}
@@ -124,15 +106,37 @@ async function discoverDirectoryCatalog(
 			);
 		names.set(skill.name, skill.packageName);
 	}
-	return { skills: sortSkills(skills), hiddenNames: hidden.names };
+	return sortSkills(skills);
+}
+
+async function discoverProjectCatalog(files: SkillFiles, root: string) {
+	const skills: CatalogSkill[] = [];
+	const visited = new Set<string>();
+	async function visit(directory: string, folder: string) {
+		const canonical = await files.canonical(directory);
+		if (visited.has(canonical)) return;
+		visited.add(canonical);
+		const skill = await loadSkill(files, directory, folder, "session");
+		if (skill) {
+			skills.push(skill);
+			return;
+		}
+		for (const entry of await files.entries(directory)) {
+			if (entry.name === "node_modules") continue;
+			const path = await files.join(directory, entry.name);
+			if ((await files.kind(entry, path)) === "directory")
+				await visit(path, entry.name);
+		}
+	}
+	await visit(root, "skills");
+	return skills;
 }
 
 export async function discoverSkills(
 	files: SkillFiles,
 	root: string,
 ): Promise<CatalogSkill[]> {
-	return (await discoverDirectoryCatalog(files, await files.absolute(root)))
-		.skills;
+	return discoverDirectoryCatalog(files, await files.absolute(root));
 }
 
 export async function discoverVisibleSkills(
@@ -157,7 +161,6 @@ export async function discoverVisibleSkills(
 	if (options.loadedSkills?.length) {
 		const skills: CatalogSkill[] = [];
 		for (const loaded of options.loadedSkills) {
-			if (loaded.disableModelInvocation) continue;
 			const directory = await files.absolute(loaded.baseDir);
 			const path = await files.absolute(loaded.filePath);
 			if (userAgentsRoot && isWithin(userAgentsRoot, path)) continue;
@@ -195,10 +198,8 @@ export async function discoverVisibleSkills(
 		skills.push(skill);
 	}
 	if (sessionRoot) {
-		const session = await discoverDirectoryCatalog(files, sessionRoot);
-		for (const skill of session.skills)
+		for (const skill of await discoverDirectoryCatalog(files, sessionRoot))
 			await add({ ...skill, category: "session" });
-		for (const name of session.hiddenNames) names.add(name);
 	}
 	if (cwd) {
 		const roots: string[] = [];
@@ -219,27 +220,12 @@ export async function discoverVisibleSkills(
 				!(await files.exists(root))
 			)
 				continue;
-			const found: CatalogSkill[] = [];
-			await visitSkillMetadata(files, root, (meta) => {
-				if (meta.hidden) {
-					names.add(meta.name);
-					return;
-				}
-				found.push({
-					name: meta.name,
-					description: meta.description,
-					path: meta.path,
-					directory: meta.directory,
-					category: "session",
-					packageName: meta.name,
-				});
-			});
-			for (const skill of found) await add(skill);
+			for (const skill of await discoverProjectCatalog(files, root))
+				await add(skill);
 		}
 	}
 	if (globalRoot)
-		for (const skill of (await discoverDirectoryCatalog(files, globalRoot))
-			.skills)
+		for (const skill of await discoverDirectoryCatalog(files, globalRoot))
 			await add(skill);
 	return sortSkills(skills);
 }
