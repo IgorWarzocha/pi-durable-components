@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { withAbortSignal } from "@earendil-works/chord/context";
 import type { FetchFunction } from "@earendil-works/pi-ai";
 import {
 	AgentDoc,
@@ -208,15 +209,9 @@ export function createGuardian(options: GuardianOptions = {}) {
 					if (!enabled) return;
 					if (configError) return { block: configError };
 					const controller = new AbortController();
-					const invocationSignal =
-						"signal" in api && api.signal instanceof AbortSignal
-							? api.signal
-							: undefined;
-					const signal = AbortSignal.any(
-						[controller.signal, context.abortSignal, invocationSignal].filter(
-							(value): value is AbortSignal => value !== undefined,
-						),
-					);
+					const signal =
+						withAbortSignal(controller.signal, context).abortSignal ??
+						controller.signal;
 					active.add(controller);
 					const version = revision;
 					try {
