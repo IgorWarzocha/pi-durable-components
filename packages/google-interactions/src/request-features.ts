@@ -9,8 +9,8 @@ import { createMediaCache, object } from "./media.ts";
 import type { MediaTarget } from "./transcript.ts";
 
 export interface GoogleSearchGrounding {
-	/** Off unless the host enables grounding for this conversation. */
-	enabled(conversation: ConversationId): boolean;
+	/** Limit link publication to conversations with a grounding UI. */
+	enabled?(conversation: ConversationId): boolean;
 	/** Replace or aggregate these bounded plain-text links in the host's current run UI. */
 	publish(conversation: ConversationId, links: GroundingLinks): void;
 }
@@ -39,7 +39,7 @@ export function createRequestFeatures(
 					const input = body["input"];
 					if (!Array.isArray(input)) return;
 					// The catalog model still says GenerateContent. Only this instance's
-					// tracked Interactions input authorizes attachments and grounding.
+					// tracked Interactions input authorizes attachments and link publication.
 					const features = requests.get(input);
 					if (!features) return;
 					requests.delete(input);
@@ -56,17 +56,13 @@ export function createRequestFeatures(
 							);
 						}
 					}
-					if (!features.offerSearch || !search?.enabled(conversationId)) return;
+					if (
+						!features.offerSearch ||
+						!search ||
+						search.enabled?.(conversationId) === false
+					)
+						return;
 					features.publish = (links) => search.publish(conversationId, links);
-					return {
-						payload: {
-							...body,
-							tools: [
-								...(Array.isArray(body["tools"]) ? body["tools"] : []),
-								{ type: "google_search" },
-							],
-						},
-					};
 				},
 			}),
 		],

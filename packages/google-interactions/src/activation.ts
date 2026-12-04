@@ -15,7 +15,8 @@ export const googleSearchGrounding = defineCapability<GoogleSearchGrounding>(
 	"howaboua.google-interactions.search.v1",
 	(value): value is GoogleSearchGrounding =>
 		isCapabilityObject(value) &&
-		typeof value["enabled"] === "function" &&
+		(value["enabled"] === undefined ||
+			typeof value["enabled"] === "function") &&
 		typeof value["publish"] === "function",
 );
 

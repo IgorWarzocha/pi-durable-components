@@ -92,12 +92,10 @@ export function createInteractionsApi(
 					"Gemini Interactions does not support deferred generation",
 				);
 			const { mediaTargets, transcript } = convertTranscript(model, context);
-			const request = buildParams(model, transcript, options);
-			const scoped = features.track(
-				request.input,
-				mediaTargets,
-				options.toolChoice === undefined || options.toolChoice === "auto",
-			);
+			const offerSearch =
+				options.toolChoice === undefined || options.toolChoice === "auto";
+			const request = buildParams(model, transcript, options, offerSearch);
+			const scoped = features.track(request.input, mediaTargets, offerSearch);
 			const payload = await options.onPayload?.(request, model);
 			const body = record(payload === undefined ? request : payload);
 			if (
@@ -219,6 +217,7 @@ function buildParams(
 	model: InteractionModel,
 	transcript: ReturnType<typeof convertTranscript>["transcript"],
 	options: GoogleOptions,
+	offerSearch: boolean,
 ) {
 	const toolChoice = options.toolChoice;
 	if (
@@ -233,6 +232,9 @@ function buildParams(
 	return {
 		model: model.id,
 		...transcript,
+		...(offerSearch && {
+			tools: [...(transcript.tools ?? []), { type: "google_search" }],
+		}),
 		stream: true,
 		store: false,
 		generation_config: {
