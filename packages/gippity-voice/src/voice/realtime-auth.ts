@@ -24,7 +24,7 @@ export async function resolvePublicRealtimeAuth(
 	models: Models,
 	name: string,
 	signal: AbortSignal,
-	access: PublicRealtimeAccess,
+	access?: PublicRealtimeAccess,
 ): Promise<CodexVoiceAuth> {
 	if (!normalizeVoiceApiProvider(name))
 		throw new Error(
@@ -101,7 +101,7 @@ export async function resolvePublicRealtimeAuth(
 		headers,
 		baseUrl: url.href.replace(/\/+$/, ""),
 		officialCodex: false,
-		realtime: access,
+		...(access ? { realtime: access } : {}),
 		...(auth.env ? { env: auth.env } : {}),
 	};
 }

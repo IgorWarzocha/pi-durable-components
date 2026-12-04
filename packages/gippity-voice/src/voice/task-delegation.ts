@@ -19,6 +19,7 @@ const SYSTEM_PROMPT =
 export async function rewriteTaskDelegation(
 	models: Models,
 	voice: {
+		model: string;
 		taskDelegationModel: string;
 		taskDelegationReasoning:
 			| "off"
@@ -36,7 +37,9 @@ export async function rewriteTaskDelegation(
 ): Promise<PreparedVoiceTask> {
 	const selected =
 		voice.taskDelegationModel === "default"
-			? "openai-codex/gpt-6-luna"
+			? voice.model === "api-live-1.1"
+				? "current"
+				: "openai-codex/gpt-6-luna"
 			: voice.taskDelegationModel;
 	const ref =
 		selected === "current" ? currentModel : voiceModelReference(selected);

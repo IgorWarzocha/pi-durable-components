@@ -1,5 +1,11 @@
 # Functionality parity
 
+## Extension sync at `5d8a411e`
+
+Compared the source package inventory and the implementation diff from `e1730759` to `5d8a411e`. Outside Live Voice, the portable code changes in that interval were Agent Comms' Board summary accounting, Guardian, Imagegen, Suggestions and the new Google Interactions extension. Their native owners and checks are recorded below. Pet's previously missed desktop shell and authoring workflow are also carried. The remaining package revisions in the interval were manifests, distribution changes or the excluded Pi Codex Conversion, Codex provider, wire and Shepherdr work. The earlier component table records pre-existing implementations and host boundaries; this is not a claim that every Pi application runs in Durable.
+
+GipPity now routes GPT Live separately from Codex Live and Realtime. A loopback HTTP service and a protocol-8 helper process exercised JSON SDP setup at `/live/sessions`, server-confirmed readiness, a repeated client delegation admitted once, and close confirmation before helper teardown. A Grok call with a real Durable conversation watch and loopback WebSocket published context only after successful setup, suppressed the duplicate on reconnect and serialized two browser playback drains before hangup. Neither probe used a paid provider or physical audio.
+
 ## Agent Stuff voice updates through `2408d756`
 
 The optional host voice-usage grant reports context-summary calls for all three providers, plus GipPity task preparation and OpenAI Realtime and token-metered transcription. Usage follows the originating conversation and voice task, including unusable model replies. Realtime and ASR events are deduplicated per peer and counted without an audio price estimate. Delegated Durable turns are not counted again.

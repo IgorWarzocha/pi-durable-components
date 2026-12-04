@@ -71,7 +71,7 @@ Save a scope with `replaceOverride({ scope, value, expectedRevision })`. A `null
 
 Use a stable, unique `instanceName` for each component when installing more than one GipPity instance in the same registry. Each instance binds to one conversation. `providerEnv` supplies explicit proxy settings such as `https_proxy` and `no_proxy`. Ambient process proxy variables are not consulted.
 
-`voice.model` selects `codex-live-1.1`, `realtime-2.1` or `realtime-2.1-mini`. Public Realtime uses `voice.apiProvider`, `realtimeVoice` and `realtimeAlternateVoice`. Its optional `webSearch` uses the selected ordinary `web_run` registration. Codex Live prepares delegated work with `taskDelegationModel`, defaulting to `openai-codex/gpt-6-luna`, and `taskDelegationReasoning`, defaulting to `low`. Preparation failure leaves the request unsent and reports it. Dictation remains a separate Codex OAuth connection regardless of voice model.
+`voice.model` selects `codex-live-1.1`, `api-live-1.1`, `realtime-2.1` or `realtime-2.1-mini`. Public Realtime uses `voice.apiProvider`, `realtimeVoice` and `realtimeAlternateVoice`. Its optional `webSearch` uses the selected ordinary `web_run` registration. Codex Live prepares delegated work with `taskDelegationModel`, defaulting to `openai-codex/gpt-6-luna`, and `taskDelegationReasoning`, defaulting to `low`. GPT Live (`api-live-1.1`) uses the selected API provider and Realtime voices, but connects to the Live Sessions endpoint. Its default delegation model is the current conversation model; it does not offer local tools or Realtime web search to the voice model. Preparation failure leaves the request unsent and reports it. Dictation remains a separate Codex OAuth connection regardless of voice model.
 
 ## Context, LAN and handoff
 

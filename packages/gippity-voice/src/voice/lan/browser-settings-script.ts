@@ -25,7 +25,9 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     select.value = current;
   };
   const updateProvider = () => {
-    const apiModel = form.elements.namedItem('model').value !== 'codex-live-1.1';
+    const model = form.elements.namedItem('model').value; const apiModel = model !== 'codex-live-1.1';
+    for (const element of form.querySelectorAll('[data-delegation]')) element.hidden = !model.endsWith('live-1.1');
+    for (const element of form.querySelectorAll('[data-search]')) element.hidden = !model.startsWith('realtime-');
     for (const element of form.querySelectorAll('[data-codex-voice]')) element.hidden = apiModel;
     for (const element of form.querySelectorAll('[data-realtime-voice]')) element.hidden = !apiModel;
     document.querySelector('#setting-model-requirement').textContent = apiModel
@@ -35,7 +37,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
   form.elements.namedItem('model').addEventListener('change', updateProvider);
   const display = (data) => {
     const modelLabel = (model) => model === 'realtime-2.1' ? 'GPT-Realtime-2.1 (API)'
-      : model === 'realtime-2.1-mini' ? 'GPT-Realtime-2.1 Mini (API)' : 'Codex Live (OAuth)';
+      : model === 'realtime-2.1-mini' ? 'GPT-Realtime-2.1 Mini (API)' : model === 'api-live-1.1' ? 'GPT Live (API)' : 'Codex Live (OAuth)';
     fillSelect('model', data.voiceModels.map((model) => ({value:model, label:modelLabel(model)})), data.config.model);
     form.elements.namedItem('apiProvider').value = data.config.apiProvider;
     fillSelect('realtimeVoice', data.realtimeVoices.map((voice) => ({value:voice, label:voice})), data.config.realtimeVoice);
@@ -91,16 +93,18 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       contextModel:form.elements.namedItem('contextModel').value,
       contextReasoning:form.elements.namedItem('contextReasoning').value,
     };
-    if (patch.model === 'codex-live-1.1') {
+    if (patch.model.endsWith('live-1.1')) {
       patch.taskDelegationModel = form.elements.namedItem('taskDelegationModel').value;
       patch.taskDelegationReasoning = form.elements.namedItem('taskDelegationReasoning').value;
+    }
+    if (patch.model === 'codex-live-1.1') {
       patch.v3Voice = form.elements.namedItem('v3Voice').value;
       patch.v3AlternateVoice = form.elements.namedItem('v3AlternateVoice').value;
     } else {
       patch.realtimeVoice = form.elements.namedItem('realtimeVoice').value;
       patch.realtimeAlternateVoice = form.elements.namedItem('realtimeAlternateVoice').value;
       patch.apiProvider = form.elements.namedItem('apiProvider').value;
-      patch.webSearch = form.elements.namedItem('webSearch').checked;
+      if (patch.model.startsWith('realtime-')) patch.webSearch = form.elements.namedItem('webSearch').checked;
     }
     for (const key of switches) patch[key] = form.elements.namedItem(key).checked;
     setBusy(true);

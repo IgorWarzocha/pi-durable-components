@@ -60,6 +60,8 @@ export class VoiceCall {
 	private conversation: Conversation | undefined;
 	private observedEntry: EntryId | undefined;
 	private generationKey = "";
+	private lastReportedContext = "";
+	private playbackDrain = Promise.resolve();
 	private muted = false;
 	private busy = false;
 	private ending = 0;
@@ -122,8 +124,6 @@ export class VoiceCall {
 		}
 		this.options.status("summarizing");
 		const summary = await this.options.prepareContext();
-		if (summary)
-			this.options.append("grok-realtime-context", { text: summary });
 		this.options.status("connecting");
 		const connection = await resolveConnection(
 			runtime.models,
@@ -193,6 +193,8 @@ export class VoiceCall {
 			this.options.instructions,
 			Boolean(arrival),
 		);
+		this.signal.throwIfAborted();
+		this.reportContext(prepared.summary);
 		if (arrival)
 			this.session.context(
 				"The caller has just been put through to this conversation. Greet them briefly with a distinct welcome; do not recap prior work or start an agent task.",
@@ -200,6 +202,20 @@ export class VoiceCall {
 		this.options.append("grok-realtime-lifecycle", { state: "started" });
 	}
 
+	private reportContext(text: string) {
+		if (!text || this.lastReportedContext === text) return;
+		this.options.append("grok-realtime-context", { text });
+		this.lastReportedContext = text;
+	}
+	private drainPlayback() {
+		const generation = this.playback;
+		const pending = this.playbackDrain.then(() => {
+			if (generation === this.playback && !this.signal.aborted && !this.closed)
+				return this.options.audio.drain();
+		});
+		this.playbackDrain = pending.catch(() => {});
+		return pending;
+	}
 	private createSession(): GrokSession {
 		const { runtime, context, audio } = this.options;
 		return new GrokSession(
@@ -209,7 +225,7 @@ export class VoiceCall {
 				},
 				audioDone: async (responseId) => {
 					const generation = this.playback;
-					await audio.drain();
+					await this.drainPlayback();
 					this.options.append("grok-realtime-diagnostic", {
 						type:
 							generation === this.playback && !this.closed
@@ -373,7 +389,7 @@ export class VoiceCall {
 						try {
 							const summary = await this.options.prepareContext();
 							if (!this.closed && summary) {
-								this.options.append("grok-realtime-context", { text: summary });
+								this.reportContext(summary);
 								this.session.context(
 									`Updated continuity summary after compaction, background only:\n${summary}`,
 									false,
@@ -483,6 +499,8 @@ export class VoiceCall {
 				this.options.instructions,
 				true,
 			);
+			this.signal.throwIfAborted();
+			this.reportContext(summary);
 		} catch (failure) {
 			if (!this.closed && !this.signal.aborted)
 				this.options.failed(
@@ -496,7 +514,7 @@ export class VoiceCall {
 		const generation = ++this.ending;
 		this.options.status("ending");
 		try {
-			await this.options.audio.drain();
+			await this.drainPlayback();
 		} catch (error) {
 			this.options.runtime.report(error);
 		}

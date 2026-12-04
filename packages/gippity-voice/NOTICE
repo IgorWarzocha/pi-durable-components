@@ -29,3 +29,6 @@ c3be43a82223deb3cbe08a240cfd9c9ef3bbd095.
 
 Voice usage reporting and exact model selection follow pi-live-voice at
 howaboua-agent-stuff revisions f67ca3f0 and 43e49eca (MIT, Igor Warzocha).
+
+The GPT Live Sessions transport, transcript intervals, client delegation and close
+confirmation adapt pi-live-voice at 5d8a411e (MIT, Igor Warzocha).

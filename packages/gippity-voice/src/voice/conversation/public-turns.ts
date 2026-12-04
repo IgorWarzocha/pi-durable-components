@@ -72,13 +72,16 @@ export class PublicRealtimeTurns {
 	private readonly peer: CodexRealtimePeer;
 	private readonly isActive: () => boolean;
 	private readonly onFailure: (error: Error) => void;
+	private readonly onOutputChanged: () => void;
 	constructor(
 		callbacks: CodexConversationCallbacks,
 		peer: CodexRealtimePeer,
 		isActive: () => boolean,
 		onFailure: (error: Error) => void,
+		onOutputChanged: () => void,
 	) {
 		this.callbacks = callbacks;
+		this.onOutputChanged = onOutputChanged;
 		this.peer = peer;
 		this.isActive = isActive;
 		this.onFailure = onFailure;
@@ -103,6 +106,9 @@ export class PublicRealtimeTurns {
 	}
 	configure(access: PublicRealtimeAccess): void {
 		this.access = access;
+	}
+	get hasQueuedResponse() {
+		return this.awaitingResponse || this.continuation || this.pendingTools > 0;
 	}
 	get hasPendingInput(): boolean {
 		return this.speech;
@@ -318,6 +324,7 @@ export class PublicRealtimeTurns {
 		});
 		if (continueResponse) this.continuation = true;
 		this.schedule();
+		this.onOutputChanged();
 	}
 	private send(event: unknown): void {
 		try {

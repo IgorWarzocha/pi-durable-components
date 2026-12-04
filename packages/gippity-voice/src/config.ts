@@ -13,6 +13,7 @@ export function normalizeVoiceApiProvider(value: unknown): string | undefined {
 
 export const GIPPITY_VOICE_MODELS = [
 	"codex-live-1.1",
+	"api-live-1.1",
 	"realtime-2.1",
 	"realtime-2.1-mini",
 ] as const;

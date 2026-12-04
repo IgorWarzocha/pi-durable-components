@@ -406,11 +406,11 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		const wasRealtime = Boolean(session);
 		startEpoch += 1;
 		if (finishAcceptedWork) {
-			await session?.close(true);
+			await session?.close(true).catch(report);
 			await delegations.flushAccepted();
 		} else delegations.cancelHeld();
 		startAbort?.abort();
-		await session?.close();
+		await session?.close().catch(report);
 		await dictation?.close();
 		await transferred?.stop();
 		transferred = undefined;
@@ -778,7 +778,13 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						runtime.models,
 						settings.voice.apiProvider,
 						signal,
-						createRealtimeAccess(selected, settings.voice.webSearch, execute),
+						settings.voice.model === "api-live-1.1"
+							? undefined
+							: createRealtimeAccess(
+									selected,
+									settings.voice.webSearch,
+									execute,
+								),
 					);
 		if (options.providerEnv) auth.env = { ...auth.env, ...options.providerEnv };
 		return auth;
@@ -833,7 +839,9 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						settings.voice,
 						turn,
 						signal,
-						settings.voice.taskDelegationModel === "current"
+						settings.voice.taskDelegationModel === "current" ||
+							(settings.voice.taskDelegationModel === "default" &&
+								settings.voice.model === "api-live-1.1")
 							? (await runtime.agent(withAbortSignal(signal, context))).model
 							: undefined,
 						voiceCompletionUsage(
@@ -880,7 +888,13 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					report(error);
 					void enqueue(async () => {
 						if (session !== current) return;
-						await current.close();
+						try {
+							await current.close();
+						} catch (error) {
+							report(error);
+							await stopSession();
+							return;
+						}
 						session = undefined;
 						if (
 							!settings.voice.autoResumeRealtime ||
@@ -908,7 +922,11 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				},
 			},
 			peer,
-			settings.voice.model !== "codex-live-1.1",
+			settings.voice.model === "api-live-1.1"
+				? "api-live"
+				: settings.voice.model === "codex-live-1.1"
+					? "codex"
+					: "realtime",
 		);
 		session = current;
 		activeCallId = callId;
@@ -1038,7 +1056,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				runtimeContext!,
 			);
 			const prepared = await prepareSummary(refreshSignal, settings, true);
-			if (prepared) await previous.waitForInput(refreshSignal);
+			if (prepared) await previous.waitForRefreshBoundary(refreshSignal);
 			const latest = await requireRuntime().conversation.context(
 				runtimeContext!,
 			);
@@ -1061,7 +1079,12 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						},
 					],
 				});
-			await previous.close();
+			try {
+				await previous.close();
+			} catch (error) {
+				await stopSession();
+				throw error;
+			}
 			session = undefined;
 			try {
 				// Once the old call closes, finish replacement unless voice itself stops.
@@ -1934,7 +1957,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					stop: () =>
 						enqueue(async () => {
 							if (handoffLink !== link) return;
-							await session?.close();
+							await session?.close().catch(report);
 							session = undefined;
 							activeCallId = undefined;
 							publish({ type: "status", status: "idle" });

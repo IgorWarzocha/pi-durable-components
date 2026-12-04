@@ -11,6 +11,7 @@ export const TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
 export function realtimeRequestModel(
 	model: GippityControlConfig["voice"]["model"],
 ): string {
+	if (model === "api-live-1.1") return "gpt-live-1.1";
 	return model === "realtime-2.1-mini"
 		? "gpt-realtime-2.1-mini"
 		: "gpt-realtime-2.1";

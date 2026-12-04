@@ -17,3 +17,6 @@ src/audio/rust/Cargo.lock. See src/audio/PROVENANCE.md.
 
 Voice usage reporting and exact model selection follow pi-live-voice at
 howaboua-agent-stuff revisions f67ca3f0 and 43e49eca (MIT, Igor Warzocha).
+
+Context reporting and serialized playback drains adapt pi-live-voice
+at 43e49eca (MIT, Igor Warzocha).

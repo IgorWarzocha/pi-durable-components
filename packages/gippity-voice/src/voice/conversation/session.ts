@@ -5,10 +5,13 @@ import type { CodexVoiceAuth } from "../auth.ts";
 import { CANCELLED, interruptible } from "../cancellation.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
 import type { RealtimeVoiceTurn } from "../turns.ts";
+import { ApiLiveSessionHandshake } from "./api-live-session-handshake.ts";
+import { ApiLiveTurns } from "./api-live-turns.ts";
 import { ConversationSetup } from "./connection.ts";
 import type { PreparedVoiceTask } from "./end-call.ts";
 import { type RealtimePiInputBehavior } from "./handoff.ts";
 import type { CodexRealtimePeer, CodexRealtimePeerEvent } from "./peer.ts";
+import { PlaybackSettlement } from "./playback-settlement.ts";
 import { PublicRealtimeTurns } from "./public-turns.ts";
 import { ConversationTurns } from "./turn-events.ts";
 import {
@@ -42,14 +45,19 @@ export class CodexRealtimeConversation {
 	private readonly callbacks: CodexConversationCallbacks;
 	private readonly setup: ConversationSetup;
 	private readonly peer: CodexRealtimePeer;
-	private readonly turns: ConversationTurns | PublicRealtimeTurns;
+	private readonly turns:
+		| ConversationTurns
+		| PublicRealtimeTurns
+		| ApiLiveTurns;
+	private readonly apiLive?: ApiLiveSessionHandshake;
+	private readonly playback: PlaybackSettlement;
 	private state: ConversationState = "idle";
 	private closePromise: Promise<void> | undefined;
 	private inputMuted = false;
 	finishingAcceptedWork = false;
 	private ending = false;
 	private endAfterResult: { id: string; active: boolean } | undefined;
-	private completedOutputs = 0;
+
 	private endingOutput = 0;
 	private readonly closing = new AbortController();
 	private established = false;
@@ -58,7 +66,7 @@ export class CodexRealtimeConversation {
 	constructor(
 		callbacks: CodexConversationCallbacks,
 		peer: CodexRealtimePeer,
-		publicRealtime = false,
+		protocol: "api-live" | "codex" | "realtime" = "codex",
 	) {
 		this.callbacks = callbacks;
 		this.peer = peer;
@@ -72,25 +80,55 @@ export class CodexRealtimeConversation {
 			},
 			(status) => this.callbacks.onStatus(status),
 		);
-		const Turns = publicRealtime ? PublicRealtimeTurns : ConversationTurns;
-		this.turns = new Turns(
-			{
-				...callbacks,
-				onEndCall: (finalOutputObserved = false, resultDelegationId) => {
-					if (resultDelegationId) {
-						this.endAfterResult = { id: resultDelegationId, active: false };
-						this.turns.sendContext(
-							{ type: "session" },
-							"commentary",
-							"The user wants the requested answer before ending the call. When its result arrives, speak the answer and a brief farewell.",
-						);
-					} else this.beginEnding(finalOutputObserved);
-				},
+		if (protocol === "api-live")
+			this.apiLive = new ApiLiveSessionHandshake(peer);
+		const active = () => this.state === "active";
+		const fail = (error: Error) => this.fail(error);
+		this.playback = new PlaybackSettlement(peer, {
+			isActive: active,
+			isEnding: () => this.ending,
+			hasPendingOutput: (queued) =>
+				this.turns.speakableResponsePending ||
+				(queued &&
+					this.turns instanceof PublicRealtimeTurns &&
+					this.turns.hasQueuedResponse),
+		});
+		const turnCallbacks: CodexConversationCallbacks = {
+			...callbacks,
+			onEndCall: (finalOutputObserved = false, resultDelegationId) => {
+				if (resultDelegationId) {
+					this.endAfterResult = { id: resultDelegationId, active: false };
+					this.turns.sendContext(
+						{ type: "session" },
+						"commentary",
+						"The user wants the requested answer before ending the call. When its result arrives, speak the answer and a brief farewell.",
+					);
+				} else this.beginEnding(finalOutputObserved);
 			},
-			peer,
-			() => this.state === "active",
-			(error) => this.fail(error),
-		);
+		};
+		this.turns =
+			protocol === "api-live"
+				? new ApiLiveTurns(turnCallbacks, peer, active, fail, {
+						onInputStarted: () => {
+							this.ending = false;
+							this.endAfterResult = undefined;
+							this.playback.recheck();
+						},
+						onInputChanged: () => {
+							this.inputChanged.resolve();
+							this.inputChanged = deferred<void>();
+						},
+						onOutputChanged: () => this.playback.recheck(),
+						onOutputFinished: () => {
+							this.playback.recordOutputFinished();
+							this.playback.recheck();
+						},
+					})
+				: protocol === "realtime"
+					? new PublicRealtimeTurns(turnCallbacks, peer, active, fail, () =>
+							this.playback.recheck(),
+						)
+					: new ConversationTurns(turnCallbacks, peer, active, fail);
 		this.peer.onEvent((event) => this.handlePeerEvent(event));
 		this.peer.onExit((error) => this.drop(error));
 	}
@@ -125,7 +163,7 @@ export class CodexRealtimeConversation {
 
 	greet(contextual: boolean, arrival = false): void {
 		if (this.state !== "active") return;
-		this.appendSpeakableContext(
+		this.appendInstruction(
 			arrival
 				? "The user has just arrived from another session by voice. Give a short, distinctive arrival greeting that makes the switch clear and naturally acknowledges this session's topic or state. Do not repeat the continuity summary or start a task. Then wait for them to speak."
 				: contextual
@@ -145,7 +183,11 @@ export class CodexRealtimeConversation {
 			reason === "overflow"
 				? "The conversation exceeded its context limit. Context is being condensed and the interrupted work will resume automatically. Briefly tell the caller in your own words."
 				: "Conversation context is being condensed. Briefly tell the caller in your own words.";
-		this.appendSpeakableContext(prompt);
+		this.appendInstruction(prompt);
+	}
+	private appendInstruction(text: string) {
+		if (this.turns instanceof ApiLiveTurns) this.turns.sendInstructions(text);
+		else this.appendSpeakableContext(text);
 	}
 
 	private appendSpeakableContext(text: string): void {
@@ -241,7 +283,8 @@ export class CodexRealtimeConversation {
 		if (this.ending) return;
 		this.endAfterResult = undefined;
 		this.ending = true;
-		this.endingOutput = this.completedOutputs + (finalOutputObserved ? 0 : 1);
+		this.endingOutput =
+			this.playback.completedOutputs + (finalOutputObserved ? 0 : 1);
 		this.turns.handoff.clear();
 		this.callbacks.onEndCall?.();
 	}
@@ -257,50 +300,14 @@ export class CodexRealtimeConversation {
 	/** Require the closing response observed since delegation, not an initially idle call. */
 	async waitForFinalPlayback(): Promise<void> {
 		await this.waitForPlaybackEnd(this.closing.signal, this.endingOutput);
+		if (!this.ending) throw new Error("Call ending interrupted by new speech");
+		await this.apiLive?.finalize();
 		await this.peer.finishPlayback?.(this.closing.signal);
 	}
 
 	/** Quiet peer activity is best-effort: the helper has no speaker-drain acknowledgement. */
 	waitForPlaybackEnd(signal: AbortSignal, minimumOutputs = 0): Promise<void> {
-		signal.throwIfAborted();
-		return new Promise((resolve, reject) => {
-			let quiet: ReturnType<typeof setTimeout> | undefined;
-			const finish = (error?: Error) => {
-				clearTimeout(timeout);
-				clearTimeout(quiet);
-				removeEvent();
-				removeExit();
-				signal.removeEventListener("abort", aborted);
-				if (error) reject(error);
-				else resolve();
-			};
-			const check = () => {
-				clearTimeout(quiet);
-				if (minimumOutputs && !this.ending) {
-					finish(new Error("Call ending interrupted by new speech"));
-					return;
-				}
-				if (this.state !== "active") {
-					finish(new Error("The voice call closed before playback finished"));
-					return;
-				}
-				if (
-					this.completedOutputs >= minimumOutputs &&
-					!this.turns.speakableResponsePending
-				)
-					quiet = setTimeout(() => finish(), 500);
-			};
-			const aborted = () => finish(new Error("Playback wait cancelled"));
-			const timeout = setTimeout(
-				() =>
-					finish(new Error("Voice output did not finish within 30 seconds")),
-				30_000,
-			);
-			const removeEvent = this.peer.onEvent(check);
-			const removeExit = this.peer.onExit(finish);
-			signal.addEventListener("abort", aborted, { once: true });
-			check();
-		});
+		return this.playback.waitForEnd(signal, { minimumOutputs });
 	}
 
 	async close(finishAcceptedWork = false): Promise<void> {
@@ -309,8 +316,17 @@ export class CodexRealtimeConversation {
 		return this.closePromise;
 	}
 
+	waitForRefreshBoundary(signal: AbortSignal) {
+		return this.playback.waitForRefresh(signal, {
+			nextChange: () => this.inputChanged.promise,
+			waitUntilSettled: (s) => this.waitForInput(s),
+		});
+	}
 	async waitForDelegations(signal: AbortSignal): Promise<void> {
-		if (this.turns instanceof ConversationTurns)
+		if (
+			this.turns instanceof ConversationTurns ||
+			this.turns instanceof ApiLiveTurns
+		)
 			await this.turns.waitForDelegations(signal);
 	}
 	async waitForInput(signal: AbortSignal): Promise<void> {
@@ -337,9 +353,12 @@ export class CodexRealtimeConversation {
 		this.inputMuted = false;
 		this.setup.finish();
 		const accepted =
-			this.finishingAcceptedWork && this.turns instanceof ConversationTurns
+			this.finishingAcceptedWork &&
+			(this.turns instanceof ConversationTurns ||
+				this.turns instanceof ApiLiveTurns)
 				? this.turns.finishDelegations()
 				: undefined;
+		await this.apiLive?.finalize();
 		await this.peer.close();
 		if (this.turns instanceof PublicRealtimeTurns)
 			await this.turns.finishTools();
@@ -347,6 +366,7 @@ export class CodexRealtimeConversation {
 			await accepted;
 			this.turns.drainConversation();
 		}
+		this.apiLive?.throwIfFailed();
 	}
 
 	private handlePeerEvent(event: CodexRealtimePeerEvent): void {
@@ -365,7 +385,11 @@ export class CodexRealtimeConversation {
 		if (event.type === "audio_diagnostics")
 			this.callbacks.onAudioDiagnostics?.(event.diagnostics);
 		if (event.type === "playback_activity") {
-			if (this.turns instanceof PublicRealtimeTurns) this.turns.audioActivity();
+			if (
+				this.turns instanceof PublicRealtimeTurns ||
+				this.turns instanceof ApiLiveTurns
+			)
+				this.turns.audioActivity();
 			else this.turns.playback.audioActivity();
 		}
 		if (event.type === "data") {
@@ -376,6 +400,16 @@ export class CodexRealtimeConversation {
 				turn?: { role?: string };
 				response?: { status?: string };
 			};
+			if (this.apiLive && message.type === "session.started") {
+				this.apiLive.markStarted();
+				this.setup.ready();
+				this.callbacks.onStatus("listening");
+			}
+			if (this.apiLive && message.type === "session.closed") {
+				if (this.apiLive.markClosed())
+					this.drop(new Error("The voice session ended. Start voice again."));
+				return;
+			}
 			if (
 				message.type === "input_audio_buffer.speech_started" ||
 				(message.type === "turn.created" && message.turn?.role === "user") ||
@@ -392,7 +426,7 @@ export class CodexRealtimeConversation {
 				(message.type === "response.done" &&
 					message.response?.status === "completed")
 			)
-				this.completedOutputs++;
+				this.playback.recordOutputFinished();
 			this.turns.receive(event.message);
 			this.inputChanged.resolve();
 			this.inputChanged = deferred<void>();
@@ -407,6 +441,7 @@ export class CodexRealtimeConversation {
 			return;
 		}
 		if (state === "ready" || state === "listening") {
+			if (this.apiLive) return;
 			this.setup.ready();
 			this.callbacks.onStatus("listening");
 		} else if (state === "connecting" || state === "connected")
@@ -438,7 +473,9 @@ export class CodexRealtimeConversation {
 		this.setup.finish();
 		if (dropped) this.callbacks.onDrop(error);
 		else this.callbacks.onError(error);
-		void this.close();
+		void this.close().catch((failure: Error) =>
+			this.callbacks.onDelegationError?.(failure),
+		);
 	}
 }
 
