@@ -27,10 +27,9 @@ The short progressive-discovery prompt section is enabled by default. Set `guida
 
 ## Commands
 
-Call with `{}` for command help and the available catalog, or supply `{ command: string }`. Explicit `help` returns the same discovery result. `list` returns only the catalog.
+Call with `{}` for usage and the available catalog, or supply `{ command: string }`.
 
 ```text
-help
 list
 list code visual
 read tooling
