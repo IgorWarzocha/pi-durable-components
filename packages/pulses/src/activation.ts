@@ -117,7 +117,6 @@ export function createComponent(
 		retention: "harness",
 		bind: ({ harness }, context) => api.bind(harness, context),
 		stopAdmission,
-		beforeClose: stopAdmission,
 		afterClose: () => api.unbind(),
 		maintain: (context) => (stopped ? undefined : api.scan(context)),
 	};

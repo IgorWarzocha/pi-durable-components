@@ -69,13 +69,27 @@ export function createPulses(options: PulsesOptions) {
 	const initialConcurrency = validateConcurrency(options.concurrency ?? 2);
 	let harness: Harness | undefined;
 	let timer: ReturnType<typeof setInterval> | undefined;
-	let accepting = false;
+	let admission: "binding" | "accepting" | "stopped" = "stopped";
+	const accepting = () => admission === "accepting";
+	function assertBinding() {
+		if (admission !== "binding")
+			throw new Error("Pulses admission has stopped");
+	}
 	let scanFlight: Promise<PulseCatalogItem[]> | undefined;
 	let unsubscribeClose: (() => void) | undefined;
 	let unsubscribeCommits: (() => void) | undefined;
 	let bindingFlight: Promise<void> | undefined;
 	let releaseScanQueued = false;
 	let pending = Promise.resolve();
+	function sealAdmission() {
+		admission = "stopped";
+		if (timer) clearInterval(timer);
+		timer = undefined;
+		unsubscribeClose?.();
+		unsubscribeClose = undefined;
+		unsubscribeCommits?.();
+		unsubscribeCommits = undefined;
+	}
 	const host = () => {
 		if (!harness) throw new Error("Bind Pulses before use");
 		return harness;
@@ -83,7 +97,7 @@ export function createPulses(options: PulsesOptions) {
 	const Run = createRunTask(host, options);
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
 		const result = pending.then(() => {
-			if (!accepting)
+			if (!accepting())
 				throw new Error("Pulses admission is not bound or has stopped");
 			return work();
 		});
@@ -127,15 +141,15 @@ export function createPulses(options: PulsesOptions) {
 			)
 		).flat();
 	}
-	const dispatch = createAdmission(host, options, Run, () => accepting);
+	const dispatch = createAdmission(host, options, Run, accepting);
 	function releaseCapacity(context: Context) {
-		if (!accepting || releaseScanQueued) return;
+		if (!accepting() || releaseScanQueued) return;
 		releaseScanQueued = true;
 		// Commit listeners cannot call Session APIs. Reconcile after adoption and any current scan.
 		queueMicrotask(() => {
 			const rescan = () => {
 				releaseScanQueued = false;
-				if (accepting) return scan(context);
+				if (accepting()) return scan(context);
 				return undefined;
 			};
 			void (scanFlight ?? Promise.resolve())
@@ -222,7 +236,7 @@ export function createPulses(options: PulsesOptions) {
 				return dispatch(definition, "manual", requestId, context);
 			});
 		if (!api || !options.withToolRunAuthorization) return run();
-		if (!accepting)
+		if (!accepting())
 			throw new Error("Pulses admission is not bound or has stopped");
 		const receipt = await rejoin();
 		if (receipt !== undefined) return receipt;
@@ -299,76 +313,56 @@ export function createPulses(options: PulsesOptions) {
 				throw new Error("Create one Pulses component per Harness");
 			if (bindingFlight) return bindingFlight;
 			harness = value;
-			accepting = true;
-			unsubscribeClose = value.subscribeClose(() => {
-				accepting = false;
-				if (timer) clearInterval(timer);
-				timer = undefined;
-				unsubscribeClose?.();
-				unsubscribeClose = undefined;
-				unsubscribeCommits?.();
-				unsubscribeCommits = undefined;
-			});
-			const commits = value.observeCommits({
-				advance(publication) {
-					if (
-						publication.changes.some(
-							(change) =>
-								change.type === "task" &&
-								change.value.kind === "howaboua.pulses.run" &&
-								change.value.state.status === "terminal",
-						)
-					)
-						releaseCapacity(context);
-				},
-				end(end) {
-					if (end.kind === "failed" && accepting) options.onError(end.error);
-				},
-			});
-			unsubscribeCommits = () => commits.detach();
-			timer = setInterval(() => {
-				void scan(context).catch(options.onError);
-			}, 300_000);
-			timer.unref?.();
-			bindingFlight = exclusive(() =>
-				host().commit(async (tx) => {
+			admission = "binding";
+			bindingFlight = (async () => {
+				unsubscribeClose = value.subscribeClose(sealAdmission);
+				await value.commit(async (tx) => {
 					await restoreMissingReferences(tx);
 					(await tx.doc(Checkpoints)).concurrency ??= initialConcurrency;
-				}, context),
-			)
-				.then(() =>
-					exclusive(async () => {
-						const definitions = await catalog(context);
-						await host().commit(
-							(tx) => reconcileSchedules(tx, definitions, Date.now()),
-							context,
-						);
-					}),
-				)
-				.then(() => {})
-				.catch((error: unknown) => {
-					accepting = false;
-					if (timer) clearInterval(timer);
-					timer = undefined;
-					unsubscribeClose?.();
-					unsubscribeClose = undefined;
-					unsubscribeCommits?.();
-					unsubscribeCommits = undefined;
-					throw error;
+				}, context);
+				assertBinding();
+				const definitions = await catalog(context);
+				assertBinding();
+				await value.commit(
+					(tx) => reconcileSchedules(tx, definitions, Date.now()),
+					context,
+				);
+				assertBinding();
+				// A resumed Harness may publish settlements during reconciliation. Bind itself never admits work.
+				const commits = value.observeCommits({
+					advance(publication) {
+						if (
+							publication.changes.some(
+								(change) =>
+									change.type === "task" &&
+									change.value.kind === Run.definition.name &&
+									change.value.state.status === "terminal",
+							)
+						)
+							releaseCapacity(context);
+					},
+					end(end) {
+						if (end.kind === "failed" && accepting())
+							options.onError(end.error);
+					},
 				});
+				unsubscribeCommits = () => commits.detach();
+				timer = setInterval(() => {
+					void scan(context).catch(options.onError);
+				}, 300_000);
+				timer.unref?.();
+				admission = "accepting";
+			})().catch((error: unknown) => {
+				sealAdmission();
+				throw error;
+			});
 			// Preserve visible errors for callers that used the original non-awaited binding API.
 			void bindingFlight.catch(options.onError);
 			return bindingFlight;
 		},
 		/** Stop new admissions and drain admission work while task bindings remain available. */
 		async stopAdmission() {
-			accepting = false;
-			unsubscribeClose?.();
-			unsubscribeClose = undefined;
-			unsubscribeCommits?.();
-			unsubscribeCommits = undefined;
-			if (timer) clearInterval(timer);
-			timer = undefined;
+			sealAdmission();
 			await pending;
 			if (bindingFlight) await bindingFlight.catch(() => {});
 		},
