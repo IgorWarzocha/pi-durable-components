@@ -13,7 +13,7 @@ import { cellTools } from "./cell-tools.ts";
 import { combineControls } from "./controls.ts";
 import { createInvocation, errorText, executionError } from "./invocation.ts";
 import { InvocationDoc, storeResult } from "./invocation-state.ts";
-import { cleanupNativeCalls } from "./native-tools.ts";
+import { cleanupOwnedToolCalls } from "./native-tools.ts";
 import { createNestedToolTask } from "./nested.ts";
 import { readToolContract } from "./tool-contract.ts";
 
@@ -215,7 +215,11 @@ export function createCellTask(
 				}
 			},
 			execute: async (_record, runtime, context) => {
-				await cleanupNativeCalls(runtime, context);
+				await cleanupOwnedToolCalls(
+					runtime,
+					context,
+					nestedTask.definition.name,
+				);
 				await runtime.commit(async (tx) => {
 					const doc = await tx.doc(InvocationDoc, runtime.taskId);
 					const error = executionError(
@@ -252,7 +256,7 @@ export function createCellTask(
 			},
 		},
 		abort: async (_record, runtime, context) => {
-			await cleanupNativeCalls(runtime, context);
+			await cleanupOwnedToolCalls(runtime, context, nestedTask.definition.name);
 			await runtime.commit(async (tx) => {
 				const doc = await tx.doc(InvocationDoc, runtime.taskId);
 				const error = executionError("aborted", "Cell was aborted");

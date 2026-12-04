@@ -10,7 +10,7 @@ import {
 import { forwardCall, forwardInvocationResult } from "./forwarding.ts";
 import { executionError, truncation } from "./invocation.ts";
 import { InvocationDoc, storeResult } from "./invocation-state.ts";
-import { cleanupNativeCalls } from "./native-tools.ts";
+import { cleanupOwnedToolCalls } from "./native-tools.ts";
 import type { Runtime } from "./nested-call.ts";
 
 /** An audit record, deliberately with no assistant or tool-result model contribution. */
@@ -25,7 +25,7 @@ export async function interrupted(
 	message: string,
 	context: Context,
 ): Promise<void> {
-	await cleanupNativeCalls(runtime, context);
+	await cleanupOwnedToolCalls(runtime, context);
 	const state = await runtime.snapshot(InvocationDoc, runtime.taskId, context);
 	const partial = state?.result ?? {};
 	const diagnostics = [...(partial.diagnostics ?? [])];

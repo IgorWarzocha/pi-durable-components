@@ -197,19 +197,24 @@ export function nativeToolCalls<I, S, R, H extends object>(
 		},
 		async finish() {
 			await Promise.allSettled(admissions);
-			await cleanupNativeCalls(runtime, withoutAbortSignal(context));
+			await cleanupOwnedToolCalls(runtime, withoutAbortSignal(context));
 		},
 	};
 }
 
-/** Custom cell callers own native nested slots too, including after recovery. */
-export async function cleanupNativeCalls<I, S, R, H extends object>(
+/** Join owned tool calls before their caller snapshots receipts and retires native slots. */
+export async function cleanupOwnedToolCalls<I, S, R, H extends object>(
 	runtime: TaskRuntime<I, S, R, H>,
 	context: Context,
+	directToolKind?: string,
 ): Promise<void> {
 	await Promise.all(
 		(await runtime.ownedTasks(context))
-			.filter((child) => child.kind === ToolTask.definition.name)
+			.filter(
+				(child) =>
+					child.kind === ToolTask.definition.name ||
+					child.kind === directToolKind,
+			)
 			.map((child) => runtime.abortOwned(child.id, context)),
 	);
 	await runtime.commit(async (tx) => {
