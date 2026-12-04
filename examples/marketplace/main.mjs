@@ -110,6 +110,5 @@ try {
 	await prepared.closeBeforeHarness(context);
 	await harness.close(context);
 	await prepared.closeAfterHarness(context);
-	await storage.close();
 	await rm(directory, { recursive: true });
 }
