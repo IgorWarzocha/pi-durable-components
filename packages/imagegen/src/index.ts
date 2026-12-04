@@ -42,7 +42,10 @@ export function createImageGenerationTool(options: ImageGenerationToolOptions) {
 				return {
 					isError: true,
 					output: [{ type: "text", text: result.message }],
-					details: { usage: result.usage },
+					...(result.usage === undefined
+						? {}
+						: { details: { usage: result.usage } }),
+					...(result.metered && { usage: result.metered }),
 				};
 			return {
 				output: [
@@ -50,6 +53,7 @@ export function createImageGenerationTool(options: ImageGenerationToolOptions) {
 					...result.content,
 				],
 				details: jsonValue(result.output),
+				...(result.metered && { usage: result.metered }),
 			};
 		},
 	});

@@ -1,4 +1,5 @@
 import type { Context } from "@earendil-works/chord/context";
+import type { Usage } from "@earendil-works/pi-ai";
 import type {
 	Conversation,
 	ConversationId,
@@ -30,6 +31,7 @@ import {
 } from "./contract.ts";
 import { recentConversationImageUrls } from "./history.ts";
 import { buildImageGenerationRequest } from "./request.ts";
+import { imagegenUsage } from "./usage.ts";
 
 export interface ImageGenerationToolOptions extends CodexRuntimeOptions {
 	access?: "openai" | "codex";
@@ -210,8 +212,10 @@ export async function executeCodexImageGeneration(
 		throw new Error("Image generation failed: HTTP " + response.status);
 	}
 	let usage: ImageResponse["usage"];
+	let metered: Usage | undefined;
 	try {
 		const parsed = parseImageResponse(response.text);
+		metered = imagegenUsage(parsed, openai ? request.body.model : undefined);
 		if (parsed && typeof parsed === "object" && "usage" in parsed)
 			usage = jsonValue(parsed.usage);
 		const result = await saveGeneratedImages(
@@ -225,13 +229,14 @@ export async function executeCodexImageGeneration(
 			options.gifPreview,
 			!current || current.input.includes("image"),
 		);
-		return { ok: true as const, ...result };
+		return { ok: true as const, ...result, metered };
 	} catch (error) {
 		const message =
 			"Image service returned success, but decoding or saving artifacts failed. Do not replay this request: " +
 			(error instanceof Error ? error.message : String(error));
-		if (usage === undefined) throw new Error(message, { cause: error });
-		return { ok: false as const, message, usage };
+		if (usage === undefined && metered === undefined)
+			throw new Error(message, { cause: error });
+		return { ok: false as const, message, usage, metered };
 	}
 }
 
