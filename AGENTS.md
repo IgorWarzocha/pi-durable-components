@@ -4,7 +4,7 @@
 - Ship Durable-native TypeScript components. Do not emulate Pi's `ExtensionAPI`, import its TUI, or wrap the old extensions as a compatibility layer.
 - Treat Pi Durable itself as unchanged upstream. Implement integration and lifecycle fixes in these components or the consuming app through public APIs; do not patch, fork, or vendor changes to Durable here.
 - When upgrading Pi Durable, publish a corresponding rebuilt release and update the install links. Pushing source alone does not finish the upgrade.
-- Preserve the accepted tools' functionality, arguments, results, failure semantics, and lifecycle. Keep one Agent Stuff sync pin and the latest verification in `docs/parity.md`. Do not advance it with unresolved in-scope differences or add per-component sync logs.
+- Preserve the accepted tools' functionality, arguments, results, failure semantics, and lifecycle. Keep the Agent Stuff sync pin and latest verification only in `docs/parity.md`. Do not advance it with unresolved in-scope differences or add sync notes or backlinks to READMEs and NOTICE files.
 - Ordinary Durable tool registrations are the integration boundary. Code and Notebook discover and invoke those registrations automatically; component-specific Code/Notebook bridges are forbidden.
 - Code and Notebook are separate public packages, each including the shell tools. Keep their shared implementation internal rather than publishing a standalone shell product.
 - Filesystem operations follow the conversation's execution environment. Native process and codec capabilities must be explicit; never silently escape to the host filesystem or claim PTYs survive a process restart.

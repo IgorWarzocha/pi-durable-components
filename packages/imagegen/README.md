@@ -29,8 +29,6 @@ For the OpenAI Images API, set `access: "openai"` and configure the canonical `o
 
 Calls execute sequentially and are never replayed automatically after interruption. A lost response can leave the remote outcome unknown. Artifact failure after a successful response is reported separately, with raw usage in the error details when the provider returned it. Do not automatically repeat either request.
 
-See the [Agent Stuff sync pin](../../docs/parity.md).
-
 ## Headless presentations
 
 The browser-safe `@howaboua/pi-durable-imagegen/presentation` entry exports `imagegenCapability`, `imagegenSummary`, `imagegenDetail` and `createImagegenPresentationState`. The constructor projects an existing tool receipt into saved artifact paths and image counts without loading image bytes.

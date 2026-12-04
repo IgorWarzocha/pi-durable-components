@@ -28,8 +28,6 @@ For a custom Codex transport, pass `routes: normalizeCodexToolRouteConfig(config
 
 Requests contain explicit commands, never conversation history. Returned references remain in `details.webRun`. Both runtimes strip cross-origin bearer credentials and limit responses to 8 MiB. Matching service cookies follow their domain and path policy. ChatGPT Cloudflare challenges and unavailable endpoints produce explicit errors. Interrupted calls are not replayed automatically.
 
-See the [Agent Stuff sync pin](../../docs/parity.md).
-
 ## Headless presentations
 
 The browser-safe `@howaboua/pi-durable-web/presentation` entry exports `webCapability`, `webSummary`, `webDetail` and `createWebPresentationState`. The constructor counts results without interpreting opaque provider entries. Hosts can call `summarizeWebActivity(args, status)` to label pending, completed and failed calls from their tool arguments.

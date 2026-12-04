@@ -106,5 +106,3 @@ Refreshes use the isolated billable lane. Successful and failed attempts rearm w
 `provider.getCanonicalRequest(model, sessionId, apiKey, reconstructedInput)` exposes a validated completed-request snapshot for host-owned native checkpoints. `reconstructedInput` excludes Lite's leading tool and instruction items. Account, endpoint, model and history must match. A mismatch returns a decision without a body. This does not install a compaction policy, persist encrypted checkpoints or replace Durable's context management.
 
 Lite prepares inline images with a native codec, a 2048-pixel dimension limit and a 2500-patch budget. Unsupported remote image URLs and undecodable images become explicit omission text, matching the source policy.
-
-See the [Agent Stuff sync pin](../../docs/parity.md).

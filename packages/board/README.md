@@ -101,5 +101,3 @@ The browser-safe `@howaboua/pi-durable-board/presentation` export provides `boar
 Supply the selected `board_id` and `channel_name`, `threads` from `list` with `of: "threads"`, and nullable `detail` from the first `read` page. Detail must refer to a thread on the page. The host owns continuation and selection.
 
 The host owns authorisation, data acquisition, freshness, continuation reads and rendering. Invoke the ordinary `board` registration through the host's authorised binding. These presentations provide no renderer or server.
-
-See the [Agent Stuff sync pin](../../docs/parity.md).

@@ -91,8 +91,6 @@ Reports use Durable `whenBusy: "followUp"`. An idle controller starts a new run.
 
 Failures retain a failed status and reason. Blocking failures set the tool result's `isError`. Pending native work remains monitored rather than being treated as complete. There is no inferred terminal blockage or synthetic assistant response.
 
-See the [Agent Stuff sync pin](../../docs/parity.md).
-
 ## Host observation and control
 
 After binding, `agents.roster(context)` returns every registered worker's target, name, label, profile and controller, plus its native Durable `owner` edge and `state`. State is `idle` or `working` with the native run task ID. Controller metadata records the original delegation controller. It does not replace native task ownership.

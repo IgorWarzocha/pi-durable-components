@@ -1,7 +1,6 @@
 Applicable voice changes through howaboua-pi-stuff revision
 e4aa5bb43c560b722829a5123b3f2e05d3d9a19d are adapted from
-pi-gippity-control and pi-codex-conversion. See docs/parity.md
-for native boundaries and validation.
+pi-gippity-control and pi-codex-conversion.
 
 GipPity voice is derived from packages/pi-gippity-control in
 https://github.com/IgorWarzocha/howaboua-pi-stuff
