@@ -4,7 +4,7 @@ import type {
 	SubmissionId,
 	Tx,
 } from "@earendil-works/pi-durable";
-import { defineDoc, defineEntry, LiveDoc } from "@earendil-works/pi-durable";
+import { defineDoc, defineEntry } from "@earendil-works/pi-durable";
 import { boardAddresses } from "./membership.ts";
 import { BoardCatalog, BoardIndex } from "./store-model.ts";
 
@@ -56,10 +56,8 @@ export async function markBoardSeen(
 export async function prepareBoardCatchup(
 	tx: Tx,
 	api: Pick<HookApi, "conversationId" | "taskId">,
+	input: SubmissionId,
 ) {
-	const live = await tx.doc(LiveDoc, api.conversationId);
-	const input = live.run?.inputs.at(-1);
-	if (input === undefined || live.run?.taskId !== api.taskId) return undefined;
 	const addresses = Object.entries(
 		await boardAddresses(tx, api.conversationId),
 	).sort(([a], [b]) => a.localeCompare(b));

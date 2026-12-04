@@ -29,6 +29,11 @@ export const BoardNotices = defineDoc<{
 });
 
 type Delivery = { input: SubmissionId; content: string; timestamp: number };
+type ActiveBoardRun = {
+	taskId: HookApi["taskId"];
+	input: SubmissionId;
+	latestInput: SubmissionId;
+};
 export const BoardNoticeReceipt = defineDoc<{
 	beforeRequest: Delivery | null;
 	onYield: Delivery | null;
@@ -40,7 +45,10 @@ export const BoardNoticeReceipt = defineDoc<{
 	initial: () => ({ beforeRequest: null, onYield: null }),
 });
 
-export async function activeBoardRun(tx: Tx, conversationId: ConversationId) {
+export async function activeBoardRun(
+	tx: Tx,
+	conversationId: ConversationId,
+): Promise<ActiveBoardRun | undefined> {
 	const live = await tx.doc(LiveDoc, conversationId);
 	const input = live.run?.inputs[0];
 	if (live.run === undefined || input === undefined) return undefined;
@@ -53,7 +61,11 @@ export async function activeBoardRun(tx: Tx, conversationId: ConversationId) {
 	)
 		return undefined;
 	// Generation tasks hand run control over. The first input stays with the run.
-	return { taskId: live.run.taskId, input };
+	return {
+		taskId: live.run.taskId,
+		input,
+		latestInput: live.run.inputs.at(-1) ?? input,
+	};
 }
 
 function discardStale(
@@ -108,8 +120,8 @@ export async function receiveBoardNotices(
 	tx: Tx,
 	api: Pick<HookApi, "conversationId" | "taskId">,
 	at: "beforeRequest" | "onYield",
+	run: ActiveBoardRun | undefined,
 ): Promise<{ content: string; timestamp: number } | undefined> {
-	const run = await activeBoardRun(tx, api.conversationId);
 	const notices = await tx.doc(BoardNotices, api.conversationId);
 	const receipt = await tx.doc(BoardNoticeReceipt, api.taskId);
 	discardStale(notices.pending, run?.input);

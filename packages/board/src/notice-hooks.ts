@@ -27,7 +27,13 @@ async function receive(
 	if (Object.keys(notices?.pending ?? {}).length === 0 && receipt?.[at] == null)
 		return undefined;
 	return binding().harness.commit(
-		(tx) => receiveBoardNotices(tx, api, at),
+		async (tx) =>
+			receiveBoardNotices(
+				tx,
+				api,
+				at,
+				await activeBoardRun(tx, api.conversationId),
+			),
 		context,
 	);
 }
@@ -53,8 +59,13 @@ export function createBoardNoticeHooks(
 									tx,
 									api,
 									"beforeRequest",
+									run,
 								);
-								const catchup = await prepareBoardCatchup(tx, api);
+								const catchup = await prepareBoardCatchup(
+									tx,
+									api,
+									run.latestInput,
+								);
 								return [notice, catchup] as const;
 							}, context);
 				const additions = [
