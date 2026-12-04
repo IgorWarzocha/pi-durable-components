@@ -44,7 +44,7 @@ export interface ImageGenerationToolOptions extends CodexRuntimeOptions {
 		provider: CodexToolProvider,
 		context: Context,
 	) => CodexCookieStore | Promise<CodexCookieStore>;
-	/** Durable 1.0.2's tool conversation handle has no context reader. */
+	/** Active transcript reader for recent-image selectors; the tool handle cannot read context. */
 	conversation?: (
 		id: ConversationId,
 		context: Context,
