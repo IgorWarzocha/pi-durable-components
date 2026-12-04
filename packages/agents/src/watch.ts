@@ -1,5 +1,8 @@
-import type { Context } from "@earendil-works/chord/context";
-import { withCancel } from "@earendil-works/chord/context";
+import {
+	awaitWithContext,
+	type Context,
+	withCancel,
+} from "@earendil-works/chord/context";
 import type {
 	ConversationId,
 	Cursor,
@@ -8,7 +11,7 @@ import type {
 	SubmissionId,
 	SubmissionRecord,
 } from "@earendil-works/pi-durable";
-import { defineTask, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
+import { defineTask } from "@earendil-works/pi-durable";
 import type { WorkResult } from "./state.ts";
 import { Fleet, submissionResult } from "./state.ts";
 import { deliver } from "./tasks.ts";
@@ -94,40 +97,38 @@ export function createWatch(binding: () => AgentsBinding) {
 		phases: {
 			observe: async (task, runtime, context) => {
 				const host = binding();
-				// Acquire event sources before scanning. Inbox changes include queued inputs and withdrawals.
-				const live = await runtime.watchDoc(
-					LiveDoc,
-					task.input.target,
-					context,
-				);
-				const inbox = await runtime.watchDoc(
-					InboxDoc,
-					task.input.target,
-					context,
-				);
 				const fleet = await runtime.watchDoc(Fleet, context);
-				if (live === undefined || inbox === undefined || fleet === undefined)
-					throw new Error("Agent watch documents are missing");
+				if (fleet === undefined)
+					throw new Error("Agent watch state is missing");
 				let revision = 0;
 				let wake: (() => void) | undefined;
-				let withdraw: (() => void) | undefined;
-				const withdrawn = new Promise<undefined>((resolve) => {
-					withdraw = () => resolve(undefined);
-				});
-				const cancel = () => wake?.();
-				const change = async () => {
+				const withdrawn = Promise.withResolvers<undefined>();
+				const change = () => {
 					revision++;
 					wake?.();
 				};
-				live.start(change);
-				inbox.start(change);
-				fleet.start(async (call) => {
-					if (call.kind === "failed") throw call.error;
-					await change();
-					if (call.value.watches[task.input.key] !== task.id) withdraw?.();
+				// Observe the same stored inputs we scan, not the live run or inbox that happens to contain them.
+				const submissions = host.harness.observeCommits({
+					advance({ changes }) {
+						if (
+							changes.some(
+								(event) =>
+									event.type === "submission" &&
+									event.value.type === "input" &&
+									event.value.conversationId === task.input.target,
+							)
+						)
+							change();
+					},
+					end: change,
 				});
-				runtime.signal.addEventListener("abort", cancel, { once: true });
 				try {
+					fleet.start(async (call) => {
+						if (call.kind === "failed") throw call.error;
+						change();
+						if (call.value.watches[task.input.key] !== task.id)
+							withdrawn.resolve(undefined);
+					});
 					// Stay in this invocation on idle/unrelated wakes. Returning an unchanged checkpoint is not progress.
 					while (true) {
 						const seen = revision;
@@ -147,12 +148,17 @@ export function createWatch(binding: () => AgentsBinding) {
 						);
 						if (input === undefined) {
 							if (revision !== seen) continue;
-							await new Promise<void>((resolve) => {
-								wake = resolve;
-								if (runtime.signal.aborted) resolve();
-							});
-							wake = undefined;
-							runtime.signal.throwIfAborted();
+							try {
+								await awaitWithContext(
+									new Promise<void>((resolve) => {
+										wake = resolve;
+									}),
+									context,
+								);
+							} finally {
+								wake?.();
+								wake = undefined;
+							}
 							continue;
 						}
 						const submission = await host.harness.submission(input.id, context);
@@ -163,7 +169,7 @@ export function createWatch(binding: () => AgentsBinding) {
 						try {
 							const settled = await Promise.race([
 								submission.wait(wait.context),
-								withdrawn,
+								withdrawn.promise,
 							]);
 							if (settled === undefined) {
 								await runtime.commit(() => completed, context);
@@ -194,8 +200,8 @@ export function createWatch(binding: () => AgentsBinding) {
 						}
 					}
 				} finally {
-					runtime.signal.removeEventListener("abort", cancel);
-					await Promise.all([live.stop(), inbox.stop(), fleet.stop()]);
+					submissions.detach();
+					await fleet.stop();
 				}
 			},
 			report: async (task, runtime, context) => {

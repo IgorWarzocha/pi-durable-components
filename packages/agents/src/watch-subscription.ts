@@ -39,9 +39,9 @@ export async function updateSubscription(
 			const active =
 				previous === undefined ? undefined : await tx.task(previous);
 			if (active === undefined || active.state.status === "terminal") {
+				// Wait for earlier input admissions to publish before scanning committed Storage.
 				await tx.doc(LiveDoc, id);
 				await tx.doc(InboxDoc, id);
-				// Membership and its input boundary are decided on the same Session line.
 				const position = await watchBaseline(binding().storage, id, context);
 				const watcher = await tx.createTask(
 					Watch,
