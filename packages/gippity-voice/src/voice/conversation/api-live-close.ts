@@ -1,8 +1,6 @@
 import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { CodexRealtimePeer } from "./peer.ts";
 
-export class ApiLiveFinalizationError extends Error {}
-
 /** Confirm the API has finalised the call before releasing the transport. */
 export async function closeApiLiveSession(
 	peer: CodexRealtimePeer,
@@ -29,8 +27,9 @@ export async function closeApiLiveSession(
 		peer.sendData({ type: "session.close" });
 		await result.promise;
 	} catch (error) {
-		throw new ApiLiveFinalizationError(
+		throw new Error(
 			`Voice ended, but final usage could not be confirmed. ${error instanceof Error ? error.message : String(error)}`,
+			{ cause: error },
 		);
 	} finally {
 		clearTimeout(timeout);
