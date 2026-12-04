@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildVoiceAssets, checkVoiceAssets } from "./voice-assets.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -314,7 +314,7 @@ if (command === "test") {
 		});
 		await new Promise((done, fail) => {
 			child.once("error", fail);
-			child.once("exit", (code, signal) =>
+			child.once("close", (code, signal) =>
 				code === 0
 					? done()
 					: fail(
@@ -428,7 +428,16 @@ if (command === "test") {
 			throw new Error(
 				`${manifest.name} must ship self-contained JavaScript entry points`,
 			);
-		await import(join(directory, manifest.main));
+		const load = (path) => import(pathToFileURL(join(directory, path)).href);
+		await load(manifest.main);
+		const component = manifest.durable;
+		if (component.entry && component.runtimes.includes("node")) {
+			const path = manifest.exports[component.entry]?.import;
+			if (!path || typeof (await load(path)).createComponent !== "function")
+				throw new Error(
+					`${manifest.name} ${component.entry} must export createComponent`,
+				);
+		}
 		if (destination) {
 			const original = resolve(root, destination, pack.filename);
 			const sha256 = createHash("sha256")
@@ -447,7 +456,7 @@ if (command === "test") {
 			});
 		}
 		console.log(
-			`${manifest.name}: ${pack.files.length} packed files, public entry imports successfully`,
+			`${manifest.name}: ${pack.files.length} packed files, public entries checked`,
 		);
 	}
 	if (destination)
