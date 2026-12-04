@@ -2,7 +2,9 @@ import {
 	DEFAULT_GIPPITY_CONTROL_CONFIG,
 	GIPPITY_VOICE_MODELS,
 	type GippityControlConfig,
+	normalizeDelegationModel,
 	normalizeVoiceApiProvider,
+	normalizeVoiceContextModel,
 	OPENAI_REALTIME_VOICES,
 	REALTIME_V3_VOICES,
 	VOICE_CONTEXT_REASONING_LEVELS,
@@ -55,14 +57,16 @@ export function validateGippityPreferences(value: unknown): GippityPreferences {
 							field >= 1 &&
 							field <= 65_535);
 			} else if (key === "contextModel") {
-				if (field === null) valid = true;
-				else {
-					const model = object(field, "voice.contextModel");
-					valid =
-						Object.keys(model).length === 2 &&
-						text(model["provider"]) &&
-						text(model["modelId"]);
-				}
+				valid =
+					field === null ||
+					field === "current" ||
+					(typeof field === "object" &&
+						Object.keys(field).length === 2 &&
+						normalizeVoiceContextModel(field) !== undefined);
+			} else if (key === "taskDelegationModel") {
+				valid =
+					normalizeDelegationModel(field) === field &&
+					typeof field === "string";
 			} else if (key === "model") {
 				valid = GIPPITY_VOICE_MODELS.some((model) => model === field);
 			} else if (key === "apiProvider") {

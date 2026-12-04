@@ -1,3 +1,5 @@
+import { voiceModelReference } from "../../../internal/voice/model-reference.ts";
+
 // Invalid explicit selections stay invalid instead of switching accounts to openai.
 export function normalizeVoiceApiProvider(value: unknown): string | undefined {
 	return typeof value === "string" &&
@@ -98,7 +100,7 @@ export interface GippityControlConfig {
 		muteShortcut: string;
 		serverShortcut: string;
 		dictationShortcutMode: DictationShortcutMode;
-		contextModel?: VoiceContextModel | undefined;
+		contextModel?: VoiceContextModel | "current" | undefined;
 		contextReasoning: VoiceContextReasoning;
 		taskDelegationModel: string;
 		taskDelegationReasoning: VoiceContextReasoning;
@@ -130,7 +132,7 @@ export const DEFAULT_GIPPITY_CONTROL_CONFIG: GippityControlConfig = {
 		serverShortcut: "ctrl+alt+g",
 		dictationShortcutMode: "push",
 		contextReasoning: DEFAULT_VOICE_CONTEXT_REASONING,
-		taskDelegationModel: "openai-codex/gpt-6-luna",
+		taskDelegationModel: "default",
 		taskDelegationReasoning: "low",
 	},
 };
@@ -160,13 +162,27 @@ function optionalPort(value: unknown): number | undefined {
 		: undefined;
 }
 
-function normalizeVoiceContextModel(
+export function normalizeVoiceContextModel(
 	value: unknown,
-): VoiceContextModel | undefined {
+): GippityControlConfig["voice"]["contextModel"] {
+	if (value === "current") return "current";
+	if (typeof value === "string") return voiceModelReference(value);
 	if (!isObject(value)) return undefined;
-	const provider = optionalString(value["provider"]);
-	const modelId = optionalString(value["modelId"]);
-	return provider && modelId ? { provider, modelId } : undefined;
+	const { provider, modelId } = value;
+	return typeof provider === "string" &&
+		!provider.includes("/") &&
+		typeof modelId === "string"
+		? voiceModelReference(`${provider}/${modelId}`)
+		: undefined;
+}
+
+export function normalizeDelegationModel(value: unknown): string | undefined {
+	const model = typeof value === "string" ? value.trim() : undefined;
+	return model === "default" ||
+		model === "current" ||
+		voiceModelReference(model)
+		? model
+		: undefined;
 }
 
 function normalizeVoiceContextReasoning(
@@ -261,10 +277,12 @@ export function normalizeGippityControlConfig(
 					? "toggle"
 					: DEFAULT_GIPPITY_CONTROL_CONFIG.voice.dictationShortcutMode,
 			...(contextModel ? { contextModel } : {}),
-			taskDelegationModel: stringValue(
-				voice["taskDelegationModel"],
-				DEFAULT_GIPPITY_CONTROL_CONFIG.voice.taskDelegationModel,
-			),
+			taskDelegationModel:
+				normalizeDelegationModel(voice["taskDelegationModel"]) ??
+				stringValue(
+					voice["taskDelegationModel"],
+					DEFAULT_GIPPITY_CONTROL_CONFIG.voice.taskDelegationModel,
+				),
 			taskDelegationReasoning: normalizeVoiceContextReasoning(
 				voice["taskDelegationReasoning"],
 				"low",

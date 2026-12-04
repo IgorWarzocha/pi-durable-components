@@ -10,6 +10,7 @@ import {
 	networkCapability,
 	nodeExecutionCapability,
 	stateCapability,
+	voiceUsageCapability,
 } from "@howaboua/pi-durable-components";
 import { componentSettings } from "./component-settings.ts";
 import { createGippityVoice, type GippityVoiceOptions } from "./controller.ts";
@@ -50,7 +51,12 @@ export function createComponent(
 		: baselineOptions(request);
 	if (options.lease !== lease)
 		throw new Error("GipPity must use the application's shared audio lease");
-	const api = createGippityVoice(options);
+	const api = createGippityVoice({
+		...options,
+		...(request.capabilities.has(voiceUsageCapability.id) && {
+			onUsage: request.capabilities.get(voiceUsageCapability),
+		}),
+	});
 	return {
 		extensions: [api.extension],
 		api,

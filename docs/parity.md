@@ -2,6 +2,10 @@
 
 ## Agent Stuff voice updates through `2408d756`
 
+The optional host voice-usage grant reports context-summary calls for all three providers, plus GipPity task preparation and OpenAI Realtime and token-metered transcription. Usage follows the originating conversation and voice task, including unusable model replies. Realtime and ASR events are deduplicated per peer and counted without an audio price estimate. Delegated Durable turns are not counted again.
+
+Voice settings accept exact `provider/modelId` references alongside model suggestions. GipPity can summarize using the current conversation model or an explicit model, with host context export permission; task preparation supports the current, default or explicit model. An offline emitted-package Harness ran a current-model summary and real loopback Realtime call setup with a protocol helper; duplicate response/ASR events, duration-only events, served model attribution and custom-model settings were checked. No paid request or native audio was used.
+
 Live Voice takes global and trusted-project Gemini voice instructions from
 an explicit host grant. Routine progress and verified, committed reasoning
 summaries are background context. The current completed reply updates the

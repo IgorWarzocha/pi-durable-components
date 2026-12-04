@@ -7,6 +7,7 @@ import type {
 import type {
 	AudioLease,
 	Pcm24AudioGrant,
+	VoiceUsageSink,
 } from "@howaboua/pi-durable-components";
 import type { BrowserVoiceProvider } from "../../../internal/voice/browser-provider.ts";
 import type { VoiceHandoffChannel } from "../../../internal/voice/handoff-contract.ts";
@@ -47,6 +48,7 @@ export interface GeminiVoiceOptions {
 		save(settings: GeminiVoiceSettings): Promise<void>;
 	};
 	allowContext?: boolean;
+	onUsage?: VoiceUsageSink;
 	/** Read voice Markdown from host-owned sources. Include project text only for trusted projects. */
 	prompts?(
 		request: { conversationId: ConversationId },

@@ -17,7 +17,9 @@ import { remoteJsonValue } from "../../../../../internal/voice/remote-json.ts";
 import type { GippityControlConfig } from "../../config.ts";
 import {
 	GIPPITY_VOICE_MODELS,
+	normalizeDelegationModel,
 	normalizeVoiceApiProvider,
+	normalizeVoiceContextModel,
 	OPENAI_REALTIME_VOICES,
 } from "../../config.ts";
 import type { GippityVoiceControls } from "../../controller.ts";
@@ -423,7 +425,6 @@ export async function startGippityLanServer(options: {
 		if (closing) throw new LanError(409, "LAN server is closing");
 		if (path === "/api/settings") {
 			const choices = await controls.settings(context);
-			const current = controls.getConfig();
 			const voice: Partial<GippityControlConfig["voice"]> = {};
 			for (const [key, value] of Object.entries(body)) {
 				if (key === "clientId") continue;
@@ -467,30 +468,18 @@ export async function startGippityLanServer(options: {
 					voice[key] =
 						value as GippityControlConfig["voice"]["contextReasoning"];
 				} else if (key === "contextModel") {
-					if (value === null) voice.contextModel = undefined;
-					else {
-						if (!value || typeof value !== "object" || Array.isArray(value))
-							throw new LanError(400, "Choose a listed context model");
-						const model = value as Record<string, unknown>;
-						const selected = [
-							...choices.contextModels,
-							...(current.voice.contextModel
-								? [current.voice.contextModel]
-								: []),
-						].find(
-							(option) =>
-								option.provider === model["provider"] &&
-								option.modelId === model["modelId"],
+					const model = normalizeVoiceContextModel(value);
+					if (value !== null && value !== "off" && !model)
+						throw new LanError(400, "Enter a context model, current or off");
+					voice.contextModel = model;
+				} else if (key === "taskDelegationModel") {
+					const model = normalizeDelegationModel(value);
+					if (!model)
+						throw new LanError(
+							400,
+							"Enter a delegation model, current or default",
 						);
-						if (
-							!selected ||
-							Object.keys(model).some(
-								(field) => field !== "provider" && field !== "modelId",
-							)
-						)
-							throw new LanError(400, "Choose an available context model");
-						voice.contextModel = selected;
-					}
+					voice.taskDelegationModel = model;
 				} else if (
 					key === "autoResumeRealtime" ||
 					key === "webSearch" ||

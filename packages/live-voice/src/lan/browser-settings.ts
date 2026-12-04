@@ -38,6 +38,13 @@ function wireVoiceSettings(remote, showError) {
         input.maxLength = 512;
         input.required = !field.optional;
         read = () => input.value;
+        if (field.suggestions) {
+          const list = document.createElement('datalist');
+          list.id = 'voice-setting-model-' + field.name;
+          list.replaceChildren(...field.suggestions.map(value => new Option(value,value)));
+          input.setAttribute('list',list.id);
+          container.append(list);
+        }
       }
       line.append(label,input);
       container.append(line);

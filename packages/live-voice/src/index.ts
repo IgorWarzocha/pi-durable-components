@@ -96,6 +96,7 @@ export function createGeminiVoice(
 	const summarize = createContextPreparer(
 		options.allowContext === true,
 		options.projectContext,
+		options.onUsage,
 	);
 	let config = geminiSettings(options.config ?? {});
 	let settingsQueue = Promise.resolve();

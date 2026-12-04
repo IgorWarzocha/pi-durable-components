@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ContextView, ConversationId } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import type { VoiceUsageSink } from "@howaboua/pi-durable-components";
 import type { ClientOptions, WebSocket } from "ws";
 import type { SettingsStorage } from "../../../internal/settings/index.ts";
 import type { VoiceHandoffChannel } from "../../../internal/voice/handoff-contract.ts";
@@ -78,6 +79,7 @@ interface GrokVoiceBaseOptions {
 		signal: AbortSignal,
 	): Promise<string>;
 	present?(event: { type: string; [key: string]: unknown }): void;
+	onUsage?: VoiceUsageSink;
 	draft?(text: string): void | Promise<void>;
 	/** Nonfatal host presentation and teardown failures. */
 	report?(error: unknown): void;

@@ -36,6 +36,9 @@ export {
 	type Pcm24Audio,
 	type Pcm24AudioGrant,
 	pcm24AudioCapability,
+	type VoiceUsageEvent,
+	type VoiceUsageSink,
+	voiceUsageCapability,
 } from "./grants-audio.ts";
 export { type BrowserGrant, browserCapability } from "./grants-browser.ts";
 export {

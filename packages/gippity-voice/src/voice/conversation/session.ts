@@ -32,6 +32,7 @@ export interface CodexConversationCallbacks {
 	onUserTranscript(transcript: string): void;
 	onTranscriptTail(transcriptDelta: string): void;
 	onEvent?(event: RealtimeVoiceEventDetails): void;
+	onUsageEvent?: ((message: unknown) => void) | undefined;
 	onAudioDiagnostics?(
 		diagnostics: import("../helper-protocol.ts").VoiceAudioDiagnostics,
 	): void;
@@ -142,8 +143,8 @@ export class CodexRealtimeConversation {
 		if (this.state !== "active") return;
 		const prompt =
 			reason === "overflow"
-				? "The conversation exceeded its context limit and is being compacted. The interrupted work will continue automatically afterward. Please announce this briefly in your natural voice."
-				: "The conversation is being compacted. Please announce this briefly in your natural voice.";
+				? "The conversation exceeded its context limit. Context is being condensed and the interrupted work will resume automatically. Briefly tell the caller in your own words."
+				: "Conversation context is being condensed. Briefly tell the caller in your own words.";
 		this.appendSpeakableContext(prompt);
 	}
 
@@ -369,6 +370,7 @@ export class CodexRealtimeConversation {
 		}
 		if (event.type === "data") {
 			if (!event.message || typeof event.message !== "object") return;
+			this.callbacks.onUsageEvent?.(event.message);
 			const message = event.message as {
 				type?: string;
 				turn?: { role?: string };

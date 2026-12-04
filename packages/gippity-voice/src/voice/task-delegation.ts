@@ -1,8 +1,11 @@
 import {
+	type AssistantMessage,
 	type Models,
 	uuidv7,
 	validateToolArguments,
 } from "@earendil-works/pi-ai";
+import type { ModelRef } from "@earendil-works/pi-durable";
+import { voiceModelReference } from "../../../../internal/voice/model-reference.ts";
 import {
 	END_CALL_TASK_TOOL,
 	type PreparedVoiceTask,
@@ -10,7 +13,7 @@ import {
 import type { RealtimeVoiceTurn } from "./turns.ts";
 
 const SYSTEM_PROMPT =
-	"Rewrite this conversation as a natural, self-contained request to another assistant. Preserve the user's intent, relevant context and uncertainty without inventing facts or decisions. Preserve the user's tone, register and emphasis. Remove transcription noise without formalising, softening or embellishing the request. Do not turn instructions into questions or add conversational next steps the user did not ask for. Don't carry out the request. Prioritise the user's messages over assistant speech or work progress when deciding whether to end the call. Use end_call when the user wants or agrees to end the call, including natural wrap-ups like 'that's all I needed for now'. Thanks alone, assistant completion or finishing one task while continuing the call is not end intent. Otherwise return only the request";
+	"Rewrite this conversation as a natural, self-contained request to another assistant. Preserve the user's intent, relevant context and uncertainty without inventing facts or decisions. Preserve the user's tone, register and emphasis. Remove transcription noise without formalising, softening or embellishing the request. Do not turn instructions into questions or add conversational next steps the user did not ask for. Don't carry out the request. Prioritise the user's messages over assistant speech or work progress when deciding whether to end the call. Use end_call when the user wants or agrees to end the call, including a natural wrap-up that makes it clear they are done talking. Gratitude or task completion alone is not end intent. Otherwise return only the request.";
 
 /** Call-local task preparation; end_call controls the call, never Pi tools or history. */
 export async function rewriteTaskDelegation(
@@ -28,24 +31,24 @@ export async function rewriteTaskDelegation(
 	},
 	turn: RealtimeVoiceTurn,
 	signal: AbortSignal,
+	currentModel: ModelRef | undefined,
+	meter?: (message: AssistantMessage) => void,
 ): Promise<PreparedVoiceTask> {
+	const selected =
+		voice.taskDelegationModel === "default"
+			? "openai-codex/gpt-6-luna"
+			: voice.taskDelegationModel;
+	const ref =
+		selected === "current" ? currentModel : voiceModelReference(selected);
+	const model = ref && models.getModel(ref.provider, ref.modelId);
+	if (!model?.input.includes("text"))
+		throw new Error(
+			`Task delegation model is unavailable: ${selected}. Nothing was sent to the agent.`,
+		);
 	let failure: unknown;
 	for (let attempt = 0; attempt < 4; attempt++) {
 		signal.throwIfAborted();
 		try {
-			const separator = voice.taskDelegationModel.indexOf("/");
-			const model =
-				separator > 0
-					? models.getModel(
-							voice.taskDelegationModel.slice(0, separator),
-							voice.taskDelegationModel.slice(separator + 1),
-						)
-					: undefined;
-			if (!model)
-				throw new Error(
-					`Task delegation model is unavailable: ${voice.taskDelegationModel}`,
-				);
-			signal.throwIfAborted();
 			let result = "";
 			let completed = false;
 			let ending: PreparedVoiceTask | undefined;
@@ -77,11 +80,14 @@ export async function rewriteTaskDelegation(
 						: {}),
 				},
 			)) {
-				if (event.type === "error")
+				if (event.type === "error") {
+					meter?.(event.error);
 					throw new Error(
 						event.error.errorMessage || "Task delegation model failed",
 					);
+				}
 				if (event.type === "done") {
+					meter?.(event.message);
 					if (event.reason !== "stop" && event.reason !== "toolUse")
 						throw new Error(
 							`Task delegation model did not finish (${event.reason})`,

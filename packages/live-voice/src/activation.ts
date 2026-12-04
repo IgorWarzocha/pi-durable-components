@@ -8,6 +8,7 @@ import {
 	networkCapability,
 	pcm24AudioCapability,
 	stateCapability,
+	voiceUsageCapability,
 } from "@howaboua/pi-durable-components";
 import { componentSettings } from "../../../internal/voice/component-settings.ts";
 import { geminiSettings } from "./config.ts";
@@ -95,6 +96,9 @@ export function createComponent(request: ComponentRequest): ComponentInstance<
 		config,
 		settings: componentSettings(directory, config),
 		allowContext: request.configuration["allowContext"] === true,
+		...(request.capabilities.has(voiceUsageCapability.id) && {
+			onUsage: request.capabilities.get(voiceUsageCapability),
+		}),
 		...(request.capabilities.has(geminiVoicePrompts.id)
 			? { prompts: request.capabilities.get(geminiVoicePrompts) }
 			: {}),

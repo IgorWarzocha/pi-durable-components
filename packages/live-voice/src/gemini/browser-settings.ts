@@ -79,15 +79,22 @@ export function geminiBrowserFields(
 		),
 		...(allowContext
 			? [
-					setting("contextModel", "Context summary model", saved.contextModel, [
-						"current",
-						"off",
-						...models
-							.getModels()
-							.filter((model) => model.input.includes("text"))
-							.map((model) => `${model.provider}/${model.id}`)
-							.sort(),
-					]),
+					{
+						...setting(
+							"contextModel",
+							"Context summary model",
+							saved.contextModel,
+						),
+						suggestions: [
+							"current",
+							"off",
+							...models
+								.getModels()
+								.filter((model) => model.input.includes("text"))
+								.map((model) => `${model.provider}/${model.id}`)
+								.sort(),
+						],
+					},
 				]
 			: []),
 	];

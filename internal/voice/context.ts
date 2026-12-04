@@ -5,6 +5,9 @@ import type {
 	ConversationId,
 	TaskRuntime,
 } from "@earendil-works/pi-durable";
+import type { VoiceUsageSink } from "@howaboua/pi-durable-components";
+import { voiceModelReference } from "./model-reference.ts";
+import { voiceCompletionUsage } from "./usage.ts";
 
 type ContextReasoning = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 type ProjectContext = (
@@ -27,6 +30,7 @@ export type VoiceRuntime = TaskRuntime<
 export function createContextPreparer(
 	allowContext: boolean,
 	projectContext?: ProjectContext,
+	onUsage?: VoiceUsageSink,
 ) {
 	let cached: { key: string; summary: string } | undefined;
 	return async (
@@ -89,16 +93,13 @@ export function createContextPreparer(
 		}
 		if (!turns.length) return "";
 		const agent = await runtime.agent(context);
-		const slash = config.contextModel.indexOf("/");
 		const ref =
 			config.contextModel === "current"
 				? agent.model
-				: {
-						provider: config.contextModel.slice(0, slash),
-						modelId: config.contextModel.slice(slash + 1),
-					};
+				: voiceModelReference(config.contextModel);
 		const model = ref && runtime.models.getModel(ref.provider, ref.modelId);
-		if (!model) throw new Error("Voice context model is unavailable");
+		if (!model?.input.includes("text"))
+			throw new Error("Voice context model is unavailable");
 		const history = turns.join("\n\n");
 		const key = JSON.stringify([
 			runtime.conversationId,
@@ -108,6 +109,11 @@ export function createContextPreparer(
 			history,
 		]);
 		if (cached?.key === key) return cached.summary;
+		const meter = voiceCompletionUsage(
+			"voice_context_summary",
+			runtime,
+			onUsage,
+		);
 		let summary = "";
 		for await (const event of runtime.models.streamSimple(
 			model,
@@ -127,15 +133,19 @@ export function createContextPreparer(
 					: {}),
 			},
 		)) {
-			if (event.type === "error")
+			if (event.type === "error") {
+				meter?.(event.error);
 				throw new Error(
 					event.error.errorMessage || "Voice context summary failed",
 				);
-			if (event.type === "done")
+			}
+			if (event.type === "done") {
+				meter?.(event.message);
 				summary = event.message.content
 					.flatMap((part) => (part.type === "text" ? [part.text] : []))
 					.join("\n")
 					.trim();
+			}
 		}
 		signal.throwIfAborted();
 		if (!summary)

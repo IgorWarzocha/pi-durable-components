@@ -7,6 +7,7 @@ export interface BrowserVoiceSetting {
 	readonly label: string;
 	readonly value: Scalar;
 	readonly choices?: readonly { value: Scalar; label: string }[];
+	readonly suggestions?: readonly string[];
 	readonly min?: number;
 	/** Allow blank text, or null for a numeric field with a minimum. */
 	readonly optional?: boolean;

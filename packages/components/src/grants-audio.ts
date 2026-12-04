@@ -1,5 +1,28 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import type { Usage } from "@earendil-works/pi-ai";
+import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import { defineCapability, isCapabilityObject } from "./capabilities.ts";
+
+export interface VoiceUsageEvent {
+	readonly conversationId: ConversationId;
+	readonly taskId: TaskId;
+	readonly kind:
+		| "voice_context_summary"
+		| "voice_task_preparation"
+		| "voice_realtime"
+		| "voice_transcription";
+	readonly provider: string;
+	readonly model: string;
+	readonly responseId?: string;
+	readonly usage: Usage;
+}
+
+export type VoiceUsageSink = (event: VoiceUsageEvent) => void;
+
+export const voiceUsageCapability = defineCapability<VoiceUsageSink>(
+	"howaboua.voice.usage.v1",
+	(value): value is VoiceUsageSink => typeof value === "function",
+);
 
 /** One atomic, rejecting owner shared by every audio product in an application. */
 export interface AudioLease {

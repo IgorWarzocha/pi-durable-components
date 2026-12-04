@@ -154,6 +154,7 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 	const prepareContext = createContextPreparer(
 		options.allowContext === true,
 		options.projectContext,
+		options.onUsage,
 	);
 	const requests = new Map<string, Request>();
 	const lanRequests = new Map<string, Request>();

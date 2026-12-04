@@ -9,6 +9,7 @@ import {
 	nodeExecutionCapability,
 	pcm24AudioCapability,
 	stateCapability,
+	voiceUsageCapability,
 } from "@howaboua/pi-durable-components";
 import { componentSettings } from "../../../internal/voice/component-settings.ts";
 import { DEFAULT_CONFIG, normalizeConfig } from "./config.ts";
@@ -39,7 +40,12 @@ export function createComponent(
 	const lease = request.capabilities.get(audioLease);
 	if (options.lease !== lease)
 		throw new Error("Grok must use the application's shared audio lease");
-	const api = createGrokVoice(options);
+	const api = createGrokVoice({
+		...options,
+		...(request.capabilities.has(voiceUsageCapability.id) && {
+			onUsage: request.capabilities.get(voiceUsageCapability),
+		}),
+	});
 	return {
 		extensions: [api.extension],
 		api,

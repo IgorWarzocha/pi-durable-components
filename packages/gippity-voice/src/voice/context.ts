@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
-import type { Models } from "@earendil-works/pi-ai";
-import type { ContextView, ConversationId } from "@earendil-works/pi-durable";
+import type { AssistantMessage, Models } from "@earendil-works/pi-ai";
+import type {
+	ContextView,
+	ConversationId,
+	ModelRef,
+} from "@earendil-works/pi-durable";
 import type { GippityControlConfig } from "../config.ts";
 
 const SUMMARY_CACHE_LIMIT = 32;
@@ -8,6 +12,7 @@ const SUMMARY_CACHE_LIMIT = 32;
 export interface VoiceContextSummaryInput {
 	key: string;
 	history: string;
+	model: ModelRef;
 }
 
 /** A bounded cache owned by one voice component instance. */
@@ -43,8 +48,14 @@ export function voiceContextSummaryInput(
 	conversationId: ConversationId,
 	view: ContextView,
 	config: GippityControlConfig,
+	currentModel?: ModelRef,
 ): VoiceContextSummaryInput | undefined {
-	const selected = config.voice.contextModel;
+	const configured = config.voice.contextModel;
+	const selected = configured === "current" ? currentModel : configured;
+	if (configured === "current" && !selected)
+		throw new Error(
+			"Select a conversation model for voice context, or turn voice context off",
+		);
 	if (!selected) return undefined;
 	const turns: string[] = [];
 	for (const message of view.messages) {
@@ -63,6 +74,7 @@ export function voiceContextSummaryInput(
 	const history = turns.join("\n\n");
 	return {
 		history,
+		model: selected,
 		key: JSON.stringify([
 			conversationId,
 			view.head?.id ?? null,
@@ -79,12 +91,12 @@ export async function summarizeVoiceContext(
 	config: GippityControlConfig,
 	input: VoiceContextSummaryInput,
 	signal: AbortSignal,
+	meter?: (message: AssistantMessage) => void,
 ): Promise<string> {
-	const selected = config.voice.contextModel;
-	if (!selected) throw new Error("Voice context model is not selected");
+	const selected = input.model;
 	signal.throwIfAborted();
 	const model = models.getModel(selected.provider, selected.modelId);
-	if (!model)
+	if (!model?.input.includes("text"))
 		throw new Error(
 			`Voice context model is unavailable: ${selected.provider}/${selected.modelId}`,
 		);
@@ -111,13 +123,17 @@ export async function summarizeVoiceContext(
 				: {}),
 		},
 	)) {
-		if (event.type === "error")
+		if (event.type === "error") {
+			meter?.(event.error);
 			throw new Error(event.error.errorMessage || "Voice context model failed");
-		if (event.type === "done")
+		}
+		if (event.type === "done") {
+			meter?.(event.message);
 			summary = event.message.content
 				.flatMap((part) => (part.type === "text" ? [part.text] : []))
 				.join("\n")
 				.trim();
+		}
 	}
 	signal.throwIfAborted();
 	if (!summary)

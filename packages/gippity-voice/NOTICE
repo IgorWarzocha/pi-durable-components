@@ -26,3 +26,6 @@ packages/pi-live-voice at howaboua-agent-stuff revision e1730759
 The standalone LAN playback burst and startup fixes adapt the same worklet
 from 3327215cbf74dd8f304777ccf2b60b2a48dc0b6e and
 c3be43a82223deb3cbe08a240cfd9c9ef3bbd095.
+
+Voice usage reporting and exact model selection follow pi-live-voice at
+howaboua-agent-stuff revisions f67ca3f0 and 43e49eca (MIT, Igor Warzocha).

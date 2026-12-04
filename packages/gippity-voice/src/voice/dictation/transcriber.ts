@@ -6,6 +6,7 @@ import {
 	extractWebSocketError,
 } from "../../openai/websocket-connection.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
+import { TRANSCRIPTION_MODEL } from "../usage.ts";
 
 const MIN_AUDIO_BYTES = 4_800;
 const COMPLETION_TIMEOUT_MS = 10_000;
@@ -23,6 +24,7 @@ type TranscriberState =
 export interface CodexDictationTranscriberCallbacks {
 	onError(error: Error): void;
 	onStatus(status: string): void;
+	onUsageEvent?: ((message: unknown) => void) | undefined;
 }
 
 export class CodexDictationTranscriber {
@@ -217,6 +219,7 @@ export class CodexDictationTranscriber {
 				"conversation.item.input_audio_transcription.completed" ||
 			event["type"] === "input_audio_transcription.completed"
 		) {
+			this.callbacks.onUsageEvent?.(event);
 			if (typeof event["transcript"] !== "string") {
 				this.fail(new Error("Codex dictation returned an invalid transcript"));
 				return;
@@ -262,7 +265,7 @@ function buildDictationSessionUpdate(
 					format: { type: "audio/pcm", rate: 24_000 },
 					noise_reduction: { type: "near_field" },
 					transcription: {
-						model: "gpt-4o-mini-transcribe",
+						model: TRANSCRIPTION_MODEL,
 						...(language ? { language } : {}),
 					},
 					turn_detection: null,

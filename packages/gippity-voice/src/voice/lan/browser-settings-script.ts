@@ -47,15 +47,18 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       : 'Requires the selected Web Run tool and its account setup.';
     fillSelect('v3Voice', data.voices.map((voice) => ({ value:voice, label:voice })), data.config.v3Voice);
     fillSelect('v3AlternateVoice', data.voices.map((voice) => ({ value:voice, label:voice })), data.config.v3AlternateVoice);
-    const modelValue = (model) => JSON.stringify(model);
-    const models = data.contextModels.slice();
+    const modelValue = model => model.provider + '/' + model.modelId;
+    const models = data.contextModels.map(modelValue);
     const current = data.config.contextModel;
-    if (current && !models.some((model) => modelValue(model) === modelValue(current))) models.push(current);
-    fillSelect('contextModel', [{value:'null', label:'Off'}, ...models.map((model) => ({
-      value:modelValue(model), label:model.provider + '/' + model.modelId,
-    }))], modelValue(current));
+    document.querySelector('#gippity-context-models').replaceChildren(
+      ...['off','current',...models].map(value => new Option(value,value))
+    );
+    document.querySelector('#gippity-delegation-models').replaceChildren(
+      ...['default','current',...models].map(value => new Option(value,value))
+    );
+    form.elements.namedItem('contextModel').value = current && typeof current === 'object' ? modelValue(current) : current ?? 'off';
     fillSelect('contextReasoning', data.contextReasoningLevels.map((level) => ({value:level, label:level})), data.config.contextReasoning);
-    document.querySelector('#setting-task-delegation-model').textContent = data.config.taskDelegationModel;
+    form.elements.namedItem('taskDelegationModel').value = data.config.taskDelegationModel;
     fillSelect('taskDelegationReasoning', data.contextReasoningLevels.map((level) => ({value:level, label:level})), data.config.taskDelegationReasoning);
     for (const key of switches) form.elements.namedItem(key).checked = data.config[key];
     document.querySelector('#settings-scope').textContent = 'Save location: ' + data.scope;
@@ -85,10 +88,11 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     if (busy || !loaded) return;
     const patch = {
       model:form.elements.namedItem('model').value,
-      contextModel:JSON.parse(form.elements.namedItem('contextModel').value),
+      contextModel:form.elements.namedItem('contextModel').value,
       contextReasoning:form.elements.namedItem('contextReasoning').value,
     };
     if (patch.model === 'codex-live-1.1') {
+      patch.taskDelegationModel = form.elements.namedItem('taskDelegationModel').value;
       patch.taskDelegationReasoning = form.elements.namedItem('taskDelegationReasoning').value;
       patch.v3Voice = form.elements.namedItem('v3Voice').value;
       patch.v3AlternateVoice = form.elements.namedItem('v3AlternateVoice').value;

@@ -3,6 +3,7 @@ import { deferred } from "../../../../../internal/voice/deferred.ts";
 import type { GippityControlConfig } from "../../config.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
+import { realtimeRequestModel, TRANSCRIPTION_MODEL } from "../usage.ts";
 import {
 	buildRealtimeCallRequest,
 	type RealtimeCallSetup,
@@ -80,14 +81,11 @@ export class ConversationSetup {
 				"session",
 				JSON.stringify({
 					type: "realtime",
-					model:
-						config.voice.model === "realtime-2.1-mini"
-							? "gpt-realtime-2.1-mini"
-							: "gpt-realtime-2.1",
+					model: realtimeRequestModel(config.voice.model),
 					instructions,
 					audio: {
 						input: {
-							transcription: { model: "gpt-4o-mini-transcribe" },
+							transcription: { model: TRANSCRIPTION_MODEL },
 							turn_detection: {
 								type: "server_vad",
 								create_response: true,

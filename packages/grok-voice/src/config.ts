@@ -1,3 +1,5 @@
+import { voiceModelReference } from "../../../internal/voice/model-reference.ts";
+
 // GrokBot ships these IDs; availability on a particular account is not guaranteed.
 export const VOICES = [
 	"altair",
@@ -119,13 +121,10 @@ export function normalizeConfig(
 						"Context model must be current, off, or provider/modelId",
 					);
 				const model = supplied.trim();
-				const slash = model.indexOf("/");
 				if (
 					model !== "current" &&
 					model !== "off" &&
-					(slash <= 0 ||
-						!model.slice(0, slash).trim() ||
-						!model.slice(slash + 1).trim())
+					!voiceModelReference(model)
 				)
 					throw new Error(
 						"Context model must be current, off, or provider/modelId",

@@ -21,6 +21,7 @@ import {
 	type TaskRuntime,
 	UserEntry,
 } from "@earendil-works/pi-durable";
+import type { VoiceUsageSink } from "@howaboua/pi-durable-components";
 import {
 	createSettingsContribution,
 	type SettingsStorage,
@@ -34,6 +35,7 @@ import type {
 } from "../../../internal/voice/browser-provider.ts";
 import { deferred } from "../../../internal/voice/deferred.ts";
 import { completedVoiceReasoningSummary } from "../../../internal/voice/reasoning-summary.ts";
+import { voiceCompletionUsage } from "../../../internal/voice/usage.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
 import {
@@ -113,6 +115,7 @@ import { createRealtimeAccess } from "./voice/realtime-tools.ts";
 import { SelectedVoiceCall } from "./voice/selected-call.ts";
 import { rewriteTaskDelegation } from "./voice/task-delegation.ts";
 import type { RealtimeVoiceTurn } from "./voice/turns.ts";
+import { realtimeRequestModel, scopedOpenAIUsage } from "./voice/usage.ts";
 
 type ServiceState = { phase: "ready" } | { phase: "active" };
 interface PreparedVoiceStartup {
@@ -159,6 +162,7 @@ interface GippityVoiceBaseOptions {
 	/** Explicit instruction content, supplied by the app; no ambient prompt files. */
 	instructions: string;
 	allowContextSummary?: boolean;
+	onUsage?: VoiceUsageSink;
 	/** Project authorised retained checkpoints or saved notes into the voice history. */
 	projectContext?(
 		request: { conversationId: ConversationId; view: ContextView },
@@ -681,10 +685,15 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				: view;
 		};
 		const view = await project();
+		const currentModel = async () =>
+			settings.voice.contextModel === "current"
+				? (await runtime.agent(withAbortSignal(signal, context))).model
+				: undefined;
 		const input = voiceContextSummaryInput(
 			runtime.conversationId,
 			view,
 			settings,
+			await currentModel(),
 		);
 		if (input) signal.throwIfAborted();
 		const cached =
@@ -692,13 +701,24 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		const result =
 			cached ??
 			(input
-				? await summarizeVoiceContext(runtime.models, settings, input, signal)
+				? await summarizeVoiceContext(
+						runtime.models,
+						settings,
+						input,
+						signal,
+						voiceCompletionUsage(
+							"voice_context_summary",
+							runtime,
+							options.onUsage,
+						),
+					)
 				: undefined);
 		const latest = await project();
 		const latestInput = voiceContextSummaryInput(
 			runtime.conversationId,
 			latest,
 			settings,
+			await currentModel(),
 		);
 		if (
 			voiceContextBoundary(view) !== voiceContextBoundary(latest) ||
@@ -781,6 +801,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		greeting: "start" | "arrival" | "none" = "start",
 	) {
 		const auth = await resolveAuth(signal, settings);
+		const { runtime, context } = requireRuntime();
 		signal.throwIfAborted();
 		const peer = factory();
 		const callId = randomUUID();
@@ -796,14 +817,30 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 					delegations.push(turn, callId);
 				},
 				onEvent: (event) => publish({ type: "voice-event", event }),
+				onUsageEvent: scopedOpenAIUsage(
+					options.onUsage,
+					runtime,
+					auth.officialCodex ? "openai-codex" : settings.voice.apiProvider,
+					auth.officialCodex
+						? undefined
+						: realtimeRequestModel(settings.voice.model),
+				),
 				onAudioDiagnostics: (diagnostics) =>
 					publish({ type: "audio-diagnostics", diagnostics }),
-				rewriteDelegation: (turn, signal) =>
+				rewriteDelegation: async (turn, signal) =>
 					rewriteTaskDelegation(
-						requireRuntime().runtime.models,
+						runtime.models,
 						settings.voice,
 						turn,
 						signal,
+						settings.voice.taskDelegationModel === "current"
+							? (await runtime.agent(withAbortSignal(signal, context))).model
+							: undefined,
+						voiceCompletionUsage(
+							"voice_task_preparation",
+							runtime,
+							options.onUsage,
+						),
 					),
 				onDelegationError: report,
 				onEndCall: () => {
@@ -1212,6 +1249,11 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						{
 							onStatus: (status) => publish({ type: "status", status }),
 							onTranscript: (text) => publish({ type: "draft", text }),
+							onUsageEvent: scopedOpenAIUsage(
+								options.onUsage,
+								runtime,
+								"openai-codex",
+							),
 							onError: (error) => {
 								report(error);
 								startAbort?.abort();

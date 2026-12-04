@@ -2,7 +2,9 @@ import { setting } from "../../../../../internal/voice/browser-settings.ts";
 import {
 	GIPPITY_VOICE_MODELS,
 	type GippityControlConfig,
+	normalizeDelegationModel,
 	normalizeVoiceApiProvider,
+	normalizeVoiceContextModel,
 	OPENAI_REALTIME_VOICES,
 	REALTIME_V3_VOICES,
 	VOICE_CONTEXT_REASONING_LEVELS,
@@ -47,12 +49,14 @@ export function gippityBrowserFields(
 			config.v3AlternateVoice,
 			REALTIME_V3_VOICES,
 		),
-		setting(
-			"taskDelegationModel",
-			"Delegation model",
-			config.taskDelegationModel,
-			ids,
-		),
+		{
+			...setting(
+				"taskDelegationModel",
+				"Delegation model",
+				config.taskDelegationModel,
+			),
+			suggestions: ["default", "current", ...ids],
+		},
 		setting(
 			"taskDelegationReasoning",
 			"Delegation reasoning",
@@ -61,12 +65,16 @@ export function gippityBrowserFields(
 		),
 		...(contextAllowed
 			? [
-					setting(
-						"contextModel",
-						"Context summary model",
-						config.contextModel ? modelId(config.contextModel) : null,
-						[null, ...ids],
-					),
+					{
+						...setting(
+							"contextModel",
+							"Context summary model",
+							typeof config.contextModel === "object"
+								? modelId(config.contextModel)
+								: (config.contextModel ?? "off"),
+						),
+						suggestions: ["off", "current", ...ids],
+					},
 					setting(
 						"contextReasoning",
 						"Context summary reasoning",
@@ -95,20 +103,22 @@ export function decodeGippityBrowserSettings(
 		const field = fields.find((field) => field.name === key);
 		if (
 			!field ||
-			(field.choices
-				? !field.choices.some((entry) => entry.value === value)
-				: typeof value !== typeof field.value)
+			((key !== "contextModel" || value !== null) &&
+				(field.choices
+					? !field.choices.some((entry) => entry.value === value)
+					: typeof value !== typeof field.value))
 		)
 			throw new Error("Invalid GipPity browser setting");
 		if (key === "contextModel") {
-			decoded[key] =
-				value === null
-					? undefined
-					: [
-							...models,
-							...(config.contextModel ? [config.contextModel] : []),
-						].find((model) => modelId(model) === value);
-			if (value === null) decoded["refreshRealtimeAfterCompaction"] = false;
+			const ref = normalizeVoiceContextModel(value);
+			if (value !== "off" && value !== null && !ref)
+				throw new Error("Enter a context model, current or off");
+			decoded[key] = ref;
+		} else if (key === "taskDelegationModel") {
+			const model = normalizeDelegationModel(value);
+			if (!model)
+				throw new Error("Enter a delegation model, current or default");
+			decoded[key] = model;
 		} else if (key === "apiProvider") {
 			const provider = normalizeVoiceApiProvider(value);
 			if (!provider) throw new Error("Enter a valid API provider name");

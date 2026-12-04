@@ -1,3 +1,5 @@
+import { voiceModelReference } from "../../../internal/voice/model-reference.ts";
+
 export const GEMINI_LIVE_MODEL = "gemini-4-live";
 export const GEMINI_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live";
 export const GEMINI_VOICES = [
@@ -86,10 +88,9 @@ export function geminiSettings(
 			case "contextModel":
 				if (
 					typeof value !== "string" ||
-					value.length > 512 ||
 					(value !== "current" &&
 						value !== "off" &&
-						!/^[^/\s\p{Cc}]+\/[^\s\p{Cc}]+$/u.test(value))
+						!voiceModelReference(value))
 				)
 					throw new Error(
 						"Gemini context model must be current, off, or provider/modelId",

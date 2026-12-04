@@ -133,15 +133,14 @@ export function createLanVoiceWebUi(
           <small id="setting-model-requirement"></small>
           <label data-codex-voice for="setting-voice">Primary voice</label><select data-codex-voice id="setting-voice" name="v3Voice"></select>
           <label data-codex-voice for="setting-alternate-voice">Alternate voice</label><select data-codex-voice id="setting-alternate-voice" name="v3AlternateVoice"></select>
-          <label data-codex-voice for="setting-task-delegation-model">Task delegation model</label><output data-codex-voice id="setting-task-delegation-model"></output>
+          <label data-codex-voice for="setting-task-delegation-model">Task delegation model</label><input data-codex-voice id="setting-task-delegation-model" name="taskDelegationModel" list="gippity-delegation-models" maxlength="512" autocomplete="off"><datalist id="gippity-delegation-models"></datalist>
           <label data-codex-voice for="setting-task-delegation-reasoning">Task delegation reasoning</label><select data-codex-voice id="setting-task-delegation-reasoning" name="taskDelegationReasoning"></select>
           <label data-realtime-voice for="setting-api-provider" hidden>API provider</label><input data-realtime-voice id="setting-api-provider" name="apiProvider" type="text" maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
           <label data-realtime-voice for="setting-realtime-voice" hidden>Primary voice</label><select data-realtime-voice id="setting-realtime-voice" name="realtimeVoice" hidden></select>
           <label data-realtime-voice for="setting-realtime-alternate-voice" hidden>Alternate voice</label><select data-realtime-voice id="setting-realtime-alternate-voice" name="realtimeAlternateVoice" hidden></select>
           <label data-realtime-voice class="setting-switch" hidden><input type="checkbox" name="webSearch" aria-describedby="setting-web-search-requirement">Realtime web search</label>
           <small data-realtime-voice id="setting-web-search-requirement" hidden>Requires the selected Web Run tool and its account setup.</small>
-          <label for="setting-context-model">Context summary model</label><select id="setting-context-model" name="contextModel"></select>
-          <small>Off starts without a Pi context summary. Models use their own account's pricing or subscription allowance.</small>
+          <label for="setting-context-model">Context summary model</label><input id="setting-context-model" name="contextModel" list="gippity-context-models" maxlength="512" autocomplete="off" required><datalist id="gippity-context-models"></datalist>
           <label for="setting-context-reasoning">Context summary reasoning</label><select id="setting-context-reasoning" name="contextReasoning"></select>
           <label class="setting-switch"><input type="checkbox" name="autoResumeRealtime">Resume dropped calls automatically</label>
           <label class="setting-switch"><input type="checkbox" name="refreshRealtimeAfterCompaction">Refresh voice context after compaction</label>

@@ -30,12 +30,14 @@ export function grokBrowserFields(
 		setting("autoResume", "Resume after interruption", config.autoResume),
 		...(contextModels
 			? [
-					setting(
-						"contextModel",
-						"Context summary model",
-						config.contextModel,
-						["current", "off", ...contextModels],
-					),
+					{
+						...setting(
+							"contextModel",
+							"Context summary model",
+							config.contextModel,
+						),
+						suggestions: ["current", "off", ...contextModels],
+					},
 					setting(
 						"contextReasoning",
 						"Context summary reasoning",
