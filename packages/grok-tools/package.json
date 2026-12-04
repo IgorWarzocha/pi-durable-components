@@ -1,5 +1,5 @@
 {
-	"name": "@howaboua/pi-durable-xai-hosted",
+	"name": "@howaboua/pi-durable-grok-tools",
 	"version": "0.13.0",
 	"description": "Hosted search and image generation for Grok subscriptions",
 	"type": "module",
@@ -8,7 +8,7 @@
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/IgorWarzocha/pi-durable-components.git",
-		"directory": "packages/xai-hosted"
+		"directory": "packages/grok-tools"
 	},
 	"engines": {
 		"node": ">=22.19.0"
@@ -53,7 +53,7 @@
 		],
 		"requires": [
 			"durable.network.v1",
-			"howaboua.xai-hosted.results.v1"
+			"howaboua.grok-tools.results.v1"
 		],
 		"permissions": [
 			"network",

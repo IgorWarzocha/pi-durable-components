@@ -240,6 +240,19 @@
         "@modelcontextprotocol/sdk": ">=1.32.2 <2",
       },
     },
+    "packages/grok-tools": {
+      "name": "@howaboua/pi-durable-grok-tools",
+      "version": "0.13.0",
+      "dependencies": {
+        "@howaboua/pi-durable-components": "0.13.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/chord": "1.8.0",
+        "@earendil-works/pi-ai": "1.8.0",
+        "@earendil-works/pi-durable": "1.8.0",
+        "@modelcontextprotocol/sdk": ">=1.32.2 <2",
+      },
+    },
     "packages/grok-voice": {
       "name": "@howaboua/pi-durable-grok-voice",
       "version": "0.13.0",
@@ -575,19 +588,6 @@
         "@modelcontextprotocol/sdk": ">=1.32.2 <2",
       },
     },
-    "packages/xai-hosted": {
-      "name": "@howaboua/pi-durable-xai-hosted",
-      "version": "0.13.0",
-      "dependencies": {
-        "@howaboua/pi-durable-components": "0.13.0",
-      },
-      "peerDependencies": {
-        "@earendil-works/chord": "1.8.0",
-        "@earendil-works/pi-ai": "1.8.0",
-        "@earendil-works/pi-durable": "1.8.0",
-        "@modelcontextprotocol/sdk": ">=1.32.2 <2",
-      },
-    },
   },
   "packages": {
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.129.0", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw=="],
@@ -788,6 +788,8 @@
 
     "@howaboua/pi-durable-google-interactions": ["@howaboua/pi-durable-google-interactions@workspace:packages/google-interactions"],
 
+    "@howaboua/pi-durable-grok-tools": ["@howaboua/pi-durable-grok-tools@workspace:packages/grok-tools"],
+
     "@howaboua/pi-durable-grok-voice": ["@howaboua/pi-durable-grok-voice@workspace:packages/grok-voice"],
 
     "@howaboua/pi-durable-guardian": ["@howaboua/pi-durable-guardian@workspace:packages/guardian"],
@@ -831,8 +833,6 @@
     "@howaboua/pi-durable-web": ["@howaboua/pi-durable-web@workspace:packages/web"],
 
     "@howaboua/pi-durable-worker-code": ["@howaboua/pi-durable-worker-code@workspace:packages/worker-code"],
-
-    "@howaboua/pi-durable-xai-hosted": ["@howaboua/pi-durable-xai-hosted@workspace:packages/xai-hosted"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

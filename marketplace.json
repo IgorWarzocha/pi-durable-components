@@ -73,6 +73,11 @@
 			"description": "Gemini Interactions provider with chronological developer instructions"
 		},
 		{
+			"package": "@howaboua/pi-durable-grok-tools",
+			"version": "0.13.0",
+			"description": "Hosted search and image generation for Grok subscriptions"
+		},
+		{
 			"package": "@howaboua/pi-durable-grok-voice",
 			"version": "0.13.0",
 			"description": "Grok realtime voice and dictation for Pi Durable"
@@ -181,11 +186,6 @@
 			"package": "@howaboua/pi-durable-worker-code",
 			"version": "0.13.0",
 			"description": "Bounded Worker-native JavaScript execution for Pi Durable"
-		},
-		{
-			"package": "@howaboua/pi-durable-xai-hosted",
-			"version": "0.13.0",
-			"description": "Hosted search and image generation for Grok subscriptions"
 		}
 	]
 }

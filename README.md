@@ -93,7 +93,7 @@ Each component's guide includes its install command and host configuration.
 | [Context](packages/context) | Save notes, retrieve history and resume through clean context windows |
 | [OpenAI Responses](packages/openai-responses) | Use cached OpenAI or Codex WebSockets on Node and Workers, with Responses Lite in Codex mode |
 | [Google API Provider](packages/google-interactions) | Use Gemini 4 through the usual Google provider with native mid-session developer instructions |
-| [Grok Hosted Tools](packages/xai-hosted) | Browse the web and generate images inside Grok subscription turns |
+| [Grok Tools](packages/grok-tools) | Browse the web and generate images inside Grok subscription turns |
 | [Code Mode](packages/code) | Run JavaScript that calls tools, with a fresh context for each cell |
 | [Notebook Mode](packages/notebook) | Run persistent TypeScript with imports, checkpoints and profiles |
 | [TS Notebook](packages/ts-notebook) | Run strictly checked TypeScript with persistent closures and class instances |

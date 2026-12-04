@@ -5,7 +5,7 @@ import { isCapabilityObject as object } from "@howaboua/pi-durable-components";
 
 type HostedImage = { readonly path: string } | { readonly error: string };
 
-export interface XaiHostedResults {
+export interface GrokToolsResults {
 	readonly images: readonly HostedImage[];
 	readonly sources: readonly string[];
 }
@@ -154,7 +154,7 @@ export function createResults(
 				}
 			}
 		},
-		report(): XaiHostedResults | undefined {
+		report(): GrokToolsResults | undefined {
 			if (!images.size && !sources.size) return;
 			return {
 				images: [

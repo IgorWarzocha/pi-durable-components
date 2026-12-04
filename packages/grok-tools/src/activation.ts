@@ -5,11 +5,11 @@ import {
 	isCapabilityObject,
 	networkCapability,
 } from "@howaboua/pi-durable-components";
-import { createXaiHostedProvider, type XaiHostedGrant } from "./index.ts";
+import { createGrokToolsProvider, type GrokToolsGrant } from "./index.ts";
 
-export const xaiHostedGrant = defineCapability<XaiHostedGrant>(
-	"howaboua.xai-hosted.results.v1",
-	(value): value is XaiHostedGrant =>
+export const grokToolsGrant = defineCapability<GrokToolsGrant>(
+	"howaboua.grok-tools.results.v1",
+	(value): value is GrokToolsGrant =>
 		isCapabilityObject(value) &&
 		(value["enabled"] === undefined ||
 			typeof value["enabled"] === "function") &&
@@ -19,16 +19,14 @@ export const xaiHostedGrant = defineCapability<XaiHostedGrant>(
 
 export function createComponent(
 	request: ComponentRequest,
-): ComponentInstance<ReturnType<typeof createXaiHostedProvider>> {
+): ComponentInstance<ReturnType<typeof createGrokToolsProvider>> {
 	if (Object.keys(request.configuration).length)
-		throw new Error("Grok Hosted Tools does not accept package configuration");
+		throw new Error("Grok Tools does not accept package configuration");
 	const network = request.capabilities.get(networkCapability);
 	if (!network.nativeSockets)
-		throw new Error(
-			"Grok Hosted Tools requires native OAuth transport approval",
-		);
-	const grant = request.capabilities.get(xaiHostedGrant);
-	const api = createXaiHostedProvider({
+		throw new Error("Grok Tools requires native OAuth transport approval");
+	const grant = request.capabilities.get(grokToolsGrant);
+	const api = createGrokToolsProvider({
 		...(grant.enabled && { enabled: grant.enabled.bind(grant) }),
 		environment: grant.environment.bind(grant),
 		publish: grant.publish.bind(grant),

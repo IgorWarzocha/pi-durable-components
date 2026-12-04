@@ -18,9 +18,9 @@ import {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { isCapabilityObject as object } from "@howaboua/pi-durable-components";
-import { createResults, type XaiHostedResults } from "./results.ts";
+import { createResults, type GrokToolsResults } from "./results.ts";
 
-export type { XaiHostedResults } from "./results.ts";
+export type { GrokToolsResults } from "./results.ts";
 
 const declarations = [
 	{ type: "web_search", enable_image_understanding: true },
@@ -33,7 +33,7 @@ type RequestOwner = {
 	context: Context;
 };
 
-export interface XaiHostedGrant {
+export interface GrokToolsGrant {
 	/** A host can further restrict otherwise eligible conversations. */
 	enabled?(conversation: ConversationId): boolean;
 	/** Resolve the same execution environment the host supplies to this conversation. */
@@ -44,7 +44,7 @@ export interface XaiHostedGrant {
 	publish(
 		conversation: ConversationId,
 		task: TaskId,
-		results: XaiHostedResults,
+		results: GrokToolsResults,
 	): void | Promise<void>;
 }
 
@@ -93,8 +93,8 @@ function reportBeforeTerminal(
 }
 
 /** Install this provider in place of the stock xAI provider, together with the extension. */
-export function createXaiHostedProvider(
-	options: XaiHostedGrant & { readonly fetch: typeof fetch },
+export function createGrokToolsProvider(
+	options: GrokToolsGrant & { readonly fetch: typeof fetch },
 ) {
 	const stock = xaiProvider();
 	const oauth = stock.auth.oauth;
@@ -112,7 +112,7 @@ export function createXaiHostedProvider(
 		createHmac("sha256", routeKey).update(key).digest("base64url");
 
 	const extension = defineExtension({
-		name: "xai-hosted",
+		name: "grok-tools",
 		hooks: [
 			hook(GenerationTask, {
 				beforeProviderRequest({ model }, api, context) {
