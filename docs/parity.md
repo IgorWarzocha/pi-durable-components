@@ -1,8 +1,10 @@
 # Functionality parity
 
-## Extension sync at `5d8a411e`
+## Extension sync at `6e908bf5`
 
 Compared the source package inventory and the implementation diff from `e1730759` to `5d8a411e`. Outside Live Voice, the portable code changes in that interval were Agent Comms' Board summary accounting, Guardian, Imagegen, Suggestions and the new Google Interactions extension. Their native owners and checks are recorded below. Pet's previously missed desktop shell and authoring workflow are also carried. The remaining package revisions in the interval were manifests, distribution changes or the excluded Pi Codex Conversion, Codex provider, wire and Shepherdr work. The earlier component table records pre-existing implementations and host boundaries; this is not a claim that every Pi application runs in Durable.
+
+The follow-up at `06cf0c08` introduced [Grok Hosted Tools](../packages/xai-hosted). At `6e908bf5`, web, X search with video understanding, and image generation start off and share one per-conversation switch. The native host grant replaces the Pi command and renderer. The public pi-ai stream observer collects bounded citations and JPEGs as part of the original subscription request; images never fall back to the host filesystem. A disposable emitted-package Harness using the actual pi-ai Responses stream and a synthetic SSE transport verified default-off, opt-in and subsequent disablement, unselected conversations, API-key bypass, preservation of domain restrictions, same-ID image deduplication, URL sanitation and concurrent conversation-owned filesystem writes. No live xAI request was sent. The intervening `04d31235` only changes excluded Herdr applications and their documentation.
 
 GipPity now routes GPT Live separately from Codex Live and Realtime. A loopback HTTP service and a protocol-8 helper process exercised JSON SDP setup at `/live/sessions`, server-confirmed readiness, a repeated client delegation admitted once, and close confirmation before helper teardown. A Grok call with a real Durable conversation watch and loopback WebSocket published context only after successful setup, suppressed the duplicate on reconnect and serialized two browser playback drains before hangup. Neither probe used a paid provider or physical audio.
 
@@ -108,9 +110,9 @@ Agent Stuff `5d8a411e` adds `view_media` and optional Google Search grounding. T
 
 An offline emitted-package Harness exercised direct media calls, V8 Code and QuickJS Notebook, oversize rejection, foreign receipt denial, retained replay and sanitized search links. No Google request was sent.
 
-## Agent Stuff sync in progress
+## Earlier Agent Stuff sync at `e1730759`
 
-The working tree carries selected changes from [howaboua-agent-stuff at e1730759](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f), compared with `1eb7fb0c9424246272dc4871426ce5f719f56ca3`. The reference is the committed branch, not its changing worktree. Pi Codex Conversion, the Codex provider and their wire split are excluded. The evidence below predates the Durable 1.7 upgrade and does not imply whole-tree parity.
+This earlier sync carried selected changes from [howaboua-agent-stuff at e1730759](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f), compared with `1eb7fb0c9424246272dc4871426ce5f719f56ca3`. The evidence below predates the Durable 1.7 upgrade.
 
 | Component | Carried behaviour and evidence |
 |---|---|

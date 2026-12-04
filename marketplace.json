@@ -181,6 +181,11 @@
 			"package": "@howaboua/pi-durable-worker-code",
 			"version": "0.13.0",
 			"description": "Bounded Worker-native JavaScript execution for Pi Durable"
+		},
+		{
+			"package": "@howaboua/pi-durable-xai-hosted",
+			"version": "0.13.0",
+			"description": "Hosted search and image generation for Grok subscriptions"
 		}
 	]
 }
