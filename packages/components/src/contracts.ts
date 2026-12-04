@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import type {
 	ConversationId,

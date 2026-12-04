@@ -8,7 +8,7 @@ import {
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { Socket } from "node:net";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Conversation } from "@earendil-works/pi-durable";
 import { WebSocket, WebSocketServer } from "ws";
 import { PCM_AUDIO_WORKLET } from "../../../../internal/voice/browser-audio-worklet.ts";

@@ -8,7 +8,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, getOrThrow } from "@earendil-works/pi-durable/env";
 
 /** Artifact names are generated internally, never caller-supplied paths. */

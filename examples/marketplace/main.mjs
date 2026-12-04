@@ -47,10 +47,10 @@ const prepared = await prepareComponents(
 		compatibility: {
 			runtime: "node",
 			peers: {
-				"@earendil-works/chord": "1.5.0",
-				"@earendil-works/pi-ai": "1.5.0",
-				"@earendil-works/pi-durable": "1.5.0",
-				"@modelcontextprotocol/sdk": "1.32.0",
+				"@earendil-works/chord": "1.8.0",
+				"@earendil-works/pi-ai": "1.8.0",
+				"@earendil-works/pi-durable": "1.8.0",
+				"@modelcontextprotocol/sdk": "1.32.2",
 			},
 		},
 		// This host tracks all its own admitted work. A real app must include every ingress.

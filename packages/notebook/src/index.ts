@@ -1,4 +1,5 @@
-import { type Context, copyJson } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import {
 	defineExtension,
 	defineTool,
@@ -23,6 +24,7 @@ import {
 	nestedToolDiscoveryGuidance,
 	readToolContract,
 } from "../../execution/src/tool-contract.ts";
+import { jsToolPrompt } from "../../execution/src/tool-namespaces.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import { canExecuteNotebookControlInsideExec } from "./control-contract.ts";
 import { createNotebookEngine, type NotebookEngineOptions } from "./engine.ts";
@@ -298,13 +300,7 @@ export function createNotebookMode(options: NotebookModeOptions) {
 				const promoted = input.agent.callable
 					.filter((tool) => !["exec", "wait", "notebook"].includes(tool.name))
 					.map(readToolContract)
-					.filter(
-						(contract) =>
-							!contract.nativeOnly &&
-							!contract.nestedHidden &&
-							!contract.deferLoading,
-					)
-					.map((contract) => contract.prompt);
+					.flatMap(jsToolPrompt);
 				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
 			}),
 		],

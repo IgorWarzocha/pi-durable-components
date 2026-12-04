@@ -1,4 +1,5 @@
-import { type Context, isJsonValue } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { isJsonValue } from "@earendil-works/chord/json";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import type { Extension, JsonObject } from "@earendil-works/pi-durable";
 import {

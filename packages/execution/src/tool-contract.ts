@@ -1,5 +1,9 @@
-import { copyJson, type JsonValue } from "@earendil-works/chord";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { ToolRegistration } from "@earendil-works/pi-durable";
+import {
+	type JsToolNamespace,
+	validateJsToolNamespace,
+} from "./tool-namespaces.ts";
 
 export const nestedToolDiscoveryGuidance =
 	"Tools without a shown call signature: help is required only while their current arguments are unknown. Call with no arguments and read the result before composing an operation. Reuse known arguments without repeating help. Structured discovery uses {}";
@@ -24,6 +28,8 @@ export type ExecutionToolRegistration<
 	D extends JsonValue = JsonValue,
 > = ToolRegistration<T, D> & {
 	readonly executionHints?: ExecutionToolHints;
+	/** Older runtimes still invoke the registration by name without this projection. */
+	readonly jsNamespace?: JsToolNamespace;
 };
 
 interface ExecutionToolContract {
@@ -35,6 +41,7 @@ interface ExecutionToolContract {
 	readonly deferLoading: boolean;
 	readonly nativeOnly: boolean;
 	readonly nestedHidden: boolean;
+	readonly jsNamespace?: JsToolNamespace;
 	readonly discovery?: "help";
 	readonly yieldTimeMs?: number;
 	readonly help: string;
@@ -95,6 +102,9 @@ export function readToolContract(
 			`Tool ${tool.name} executionHints.nativeOnly must be a boolean`,
 		);
 	const nestedHidden = "nestedHidden" in hints ? hints.nestedHidden : undefined;
+	const jsNamespace = "jsNamespace" in tool ? tool.jsNamespace : undefined;
+	if (jsNamespace !== undefined)
+		validateJsToolNamespace(tool.name, jsNamespace);
 	if (nestedHidden !== undefined && typeof nestedHidden !== "boolean")
 		throw new Error(
 			`Tool ${tool.name} executionHints.nestedHidden must be a boolean`,
@@ -132,6 +142,7 @@ export function readToolContract(
 		deferLoading: typeof deferred === "boolean" ? deferred : true,
 		nativeOnly: nativeOnly === true,
 		nestedHidden: nestedHidden === true,
+		...(jsNamespace === undefined ? {} : { jsNamespace }),
 		...(typeof yieldTimeMs === "number" ? { yieldTimeMs } : {}),
 		...(outputHint === undefined ? {} : { output: outputHint }),
 		help: [

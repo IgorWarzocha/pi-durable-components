@@ -14,24 +14,20 @@ The [component SDK](packages/components) adds a shared catalogue, verified packa
 
 ## Install
 
-Release 0.11.0 publishes 26 packages individually to npm and targets Pi Durable, pi-ai and Chord 1.5.0. It includes 23 activation entries and three libraries. Most components require Node.js 22.19 or newer. Worker Code and the OpenAI Responses provider also support Cloudflare Workers with the configuration in their guides. A browser-only app needs a backend for native components.
+[Release 0.13.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.13.0) targets Pi Durable, pi-ai and Chord 1.8.0. Use matching versions across the host and components. For hosts still on Durable 1.5.0, use [release 0.11.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.11.0).
 
-Durable 1.4 automatically migrates SQLite storage to schema version 2. Older Durable versions cannot reopen it. Upgrade the host and its components together, and plan recovery before opening an existing database. Older versions also cannot resume the new sleeping tasks in JSONL storage.
+Most components require Node.js 22.19 or newer. Worker Code and the OpenAI Responses provider also support Cloudflare Workers with the configuration in their guides. A browser-only app needs a backend for native components.
 
-For example, install Apply Patch with its matching runtime peers:
+**Storage upgrade:** Durable 1.8 migrates existing SQLite databases to schema 3 on writable open. Verify the upgrade with a disposable profile first. Keep an offline copy of the old profile for rollback.
 
-```sh
-npm install @howaboua/pi-durable-apply-patch@0.11.0 @earendil-works/pi-durable@1.5.0 @earendil-works/pi-ai@1.5.0 @earendil-works/chord@1.5.0
-```
-
-All 26 packages are also available as [GitHub release archives](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.11.0). Their package guides include archive install commands. Neither installation method uses `pi install`.
+Install individual packages through your host's package manager. If npm has not made a version available yet, use its archive from the GitHub release.
 
 ## Connect a Durable host
 
 For a plain tool extension such as Apply Patch, install it in the registry passed to your Harness. This example uses your app's configured Models collection, selected model, storage and request context. The workspace must already be authorised by your app. `NodeExecutionEnv` grants local filesystem and process access; its working directory is not a sandbox.
 
 ```ts
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
   createRegistry, Harness, type ModelRef, type Storage,
@@ -96,6 +92,7 @@ Each component's guide includes its install command and host configuration.
 | [Pulses](packages/pulses) | Run scheduled Markdown prompts in owned conversations and deliver passive results |
 | [Context](packages/context) | Save notes, retrieve history and resume through clean context windows |
 | [OpenAI Responses](packages/openai-responses) | Use cached OpenAI or Codex WebSockets on Node and Workers, with Responses Lite in Codex mode |
+| [Gemini Interactions](packages/google-interactions) | Use Gemini 4 with native mid-session developer instructions |
 | [Code Mode](packages/code) | Run JavaScript that calls tools, with a fresh context for each cell |
 | [Notebook Mode](packages/notebook) | Run persistent TypeScript with imports, checkpoints and profiles |
 | [TS Notebook](packages/ts-notebook) | Run strictly checked TypeScript with persistent closures and class instances |
@@ -135,6 +132,8 @@ Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without 
 
 Run `bun run check` to validate and build all packages, then `bun run pack` to write content-hashed archives under `dist/`. `dist/artifacts.json` records each package name, version, archive filename and full SHA-256. Consume the indexed filenames rather than selecting older archives by version alone.
 
-Source checking remains strict, including exact optional properties. Dependency declaration checking uses the approved `skipLibCheck` exception for Chord 1.5.0's optional-property constraint errors and the existing QuickJS declaration defect. Strict consumers need the same exception until those upstream declarations are corrected.
+Before opening existing data with Durable 1.8, back up the profile and try the upgrade on a disposable copy. See the [storage migration and validation notes](docs/parity.md#durable-18-alignment).
+
+Source checking remains strict, including exact optional properties. The existing `skipLibCheck` setting still applies to dependency declarations, including those in Chord 1.8.0.
 
 Ported from [Howaboua Pi Stuff](https://github.com/IgorWarzocha/howaboua-pi-stuff). [Parity notes](docs/parity.md) record the supported behavior and remaining platform limits.

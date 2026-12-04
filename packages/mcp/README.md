@@ -1,0 +1,15 @@
+# Managed MCP for Pi Durable
+
+Use workspace stdio servers and granted Streamable HTTP endpoints in any chat in the same profile and execution environment. The runtime reconnects registered servers when needed. It negotiates MCP 2026-07-28 and supports earlier servers through the official SDK's legacy negotiation.
+
+Install `@howaboua/pi-durable-mcp@0.13.0` with Durable, pi-ai and Chord 1.8.0. Use the local archive until 0.13.0 is published. Component hosts provide `durable.node-execution.v1` and `durable.state.v1`; the optional `durable.network.v1` grant enables HTTP endpoints. For direct composition, install the extension from `createMcpExtension({ environmentId, env, stateDirectory })` in the registry and await its `close()` on shutdown. Use one runtime per private profile state directory and grant the matching native environment. Stdio servers are trusted native executables. They receive only the supplied environment and do not run in a sandbox.
+
+Use `mcp_register` with `name`, `command` and optional `args`. The current workspace becomes the server's launch directory. For a remote server, pass `name` and `url` instead. Use the full HTTPS MCP endpoint (HTTP is allowed on loopback), without credentials, a query or a fragment. Redirects are refused. A direct host composes `remote: { fetch, token? }`, with an optional bearer token provider scoped to the exact registered URL and name. Credentials stay in the host, not in tool arguments or saved registrations.
+
+`mcp_list` discovers server names and tool schemas. Use `mcp_list` with `help: true` for server authoring. `mcp_call` invokes a tool. `mcp_unregister` closes the connection and forgets the registration without deleting project files.
+
+In Code or Notebook, start with `await toolNamespaces.mcp.discover()`. It returns `{ servers }` with registration references, origins and available descriptions without starting providers. Bind one reference with `const server = toolNamespaces.mcp.server(ref)`. Use `await server.discover()` for tool summaries and `await server.discover({ tool })` for one tool's schema. Invoke the exact name with `await server.call({ tool, arguments })`. Keep the server reference between cells and bind it again in the next cell. If the registration changes, discover it again before calling.
+
+UI hosts can opt in with `apps: true` and use the runtime's `readApp` and `callAppTool` methods. The opaque receipt from `mcp_call` binds the view to the calling conversation, original result and live server. If its connection ends, call the tool again to reopen the view. This package does not render or sandbox HTML.
+
+Hosts that provide `events.submit` can enable SEP-3415 watches. After the host can admit native input, await `start()` to restore watches. Use `mcp_events` to discover an event source and explicitly watch it in the current conversation. Push and poll work without a public URL. Signed webhook delivery requires an HTTPS `events.callbackBaseUrl` and a route that passes the raw body and headers to `runtime.events.receive`. The host rechecks the destination conversation before accepting input. Remove a watch to stop future wakes.

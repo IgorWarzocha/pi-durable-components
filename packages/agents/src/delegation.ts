@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ToolExecutionApi, Tx } from "@earendil-works/pi-durable";
 import { configure, LiveDoc } from "@earendil-works/pi-durable";
 import { assignContextVisibility } from "../../../internal/context-visibility.ts";

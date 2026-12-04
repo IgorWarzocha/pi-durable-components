@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { TaskId } from "@earendil-works/pi-durable";
 import type { ComponentInputPlacement } from "@howaboua/pi-durable-components";
 import { type ContextHost, INPUT_TASK, type InputResult } from "./lifecycle.ts";

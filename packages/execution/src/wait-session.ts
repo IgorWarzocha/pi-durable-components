@@ -1,5 +1,5 @@
 // Adapted from Pi Stuff 84bd5bce public-tools.ts, MIT. See ../NOTICE.
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { withoutAbortSignal } from "@earendil-works/chord/context";
 import type {
 	TaskId,

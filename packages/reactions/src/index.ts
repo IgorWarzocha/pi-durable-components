@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import {
 	type Conversation,
 	ConversationBusy,
@@ -43,7 +43,7 @@ export function createReactions(definitions?: readonly Reaction[]) {
 	): Promise<SubmissionId> {
 		if (input.requestId !== undefined) {
 			const receipt = await tx.submissionByRequest(conv.id, input.requestId);
-			if (receipt) return conv.submit(tx, input);
+			if (receipt) return conv.admit(tx, input);
 		}
 		const text =
 			typeof input.content === "string"
@@ -55,10 +55,10 @@ export function createReactions(definitions?: readonly Reaction[]) {
 			/^[!/]/u.test(text.trimStart()) ||
 			!(await idle(tx, conv))
 		)
-			return conv.submit(tx, input);
+			return conv.admit(tx, input);
 		const state = await project(tx, conv.id, byId);
 		const pending = state.selected.filter(({ pending }) => pending);
-		if (!pending.length) return conv.submit(tx, input);
+		if (!pending.length) return conv.admit(tx, input);
 		if (
 			input.entry &&
 			(!input.entry.kind || input.entry.kind.startsWith("pi."))
@@ -74,7 +74,7 @@ export function createReactions(definitions?: readonly Reaction[]) {
 			})),
 			input,
 		);
-		return conv.submit(tx, { ...input, ...feedback, whenBusy: "reject" });
+		return conv.admit(tx, { ...input, ...feedback, whenBusy: "reject" });
 	}
 
 	return {
@@ -123,7 +123,7 @@ export function createReactions(definitions?: readonly Reaction[]) {
 				if (previous?.reaction.id === reaction?.id) return {};
 				const selection = randomUUID();
 				const submission = reaction?.startTurn
-					? await conv.submit(tx, {
+					? await conv.admit(tx, {
 							type: "input",
 							whenBusy: "reject",
 							...deliveryDraft([{ reaction, selection, earlier }]),

@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId, Storage } from "@earendil-works/pi-durable";
 import { canReadContextTarget } from "../../../internal/context-visibility.ts";
 import { targetConversationId } from "./tool-contract.ts";

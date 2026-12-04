@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 
 /** Keep tool details within Durable's persisted JSON contract. */
 export function jsonValue(value: unknown): JsonValue {

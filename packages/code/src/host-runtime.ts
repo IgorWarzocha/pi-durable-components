@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { parseExecSource } from "../../execution/src/exec-source.ts";
 import {
+	installToolNamespacesSource,
+	namespaceDefinitions,
+} from "../../execution/src/tool-namespaces.ts";
+import {
 	type DelegateRequestMessage,
 	executionCellId,
 	type HostMessage,
@@ -307,5 +311,5 @@ function toolBootstrap(
 			name: tool.name,
 			description: tool.description,
 		}));
-	return `(()=>{const native=globalThis.tools;const registry=Object.create(null);for(const [name,wire] of ${JSON.stringify(entries)})registry[name]=native[wire];globalThis.tools=registry;globalThis.ALL_TOOLS=${JSON.stringify(discovery)};const emit=globalThis.notify;const yieldCell=globalThis.yield_control;globalThis.yield_control=()=>{emit(${JSON.stringify(yieldMarker)});return yieldCell();};})();`;
+	return `(()=>{const native=globalThis.tools;const registry=Object.create(null);for(const [name,wire] of ${JSON.stringify(entries)})registry[name]=native[wire];globalThis.tools=registry;globalThis.ALL_TOOLS=${JSON.stringify(discovery)};(${installToolNamespacesSource})(registry,${JSON.stringify(namespaceDefinitions(tools))});const emit=globalThis.notify;const yieldCell=globalThis.yield_control;globalThis.yield_control=()=>{emit(${JSON.stringify(yieldMarker)});return yieldCell();};})();`;
 }

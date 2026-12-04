@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai";
 import type {
 	ConversationId,
@@ -240,7 +240,7 @@ export function createContextPolicy(options: {
 				)
 					return;
 				const text = await remind(api, context, answer);
-				return text ? { continue: text } : undefined;
+				return text ? { kind: "continue", continue: text } : undefined;
 			},
 		}),
 		hook(ToolTask, {
@@ -261,7 +261,9 @@ export function createContextPolicy(options: {
 		}),
 		hook(CompactionTask, {
 			async beforeCompact(compaction) {
-				return compaction.reason === "overflow" ? undefined : { decline: true };
+				return compaction.reason === "overflow"
+					? undefined
+					: { kind: "decline" };
 			},
 		}),
 	];

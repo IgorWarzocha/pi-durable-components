@@ -23,6 +23,7 @@ const HOST_BINDINGS = new Set([
 	"notify",
 	"store",
 	"text",
+	"toolNamespaces",
 	"tools",
 	"yield_control",
 ]);

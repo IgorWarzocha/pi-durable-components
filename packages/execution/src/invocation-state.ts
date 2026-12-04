@@ -2,7 +2,7 @@ import {
 	copyJson,
 	type JsonRepresentation,
 	type JsonValue,
-} from "@earendil-works/chord";
+} from "@earendil-works/chord/json";
 import {
 	defineDoc,
 	type TaskId,

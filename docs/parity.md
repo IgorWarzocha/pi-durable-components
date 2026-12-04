@@ -1,8 +1,46 @@
 # Functionality parity
 
+## Durable 1.8 alignment
+
+The 0.13.0 archives pin the published Chord, pi-ai, Durable, pi-schema and pi-codemode 1.8.0 packages from [earendil-works/pi v1.8.0](https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea). JS Notebook updates the loader but keeps the exact QuickJS WASI 3.6.3 engine and checkpoint format. The existing dependency declaration exception remains unchanged.
+
+Durable 1.8 migrates SQLite storage to schema 3 and StoreStorage tables to schema 2. Indexed task kinds, document addresses and submission request IDs use plain text. Back up existing data before the first writable open and trial the upgrade on a disposable profile. For fsynced JsonlStorage, custom execution environments must implement `FileSystem.flushDir`. An older remote daemon without the operation can refuse to open that storage.
+
+A disposable npm consumer installed the 36 archives without scripts and imported every package root with one shared copy each of Durable, Chord and pi-ai. An emitted JS Notebook on Durable 1.7 wrote a tool receipt and a QuickJS closure to a disposable profile. Durable 1.8 opened the same SQLite database, migrated schema 2 to 3, kept the prior tool result, and advanced the closure without rerunning its defining cell. Frozen install, the full workspace gate and release archive checks passed. No live profile was opened.
+
+## Managed MCP 2.4
+
+The managed client uses the [official TypeScript SDK 2.4.0](https://github.com/modelcontextprotocol/typescript-sdk/tree/951fe5603a7ec0b2dcb6a0b95d92cd86f93ad9e5) for MCP 2026-07-28 discovery and legacy negotiation, with [MCP Apps 2.0.4](https://github.com/modelcontextprotocol/ext-apps/tree/7af9a75da720b8a81be0f9aff47b25f75e9530ad). Stdio retains the exact native environment grant and process-group cleanup; existing launch files need no migration. Streamable HTTP uses a host fetch grant with credentials supplied separately for the exact endpoint.
+
+A disposable stock Node probe used the upstream dual-era example over stdio and Streamable HTTP. Both returned the modern protocol era. A legacy SDK 1.32.2 stdio App retained HTML and resource metadata, app-only tool visibility, and the exact granted environment. The emitted component ran through a real Durable Harness: existing launch bytes stayed unchanged, receipts were unavailable outside their originating conversation and after unregister, remote registrations reconnected only at use, and authoring help matched the current SDK. The SDK 1.x peer remains for pi-ai's Google provider declarations. No permanent tests were added.
+
+The Events client follows [SEP-3415 Events beta at c77b8439](https://github.com/modelcontextprotocol/ext-events/blob/c77b84395eff0ae32f53b0516c2214fe276ed050/specification/beta/events/events.mdx). The published Everything server 2.4.0 delivered push and poll occurrences over both stdio and Streamable HTTP on stock Node. A separate run against the packed Howcode publisher used bearer auth, trusted HTTPS, a raw-body signature, a challenge echo and a forced delivery retry. Bytes changed after signing were rejected. Reopening the portable runtime preserved the watch and deduplication receipt, then explicit unsubscribe stopped publisher delivery. The portable probe supplied a sink at the host's native acceptance boundary.
+
+## Durable 1.7 alignment
+
+The 0.12.0 archives use published Chord, pi-ai, Durable, pi-schema and pi-codemode 1.7.0. The upstream reference is [earendil-works/pi at fb0fe823](https://github.com/earendil-works/pi/tree/fb0fe823539f6d04850f6e34748c01f01f212e1f). The upgrade uses Chord's public foundation subpaths, Durable's tagged hook and wrapper results, and native transactional admission. The nested instruction wrapper returns native parks unchanged. Cell dispatch uses public Durable sleep, wait and signal states for an invoked tool's parks. Its keyed task and nested-call receipts share the original call's scope, and the parent cell still owns interruption. Cell-owned gates wake on their declared signals or deadlines. Durable's automatic wake on registry publication is specific to its built-in tool tasks.
+
+Durable can write `pi.tool` v4 and `pi.generation` v3 task records. Older runtimes cannot resume those records or interpret signal-only sleeps. This is not another SQLite schema migration. Validate the host on a disposable profile before opening existing data.
+
+JS Notebook keeps QuickJS WASI 3.6.3 and its checkpoint fingerprint. The published 3.6.4 and 3.7.1 WASM bytes differ. Snapshots contain raw engine memory and cannot be presumed compatible. The pi-codemode loader advances independently to 1.7.0. The Unicode case-folding upgrade yields identical results for every code point, so Board's persisted search keys stay valid.
+
+Frozen install, strict source checks, dependency analysis, workspace builds and the 35 published-entry archive checks passed. A clean npm consumer installed the archive set without scripts and resolved one copy each of Durable, Chord and the MCP SDK. Browser and provider acceptance are separate from this package verification.
+
+## Google Interactions
+
+The [provider](../packages/google-interactions) adapts Pi's Google provider, stream and shared message conversion from [v1.7.0 at fb0fe823](https://github.com/earendil-works/pi/tree/fb0fe823539f6d04850f6e34748c01f01f212e1f/packages/ai). It keeps pi-ai model registration, key resolution, thinking-level selection, function schema conversion, event and error conventions, and bounded pre-stream retry. Gemini Developer API [v1beta Interactions](https://aistudio.google.com/api-reference/interactions-api) replaces GenerateContent on the new provider ID. The original Google and Vertex providers are unchanged.
+
+On 2026-12-04, credentialed probes against Hydrogen, Neon and Carbon returned the requested decoy in a control and obeyed a competing native developer step in the same conversation. The stateless Hydrogen probe replayed a provider-issued thought signature and tool call, returned a textual result, and completed without a stored interaction ID. A multimodal tool result also succeeded. Gemini 3.8 Flash rejected the developer role. Argon returned Google's unavailable-to-new-users response. A raw trailing system step, two system steps in one turn and a new system step in a function-result continuation were rejected; a contentless user anchor after a completed answer was accepted. The adapter combines updates within a pending user turn and rejects an update inside a function-result round rather than hoisting it.
+
+The opt-in provider smoke sent only synthetic prompts. Using the emitted component, host-granted fetch, real Models and a Durable Harness, it verified a persisted Board-style update appended after the admitted user input and replayed a real Durable tool call and result on all three models. Neon timed out in the first multi-model run and passed when rerun in isolation. Hydrogen accepted a native function replacement and removal. Neon rejected an unsigned foreign tool call and accepted the documented Google migration marker on replay.
+
+Hydrogen accepted an assistant-text prefix after a context cut. A retained tool call without its preceding user turn was rejected, even when an empty user step was prepended. The adapter rejects this leading tool-call replay before contact with Google.
+
+Disposable offline protocol probes verified fragmented tool arguments, HTTP retry and response hooks, same-turn ordering, refusal to switch to server-stored history, rejection before sending an invalid tool-round update, and cancellation of an open response on provider close.
+
 ## Agent Stuff sync in progress
 
-The working tree carries selected changes from [howaboua-agent-stuff at e1730759](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f), compared with `1eb7fb0c9424246272dc4871426ce5f719f56ca3`. The reference is the committed branch, not its changing worktree. Pi Codex Conversion, the Codex provider and their wire split are excluded. The installed Durable runtime remains 1.5.0. This is not whole-tree parity or a release.
+The working tree carries selected changes from [howaboua-agent-stuff at e1730759](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f), compared with `1eb7fb0c9424246272dc4871426ce5f719f56ca3`. The reference is the committed branch, not its changing worktree. Pi Codex Conversion, the Codex provider and their wire split are excluded. The evidence below predates the Durable 1.7 upgrade and does not imply whole-tree parity.
 
 | Component | Carried behaviour and evidence |
 |---|---|
@@ -205,7 +243,7 @@ The focused 2026-10-23 tool-quality correction against Pi Stuff `c332da87` is re
 
 Components register ordinary Durable tools. Code and Notebook must discover the same registrations automatically, including third-party tools. They must preserve validation, hooks, results, cancellation, and ownership without component-specific bridges.
 
-OpenAI Responses is the provider exception. It registers with the host's pi-ai Models collection and consumes the same ordinary tool declarations. It does not register a tool extension.
+OpenAI Responses and Google Interactions register with the host's pi-ai Models collection and consume the same ordinary tool declarations. They do not register tool extensions.
 
 Code and Notebook ship separately. Their shell implementation is shared internally, not offered as a standalone shell product. Durable task persistence does not imply restoration of external processes or an arbitrary JavaScript heap.
 

@@ -4,6 +4,7 @@ import {
 	DEFAULT_CODE_MODE_EXEC_YIELD_MS,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
+import { namespaceDefinitions } from "../../execution/src/tool-namespaces.ts";
 import type { NotebookBridgeServer } from "./bridge-server.ts";
 import { NotebookCell } from "./cell.ts";
 import { NotebookCellSettlement } from "./execution-settlement.ts";
@@ -156,7 +157,7 @@ export class NotebookExecutionRuntime {
 		);
 		const wrapped = [
 			`if (typeof globalThis.__piNotebook?.begin !== "function") throw new Error("Notebook runtime bootstrap unavailable: __piNotebook.begin");`,
-			`await globalThis.__piNotebook.begin(${JSON.stringify(id)}, ${JSON.stringify(metadata)}, JSON.parse(${JSON.stringify(JSON.stringify(toolNames))}), JSON.parse(${JSON.stringify(JSON.stringify(outputHints))}));`,
+			`await globalThis.__piNotebook.begin(${JSON.stringify(id)}, ${JSON.stringify(metadata)}, JSON.parse(${JSON.stringify(JSON.stringify(toolNames))}), JSON.parse(${JSON.stringify(JSON.stringify(outputHints))}), ${JSON.stringify(namespaceDefinitions(tools))});`,
 			code,
 			`if (typeof globalThis.__piNotebook?.flush !== "function") throw new Error("Notebook runtime bootstrap unavailable: __piNotebook.flush");`,
 			`await globalThis.__piNotebook.flush(${JSON.stringify(id)});`,

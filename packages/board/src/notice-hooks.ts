@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type {
 	Harness,
 	HookApi,
@@ -92,7 +92,9 @@ export function createBoardNoticeHooks(
 			onYield: async (_answer, api, context) => {
 				const notice = await receive(binding, api, "onYield", context);
 				// Native onYield keeps the original run inputs while handing generation over.
-				return notice === undefined ? undefined : { continue: notice.content };
+				return notice === undefined
+					? undefined
+					: { kind: "continue", continue: notice.content };
 			},
 		}),
 	];

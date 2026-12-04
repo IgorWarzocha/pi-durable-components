@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { JsonObject, ToolExecutionApi } from "@earendil-works/pi-durable";
 import { LiveDoc } from "@earendil-works/pi-durable";
 import type { Request } from "./contract.ts";

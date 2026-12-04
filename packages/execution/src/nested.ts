@@ -1,11 +1,14 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import {
 	type Agent,
 	defineTask,
 	type JsonObject,
 	type ToolExecutionResult,
+	type ToolHookCall,
 	type ToolRegistration,
+	type WakeReason,
 } from "@earendil-works/pi-durable";
 import { compile } from "@earendil-works/pi-schema";
 import { forwardCall } from "./forwarding.ts";
@@ -22,10 +25,17 @@ import {
 	checked,
 	eachHook,
 	type NestedInput,
+	type NestedIntent,
 	nestedCall,
 	prepareNestedInput,
 	type Runtime,
 } from "./nested-call.ts";
+import {
+	cancelParkedTool,
+	type GateSleep,
+	parkGate,
+	parkTool,
+} from "./nested-park.ts";
 import { interrupted, settle } from "./nested-result.ts";
 import { readToolContract } from "./tool-contract.ts";
 export function createNestedToolTask(name: string) {
@@ -36,7 +46,15 @@ export function createNestedToolTask(name: string) {
 		Record<string, never>
 	>({
 		name,
-		version: 1,
+		version: 2,
+		// Version 2 adds a parked phase; existing call and execute checkpoints are unchanged.
+		migrate: (input, checkpoint) => ({
+			input: input as NestedInput,
+			checkpoint: checkpoint as Extract<
+				Checkpoint,
+				{ phase: "call" | "execute" }
+			>,
+		}),
 		initial: () => ({ phase: "call" }),
 		phases: {
 			call: async (task, runtime, context) => {
@@ -112,8 +130,9 @@ export function createNestedToolTask(name: string) {
 					);
 				}
 				let block: string | undefined;
+				let sleep: GateSleep | undefined;
 				await eachHook(agent, "beforeTool", runtime, async (handler) => {
-					if (block !== undefined) return;
+					if (block !== undefined || sleep !== undefined) return;
 					try {
 						const decision = await handler(
 							{ ...call, arguments: args },
@@ -121,6 +140,7 @@ export function createNestedToolTask(name: string) {
 							context,
 						);
 						if (decision?.block !== undefined) block = decision.block;
+						else if (decision?.sleep !== undefined) sleep = decision.sleep;
 						else if (decision?.arguments !== undefined)
 							args = decision.arguments;
 					} catch (error) {
@@ -137,8 +157,22 @@ export function createNestedToolTask(name: string) {
 						tool,
 						context,
 					);
+				if (sleep !== undefined) {
+					const reason = await parkGate(runtime, sleep, context);
+					if (reason === undefined) return;
+					return reject(
+						runtime,
+						call,
+						executionError("invalid_park", reason),
+						agent,
+						tool,
+						context,
+					);
+				}
 				try {
-					args = checked(tool, call, args);
+					args = copyJson(checked(tool, call, args), {
+						omitUndefinedProperties: true,
+					}) as JsonObject;
 				} catch (error) {
 					return reject(
 						runtime,
@@ -149,29 +183,47 @@ export function createNestedToolTask(name: string) {
 						context,
 					);
 				}
-				await runtime.commit(async (tx) => {
-					await tx.doc(InvocationDoc, runtime.taskId);
-					await forwardCall(tx, task.input.cellId, {
-						callId: call.id,
-						parentCallId: call.parent?.callId ?? `nested-${runtime.taskId}`,
-						name: call.name,
+				await startAttempt(
+					runtime,
+					call,
+					tool,
+					agent,
+					{
 						arguments: args,
-						status: "running",
-						result: null,
-						omittedFields: [],
-					});
-					return {
-						status: "running",
-						checkpoint: {
-							phase: "execute",
-							arguments: args,
-							replay: tool.replay ?? "unsafe",
-						},
-					};
-				}, context);
-				await run(runtime, call, tool, args, agent, context);
+						replay: tool.replay ?? "unsafe",
+					},
+					context,
+				);
+			},
+			parked: async (task, runtime, context) => {
+				const intent = task.state.checkpoint;
+				const call = nestedCall(runtime, task.input);
+				call.arguments = intent.arguments;
+				const agent = await runtime.agent(context);
+				const tool = agent.callable.find((each) => each.name === call.name);
+				if (tool === undefined || readToolContract(tool).nativeOnly)
+					return interrupted(
+						runtime,
+						call,
+						"interrupted",
+						`Parked tool ${call.name} is no longer available and could not be resumed`,
+						context,
+					);
+				await startAttempt(
+					runtime,
+					call,
+					tool,
+					agent,
+					{
+						...intent,
+						replay: tool.replay ?? "unsafe",
+					},
+					context,
+					task.state.wake,
+				);
 			},
 			execute: async (task, runtime, context) => {
+				const intent = task.state.checkpoint;
 				const call = nestedCall(runtime, task.input);
 				if (
 					task.input.arguments === null ||
@@ -182,26 +234,30 @@ export function createNestedToolTask(name: string) {
 				const agent = await runtime.agent(context);
 				const tool = agent.callable.find((each) => each.name === call.name);
 				if (
-					task.state.checkpoint.replay === "safe" &&
+					intent.replay === "safe" &&
 					tool?.replay === "safe" &&
 					!readToolContract(tool).nativeOnly
 				) {
-					await runtime.commit(async (tx) => {
-						const doc = await tx.doc(InvocationDoc, runtime.taskId);
-						doc.result = {};
-						doc.droppedBytes = 0;
-						doc.droppedLines = 0;
-						return undefined;
-					}, context);
+					if (intent.resume === undefined)
+						await runtime.commit(async (tx) => {
+							const doc = await tx.doc(InvocationDoc, runtime.taskId);
+							doc.result = {};
+							doc.droppedBytes = 0;
+							doc.droppedLines = 0;
+							return undefined;
+						}, context);
 					return run(
 						runtime,
 						call,
 						tool,
-						task.state.checkpoint.arguments,
+						intent,
 						agent,
 						context,
+						intent.resume?.wake,
 					);
 				}
+				if (intent.resume !== undefined)
+					await cancelParkedTool(runtime, tool, intent, context);
 				await interrupted(
 					runtime,
 					call,
@@ -213,6 +269,15 @@ export function createNestedToolTask(name: string) {
 		},
 		abort: async (task, runtime, context) => {
 			const call = nestedCall(runtime, task.input);
+			const intent = task.state.checkpoint;
+			if (
+				intent.phase === "parked" ||
+				(intent.phase === "execute" && intent.resume !== undefined)
+			) {
+				const agent = await runtime.agent(context);
+				const tool = agent.callable.find((each) => each.name === call.name);
+				await cancelParkedTool(runtime, tool, intent, context);
+			}
 			await interrupted(
 				runtime,
 				call,
@@ -222,6 +287,38 @@ export function createNestedToolTask(name: string) {
 			);
 		},
 	});
+}
+
+async function startAttempt(
+	runtime: Runtime,
+	call: ToolHookCall,
+	tool: ToolRegistration,
+	agent: Agent,
+	intent: NestedIntent,
+	context: Context,
+	wake?: WakeReason,
+): Promise<void> {
+	await runtime.commit(async (tx) => {
+		const doc = await tx.doc(InvocationDoc, runtime.taskId);
+		await forwardCall(tx, doc.forwardingCellId, {
+			callId: call.id,
+			parentCallId: call.parent?.callId ?? call.id,
+			name: call.name,
+			arguments: intent.arguments,
+			status: "running",
+			result: null,
+			omittedFields: [],
+		});
+		return {
+			status: "running",
+			checkpoint: {
+				...intent,
+				phase: "execute",
+				...(wake === undefined ? {} : { resume: { wake } }),
+			},
+		};
+	}, context);
+	await run(runtime, call, tool, intent, agent, context, wake);
 }
 
 /** Rejected nested calls have no model round for afterTools; notify tool hooks here. */
@@ -249,16 +346,43 @@ async function run(
 	runtime: Runtime,
 	call: ToolCall,
 	tool: ToolRegistration,
-	args: JsonObject,
+	intent: NestedIntent,
 	agent: Agent,
 	context: Context,
+	wake?: WakeReason,
 ): Promise<void> {
 	let invocation: Awaited<ReturnType<typeof createInvocation>> | undefined;
 	let result: ToolExecutionResult;
 	let ending: "completed" | "failed" = "completed";
 	try {
-		invocation = createInvocation(runtime, tool, context);
-		result = await tool.execute(args, await invocation.executionApi(), context);
+		const previous =
+			wake === undefined
+				? undefined
+				: await runtime.snapshot(InvocationDoc, runtime.taskId, context);
+		invocation = createInvocation(runtime, tool, context, {
+			wake,
+			checkpoint: intent.checkpoint,
+			...(previous === undefined ? {} : { progress: previous.result }),
+		});
+		const returned = await tool.execute(
+			intent.arguments,
+			await invocation.executionApi(),
+			context,
+		);
+		if (returned.kind === undefined) result = returned;
+		else {
+			const reason = await parkTool(
+				runtime,
+				invocation,
+				tool,
+				intent.arguments,
+				returned,
+				context,
+			);
+			if (reason === undefined) return;
+			result = executionError("invalid_park", reason);
+			ending = "failed";
+		}
 	} catch (error) {
 		if (runtime.signal.aborted) {
 			await invocation?.stop(error);

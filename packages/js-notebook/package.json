@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-js-notebook",
-	"version": "0.11.0",
+	"version": "0.13.0",
 	"description": "Persistent QuickJS notebook and shell tools for Pi Durable",
 	"type": "module",
 	"license": "MIT",
@@ -38,19 +38,19 @@
 	"sideEffects": false,
 	"dependencies": {
 		"node-pty": "1.1.0",
-		"smol-toml": "1.9.0",
-		"typebox": "1.3.27",
+		"smol-toml": "1.9.1",
+		"typebox": "1.4.7",
 		"acorn": "8.19.0",
 		"quickjs-wasi": "3.6.3",
-		"@earendil-works/pi-codemode": "1.5.0",
-		"@howaboua/pi-durable-components": "0.11.0",
-		"@earendil-works/pi-schema": "1.5.0"
+		"@earendil-works/pi-codemode": "1.8.0",
+		"@howaboua/pi-durable-components": "0.13.0",
+		"@earendil-works/pi-schema": "1.8.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.5.0",
-		"@earendil-works/pi-ai": "1.5.0",
-		"@earendil-works/pi-durable": "1.5.0",
-		"@modelcontextprotocol/sdk": ">=1.25.2 <2"
+		"@earendil-works/chord": "1.8.0",
+		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-durable": "1.8.0",
+		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {
 		"access": "public"

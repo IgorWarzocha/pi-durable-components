@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, getOrThrow } from "@earendil-works/pi-durable/env";
 import { IMAGE_MODEL, type ImagegenArgs, MAX_EDIT_IMAGES } from "./contract.ts";
 import { validatedImageMime } from "./image-validation.ts";

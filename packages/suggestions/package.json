@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-suggestions",
-	"version": "0.11.0",
+	"version": "0.13.0",
 	"description": "Private next-message drafts for Pi Durable",
 	"type": "module",
 	"license": "MIT",
@@ -33,15 +33,15 @@
 	],
 	"sideEffects": false,
 	"peerDependencies": {
-		"@earendil-works/chord": "1.5.0",
-		"@earendil-works/pi-durable": "1.5.0",
-		"@earendil-works/pi-ai": "1.5.0"
+		"@earendil-works/chord": "1.8.0",
+		"@earendil-works/pi-durable": "1.8.0",
+		"@earendil-works/pi-ai": "1.8.0"
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"dependencies": {
-		"@howaboua/pi-durable-components": "0.11.0"
+		"@howaboua/pi-durable-components": "0.13.0"
 	},
 	"durable": {
 		"schemaVersion": 1,

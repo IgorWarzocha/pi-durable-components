@@ -1,5 +1,6 @@
-import { type Context, copyJson, type JsonValue } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { withoutAbortSignal } from "@earendil-works/chord/context";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type {
 	TaskRuntime,
 	ToolControl,

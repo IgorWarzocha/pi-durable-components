@@ -99,9 +99,10 @@ export function parseDiffPatch(
 	cacheKey?: string,
 ): FileDiffMetadata[] {
 	if (!patch.trim()) return [];
-	const files = parsePatchFiles(patch.trim(), cacheKey).flatMap(
-		(parsed) => parsed.files,
-	);
+	const files = parsePatchFiles(
+		patch.trim(),
+		cacheKey === undefined ? undefined : { cacheKeyPrefix: cacheKey },
+	).flatMap((parsed) => parsed.files);
 	return files;
 }
 

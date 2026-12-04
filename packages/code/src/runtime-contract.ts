@@ -1,3 +1,5 @@
+import type { JsToolNamespace } from "../../execution/src/tool-namespaces.ts";
+
 export type RuntimeContentItem =
 	| { type: "input_text"; text: string }
 	| {
@@ -15,6 +17,7 @@ export interface RuntimeResponse {
 
 export interface RuntimeTool {
 	hidden?: boolean;
+	jsNamespace?: JsToolNamespace;
 	name: string;
 	description: string;
 	inputSchema: unknown;

@@ -1,5 +1,5 @@
-import { copyJson } from "@earendil-works/chord";
 import { withAbortSignal } from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import {
 	defineTask,
 	type JsonObject,

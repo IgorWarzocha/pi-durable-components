@@ -6,7 +6,7 @@ The component includes local WebRTC audio, manual dictation, microphone mute, de
 
 ## Requirements
 
-- Node 22.19 or newer and Pi Durable, Models and Chord 1.5.0.
+- Node 22.19 or newer and Pi Durable, Models and Chord 1.8.0.
 - For Codex Live and dictation, a canonical `openai-codex` OAuth login supplied by Models. For public Realtime, an API key and HTTP or HTTPS endpoint belonging to the exact Models provider selected in voice settings. OAuth is not public API access.
 - Explicit native process permission matching the conversation's execution environment. Six native helpers are shipped for Linux, macOS and Windows, on x64 and arm64. Linux needs its audio runtime dependencies.
 - One application-owned exclusive audio lease, shared with every voice component, including Grok voice. Acquisition must reject conflicting ownership atomically. Aborting a waiter must not release an existing owner's hardware. Release is idempotent and occurs only after confirmed audio teardown.
@@ -14,7 +14,7 @@ The component includes local WebRTC audio, manual dictation, microphone mute, de
 Credentials stay in Models. The native helper and browser never receive provider credentials. Native devices, microphone permissions, provider entitlement and acoustic behavior need separate real-device acceptance.
 
 ```sh
-npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-gippity-voice-0.11.0.tgz
+npm install @howaboua/pi-durable-gippity-voice@0.13.0
 ```
 
 ## Transcribe browser audio

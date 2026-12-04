@@ -1,4 +1,5 @@
 // Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
+import { installToolNamespacesSource } from "../../execution/src/tool-namespaces.ts";
 import { commandOutputFormatterSource } from "./command-output.ts";
 
 const MAX_CELL_OUTPUT_CHARS = 32 * 1024 * 1024;
@@ -219,8 +220,10 @@ export function notebookBootstrapSource(
       };
     },
   });
+  const __installToolNamespaces = ${installToolNamespacesSource};
+  let __disposeToolNamespaces = __installToolNamespaces(__tools, []);
   const __runtime = {
-    async begin(cellId, tools, toolNames, toolOutputHints = {}) {
+    async begin(cellId, tools, toolNames, toolOutputHints, toolNamespaceDefinitions) {
 	  if (__state.memoryTimer !== undefined) clearInterval(__state.memoryTimer);
       __state.cellId = cellId;
 	  __state.toolNames = toolNames;
@@ -233,6 +236,8 @@ export function notebookBootstrapSource(
 	  __state.outputTruncated = false;
       globalThis.tools = __tools;
       globalThis.ALL_TOOLS = tools;
+	  __disposeToolNamespaces();
+	  __disposeToolNamespaces = __installToolNamespaces(__tools, toolNamespaceDefinitions);
 	  __state.cellGlobals = new Set(Object.getOwnPropertyNames(globalThis));
 	  await __reportMemory(cellId);
 	  __state.memoryTimer = setInterval(() => void __reportMemory(cellId).catch(() => undefined), 1000);
@@ -260,6 +265,7 @@ export function notebookBootstrapSource(
 	  if (__state.memoryTimer !== undefined) clearInterval(__state.memoryTimer);
 	  __state.memoryTimer = undefined;
 	  __state.cellId = null;
+	  __disposeToolNamespaces();
     },
 	projectBindings() {
 	  return [...__state.projectBindings].sort();

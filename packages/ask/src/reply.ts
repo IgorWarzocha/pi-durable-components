@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { type Conversation, defineDocFamily } from "@earendil-works/pi-durable";
 import { normalizeReply, summarize } from "./contracts.ts";
 import { Pending } from "./pending.ts";
@@ -68,7 +68,7 @@ export async function answerQuestion(
 					? `Earlier question dismissed: ${request.prompts.map(({ title }) => title).join("; ")}`
 					: `Earlier ask response:\n${summarize(request, answer)}`;
 			// Admission, closing the question, and recording an accepted peer reply are one commit.
-			await selected.submit(tx, {
+			await selected.admit(tx, {
 				type: "input",
 				whenBusy: "steer",
 				requestId: `howaboua.ask.reply:${request.id}`,

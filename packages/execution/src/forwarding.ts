@@ -1,4 +1,4 @@
-import { copyJson, type JsonRepresentation } from "@earendil-works/chord";
+import { copyJson, type JsonRepresentation } from "@earendil-works/chord/json";
 import {
 	type ConversationId,
 	LiveDoc,

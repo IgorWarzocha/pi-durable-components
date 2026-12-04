@@ -1,4 +1,4 @@
-import { copyJson, type JsonValue } from "@earendil-works/chord";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { CellObservation } from "../../execution/src/cell-contract.ts";
 import { TRUNCATED_OUTPUT_NOTICE } from "../../execution/src/exec-source.ts";

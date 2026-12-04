@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import type { CodexCookieStore } from "../../../internal/codex/cloudflare-cookies.ts";
 import { resolveCodexToolModel } from "../../../internal/codex/config.ts";

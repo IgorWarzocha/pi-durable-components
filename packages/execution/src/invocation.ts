@@ -1,16 +1,21 @@
-import { type Context, copyJson, type JsonValue } from "@earendil-works/chord";
-import { awaitWithContext } from "@earendil-works/chord/context";
+import { awaitWithContext, type Context } from "@earendil-works/chord/context";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TextContent } from "@earendil-works/pi-ai";
 import {
+	NestedCallDoc,
+	type Task,
+	type TaskId,
+	type TaskOptions,
 	type TaskRuntime,
 	type ToolDiagnostic,
 	type ToolExecutionApi,
 	type ToolExecutionResult,
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
+import { equal } from "@earendil-works/pi-schema";
 import { forwardInvocationResult } from "./forwarding.ts";
 import { InvocationDoc, storeResult } from "./invocation-state.ts";
-import { nativeToolCalls } from "./native-tools.ts";
+import { assertNestedKey, nativeToolCalls } from "./native-tools.ts";
 import { boundOutput, OutputBuffer, type OutputLimits } from "./output.ts";
 import { PROGRESS_BYTES_PER_SECOND, Progress } from "./progress.ts";
 import { ToolOriginDoc } from "./tool-origin.ts";
@@ -35,6 +40,9 @@ export function createInvocation<I, S, R, H extends object>(
 	runtime: TaskRuntime<I, S, R, H>,
 	tool: Pick<ToolRegistration, "outputLimits" | "replay">,
 	context: Context,
+	resume?: Pick<ToolExecutionApi, "wake" | "checkpoint"> & {
+		progress?: Pick<ToolExecutionResult, "details" | "diagnostics">;
+	},
 ) {
 	const limits: OutputLimits = {
 		maxBytes: tool.outputLimits?.maxBytes ?? 50 * 1024,
@@ -42,8 +50,10 @@ export function createInvocation<I, S, R, H extends object>(
 		retain: tool.outputLimits?.retain ?? "head",
 	};
 	const output = new OutputBuffer(limits);
-	const diagnostics: ToolDiagnostic[] = [];
-	let details: JsonValue | undefined;
+	const diagnostics: ToolDiagnostic[] = [
+		...(resume?.progress?.diagnostics ?? []),
+	];
+	let details: JsonValue | undefined = resume?.progress?.details;
 	let ended = false;
 	const assertLive = () => {
 		if (ended) throw new Error(`Invocation ${runtime.taskId} has settled`);
@@ -52,6 +62,7 @@ export function createInvocation<I, S, R, H extends object>(
 		runtime,
 		`nested-${runtime.taskId}`,
 		tool.replay,
+		resume?.wake !== undefined,
 		assertLive,
 		context,
 	);
@@ -87,6 +98,8 @@ export function createInvocation<I, S, R, H extends object>(
 		taskId: runtime.taskId,
 		conversationId: runtime.conversationId,
 		callId: `nested-${runtime.taskId}`,
+		wake: resume?.wake,
+		checkpoint: resume?.checkpoint,
 		registry: runtime.registry,
 		agent: runtime.agent,
 		env: undefined,
@@ -109,7 +122,7 @@ export function createInvocation<I, S, R, H extends object>(
 			const retained = output.snapshot();
 			return { text: retained.text, truncated: retained.droppedBytes > 0 };
 		},
-		executeTool: (...args) => native.execute(...args),
+		executeTool: native.execute,
 		diagnostic: (value) => {
 			assertLive();
 			diagnostics.push(
@@ -125,20 +138,62 @@ export function createInvocation<I, S, R, H extends object>(
 			committed.catch(() => {});
 			await awaitWithContext(committed, detailContext);
 		},
-		commit: async (change, commitContext) => {
+		commit: async (change, commitContext, options) => {
 			assertLive();
 			let result: Awaited<ReturnType<typeof change>> | undefined;
-			await runtime.commit(async (tx) => {
-				result = await change(tx);
-				return undefined;
-			}, commitContext);
+			await runtime.commit(
+				async (tx) => {
+					result = await change(tx);
+					return undefined;
+				},
+				commitContext,
+				options,
+			);
 			return result as Awaited<ReturnType<typeof change>>;
 		},
 		memo: runtime.memo,
-		createTask: async (task, input, options, taskContext) => {
+		readSignal: runtime.readSignal,
+		async createTask<
+			Input,
+			State extends { phase: string },
+			Result,
+			Hooks extends object,
+		>(
+			task: Task<Input, State, Result, Hooks>,
+			input: Input,
+			{
+				key,
+				...options
+			}: Omit<TaskOptions, "conversationId"> & { key?: string },
+			taskContext: Context,
+		) {
 			assertLive();
-			let id;
+			if (key !== undefined) assertNestedKey(key);
+			else if (resume?.wake !== undefined)
+				throw new Error("Child tasks require an explicit key after waking");
+			let id: TaskId<Result> | undefined;
 			await runtime.commit(async (tx) => {
+				const member =
+					key === undefined
+						? undefined
+						: await tx.doc(NestedCallDoc, runtime.taskId, key, null);
+				if (member?.taskId !== undefined) {
+					const existing =
+						member.kind === "task" ? await tx.task(member.taskId) : undefined;
+					if (
+						existing?.kind !== task.definition.name ||
+						!equal(
+							existing.input,
+							copyJson(input, { omitUndefinedProperties: true }),
+						)
+					)
+						throw new Error(
+							`Key ${key} was already used for another call or task`,
+						);
+					// The matching definition and input identify the result type of this persisted ID.
+					id = member.taskId as TaskId<Result>;
+					return undefined;
+				}
 				id = await tx.createTask(task, input, {
 					...options,
 					...(options.abandonOnRestart === undefined &&
@@ -148,6 +203,10 @@ export function createInvocation<I, S, R, H extends object>(
 						? { abandonOnRestart: true }
 						: {}),
 				});
+				if (member !== undefined) {
+					member.kind = "task";
+					member.taskId = id;
+				}
 				const source = await tx.doc(ToolOriginDoc, runtime.taskId);
 				if (source.origin !== undefined)
 					(await tx.doc(ToolOriginDoc, id)).origin = { ...source.origin };
@@ -198,6 +257,14 @@ export function createInvocation<I, S, R, H extends object>(
 		async stop(error: unknown): Promise<void> {
 			ended = true;
 			for (const waiter of await progress.stop()) waiter.reject(error);
+		},
+		async park() {
+			ended = true;
+			await native.drain();
+			output.end();
+			const pending = await progress.stop();
+			const { output: _output, ...kept } = snapshot();
+			return { progress: storeResult(kept), pending };
 		},
 		limits,
 		output,

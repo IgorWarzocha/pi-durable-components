@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { type Context, copyJson } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import {
 	defineDoc,
 	type JsonObject,
@@ -129,7 +130,10 @@ export function createNotebookEngine(
 					const contract = readToolContract(registration);
 					return {
 						name: registration.name,
-						hidden: contract.nestedHidden,
+						hidden: contract.nestedHidden || contract.jsNamespace !== undefined,
+						...(contract.nestedHidden || contract.jsNamespace === undefined
+							? {}
+							: { jsNamespace: contract.jsNamespace }),
 						description: contract.description,
 						usage: contract.usage,
 						help: contract.help,

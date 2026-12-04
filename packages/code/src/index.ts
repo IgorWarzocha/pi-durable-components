@@ -21,6 +21,7 @@ import {
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
 import { nestedToolDiscoveryGuidance } from "../../execution/src/tool-contract.ts";
+import { jsToolPrompt } from "../../execution/src/tool-namespaces.ts";
 import type { HostOptions } from "./binary.ts";
 import { observeCodeCell } from "./cell-output.ts";
 import { CodeEngine } from "./engine.ts";
@@ -188,13 +189,7 @@ export function createCodeMode(options: CodeModeOptions) {
 					const usage = input.agent.callable
 						.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
 						.map(readToolContract)
-						.filter(
-							(contract) =>
-								!contract.nativeOnly &&
-								!contract.nestedHidden &&
-								!contract.deferLoading,
-						)
-						.map((contract) => contract.prompt)
+						.flatMap(jsToolPrompt)
 						.join("\n");
 					return [
 						nestedToolDiscoveryGuidance,

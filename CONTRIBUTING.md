@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node.js 22.19 or newer and Bun 1.4.2.
+Use Node.js 22.19 or newer and Bun 1.4.5.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

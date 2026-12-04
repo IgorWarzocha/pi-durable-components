@@ -1,4 +1,5 @@
-import type { Context, JsonValue } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import type { JsonValue } from "@earendil-works/chord/json";
 import {
 	defineDoc,
 	defineExtension,
@@ -170,11 +171,13 @@ export function createNestedAgentsMd(
 		"ls",
 	].map(
 		(name): Extract<Wrap, { tool: string }> => ({
+			kind: "tool",
 			tool: name,
 			wrap: (tool) => ({
 				...tool,
 				async execute(args, api, context) {
 					const result = await tool.execute(args, api, context);
+					if (result.kind !== undefined) return result;
 					try {
 						if (api.env) {
 							await remember(

@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import {
@@ -12,6 +12,7 @@ import {
 	type ToolHooks,
 	type ToolRegistration,
 	ToolTask,
+	type WakeReason,
 } from "@earendil-works/pi-durable";
 import { compile } from "@earendil-works/pi-schema";
 import { readToolContract } from "./tool-contract.ts";
@@ -23,7 +24,13 @@ export type NestedInput = {
 };
 export type Checkpoint =
 	| { phase: "call" }
-	| { phase: "execute"; arguments: JsonObject; replay: "safe" | "unsafe" };
+	| (NestedIntent & { phase: "execute"; resume?: { wake: WakeReason } })
+	| (NestedIntent & { phase: "parked" });
+export type NestedIntent = {
+	arguments: JsonObject;
+	replay: "safe" | "unsafe";
+	checkpoint?: JsonValue;
+};
 export type Runtime = TaskRuntime<
 	NestedInput,
 	Checkpoint,

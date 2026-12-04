@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { BrowserVoiceProvider } from "../../../../internal/voice/browser-provider.ts";
 import { isRecord } from "./handoff-wire.ts";

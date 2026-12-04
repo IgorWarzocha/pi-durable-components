@@ -1,4 +1,5 @@
-import type { Context, WatchEnd } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import type { WatchEnd } from "@earendil-works/chord/watch";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { defineCapability, isCapabilityObject } from "./capabilities.ts";
 

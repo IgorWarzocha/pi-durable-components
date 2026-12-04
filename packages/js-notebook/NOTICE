@@ -10,7 +10,7 @@ shared shell implementation. No Pi ExtensionAPI or compatibility wrapper is
 carried. QuickJS retains complete VM snapshots without replaying user cells.
 
 QuickJS runtime: quickjs-wasi 3.6.3, MIT, vercel-labs/quickjs-wasi.
-WASM loader: @earendil-works/pi-codemode 1.4.0, MIT.
+WASM loader: @earendil-works/pi-codemode 1.8.0, MIT.
 Parser: acorn 8.19.0, MIT.
 These are external package dependencies and retain their own licence files.
 

@@ -1,13 +1,16 @@
-import { type Context, copyJson } from "@earendil-works/chord";
-import { withoutAbortSignal } from "@earendil-works/chord/context";
+import {
+	type Context,
+	withoutAbortSignal,
+} from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import {
 	type JsonObject,
 	LiveDoc,
 	NestedCallDoc,
+	type NestedToolCall,
 	type NestedToolExecutionResult,
 	type TaskId,
 	type TaskRuntime,
-	type ToolExecutionApi,
 	ToolTask,
 	type ToolTaskInput,
 } from "@earendil-works/pi-durable";
@@ -16,31 +19,51 @@ import { captureNativeCalls, forwardCall } from "./forwarding.ts";
 import { InvocationDoc } from "./invocation-state.ts";
 import { ToolOriginDoc } from "./tool-origin.ts";
 
+type CallOptions = { readonly key?: string; readonly progress?: boolean };
+
+export function assertNestedKey(key: string) {
+	if (
+		!key ||
+		key.includes("/") ||
+		key === "__proto__" ||
+		/^[1-9][0-9]*$/.test(key)
+	)
+		throw new Error("Invalid nested call or task key");
+}
+
 export function nativeToolCalls<I, S, R, H extends object>(
 	runtime: TaskRuntime<I, S, R, H>,
 	callId: string,
 	replay: "safe" | "unsafe" | undefined,
+	resumed: boolean,
 	assertLive: () => void,
 	context: Context,
 ) {
 	let sequence = 0;
 	const admissions: Promise<unknown>[] = [];
-	const execute: ToolExecutionApi["executeTool"] = async (
-		name,
-		args,
-		callContext,
-		options = {},
-	) => {
+	function execute(
+		name: string,
+		args: JsonObject,
+		callContext: Context,
+		options?: CallOptions & { readonly wait?: true },
+	): Promise<NestedToolExecutionResult>;
+	function execute(
+		name: string,
+		args: JsonObject,
+		callContext: Context,
+		options: CallOptions & { readonly wait: false },
+	): Promise<NestedToolCall>;
+	async function execute(
+		name: string,
+		args: JsonObject,
+		callContext: Context,
+		options: CallOptions & { readonly wait?: boolean } = {},
+	): Promise<NestedToolCall | NestedToolExecutionResult> {
 		assertLive();
+		if (options.key !== undefined) assertNestedKey(options.key);
+		else if (resumed)
+			throw new Error("Nested calls require an explicit key after waking");
 		const key = options.key ?? String(++sequence);
-		if (
-			options.key !== undefined &&
-			(!key ||
-				key.includes("/") ||
-				key === "__proto__" ||
-				/^[1-9][0-9]*$/.test(key))
-		)
-			throw new Error("Invalid nested call key");
 		const call = {
 			type: "toolCall" as const,
 			id: `${callId}/${key}`,
@@ -52,9 +75,9 @@ export function nativeToolCalls<I, S, R, H extends object>(
 		const admission = runtime.commit(async (tx) => {
 			const slot = await tx.doc(NestedCallDoc, runtime.taskId, key, null);
 			if (slot.taskId !== undefined) {
-				const input = (await tx.task(slot.taskId))?.input as
-					| ToolTaskInput
-					| undefined;
+				const input = (
+					slot.kind === "task" ? undefined : (await tx.task(slot.taskId))?.input
+				) as ToolTaskInput | undefined;
 				if (
 					input?.kind !== "nested" ||
 					input.call.name !== name ||
@@ -64,6 +87,7 @@ export function nativeToolCalls<I, S, R, H extends object>(
 						`Nested call ${call.id} was already made with another tool or other arguments`,
 					);
 			} else {
+				slot.kind = "nested";
 				slot.taskId = await tx.createTask(
 					ToolTask,
 					{
@@ -126,7 +150,19 @@ export function nativeToolCalls<I, S, R, H extends object>(
 		);
 		if (slot?.taskId === undefined)
 			throw new Error("Nested task creation did not commit");
-		const settled = await runtime.waitForTask(slot.taskId, callContext);
+		const taskId = slot.taskId;
+		const result = (resultContext: Context) =>
+			readResult(name, key, taskId, resultContext);
+		return options.wait === false ? { taskId, result } : result(callContext);
+	}
+	async function readResult(
+		name: string,
+		key: string,
+		taskId: TaskId,
+		callContext: Context,
+	): Promise<NestedToolExecutionResult> {
+		assertLive();
+		const settled = await runtime.waitForTask(taskId, callContext);
 		const result = (
 			await runtime.snapshot(NestedCallDoc, runtime.taskId, key, callContext)
 		)?.result;
@@ -142,7 +178,7 @@ export function nativeToolCalls<I, S, R, H extends object>(
 		}, callContext);
 		return result === undefined
 			? {
-					taskId: slot.taskId,
+					taskId,
 					isError: true,
 					diagnostics: [
 						{
@@ -153,9 +189,12 @@ export function nativeToolCalls<I, S, R, H extends object>(
 					],
 				}
 			: (copyJson(result) as unknown as NestedToolExecutionResult);
-	};
+	}
 	return {
 		execute,
+		async drain() {
+			await Promise.allSettled(admissions);
+		},
 		async finish() {
 			await Promise.allSettled(admissions);
 			await cleanupNativeCalls(runtime, withoutAbortSignal(context));

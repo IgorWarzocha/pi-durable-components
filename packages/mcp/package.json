@@ -1,0 +1,67 @@
+{
+	"name": "@howaboua/pi-durable-mcp",
+	"version": "0.13.0",
+	"description": "Managed stdio and Streamable HTTP MCP servers for Pi Durable",
+	"type": "module",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/IgorWarzocha/pi-durable-components.git",
+		"directory": "packages/mcp"
+	},
+	"author": "Igor Warzocha",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./component": {
+			"types": "./dist/activation.d.ts",
+			"import": "./dist/activation.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"NOTICE",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"dependencies": {
+		"@modelcontextprotocol/client": "2.4.0",
+		"@modelcontextprotocol/ext-apps": "2.0.4",
+		"typebox": "1.4.7"
+	},
+	"peerDependencies": {
+		"@earendil-works/chord": "1.8.0",
+		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-durable": "1.8.0",
+		"@howaboua/pi-durable-components": "0.13.0",
+		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"durable": {
+		"schemaVersion": 1,
+		"kind": "extension",
+		"entry": "./component",
+		"runtimes": [
+			"node"
+		],
+		"requires": [
+			"durable.node-execution.v1",
+			"durable.state.v1"
+		],
+		"permissions": [
+			"filesystem",
+			"process",
+			"network"
+		]
+	}
+}

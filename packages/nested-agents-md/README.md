@@ -2,10 +2,10 @@
 
 Load project guidance from the conversation's filesystem environment. Cwd ancestors are available immediately. Nested guidance appears on the next model request after a file or discovery tool reaches that scope, without scanning the repository or delaying a write for instructions.
 
-Install the package alongside Chord and Pi Durable 1.5.0. Install and select its extension in the same way as ordinary Durable extensions:
+Install the package alongside Chord and Pi Durable 1.8.0. Install and select its extension in the same way as ordinary Durable extensions:
 
 ```sh
-npm install https://github.com/IgorWarzocha/pi-durable-components/releases/download/v0.11.0/howaboua-pi-durable-nested-agents-md-0.11.0.tgz
+npm install @howaboua/pi-durable-nested-agents-md@0.13.0
 ```
 
 ```ts

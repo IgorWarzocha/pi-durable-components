@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-ui",
-	"version": "0.11.0",
+	"version": "0.13.0",
 	"type": "module",
 	"license": "MIT",
 	"repository": {
@@ -37,10 +37,10 @@
 		}
 	},
 	"peerDependencies": {
-		"@howaboua/pi-durable-git": "0.11.0",
-		"@pierre/diffs": "1.6.1",
-		"react": "19.3.0",
-		"react-dom": "19.3.0"
+		"@howaboua/pi-durable-git": "0.13.0",
+		"@pierre/diffs": "1.7.2",
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
 	},
 	"peerDependenciesMeta": {
 		"@howaboua/pi-durable-git": {

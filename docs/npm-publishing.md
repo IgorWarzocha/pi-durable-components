@@ -1,10 +1,10 @@
 # npm publishing
 
-The npm workflow publishes all 26 packages from the exact archives of a published GitHub release after checking its manifest and SHA-256 checksums. It preflights all package versions against the public npm registry. An existing version is skipped only when its registry integrity matches the archive. A conflicting version stops the run before any publication. The first npm release is `v0.9.1`.
+The npm workflow publishes every package in the workspace from the exact archives of a published GitHub release after checking its manifest and SHA-256 checksums. It preflights all package versions against the public npm registry. An existing version is skipped only when its registry integrity matches the archive. A conflicting version stops the run before any publication. The first npm release is `v0.9.1`.
 
 ## Bootstrap
 
-Do not run this until publication is authorised. First push the workflow to the default branch and confirm that the `@howaboua` npm scope belongs to the intended account or organisation. Create a short-lived granular npm token with permission to create and publish all 26 packages in that scope, including bypass 2FA if required by npm's current policy. Add it as the repository Actions secret `NPM_TOKEN`.
+Do not run this until publication is authorised. First push the workflow to the default branch and confirm that the `@howaboua` npm scope belongs to the intended account or organisation. Create a short-lived granular npm token with permission to create and publish the packages in the release, including bypass 2FA if required by npm's current policy. Add it as the repository Actions secret `NPM_TOKEN`.
 
 Run **Publish release to npm** from GitHub Actions with tag `v0.10.0` and authentication `bootstrap`. The token is used only by that step. The workflow does not create package settings or credentials. If a run is interrupted, review its output and run it again with the same tag. Already published archives must have matching integrity.
 
@@ -24,4 +24,4 @@ After successful trusted publication, restrict token-based publishing on npm and
 
 ## Validate without publishing
 
-Run `node scripts/publish-npm.mjs dist/release-0.10.0 v0.10.0 validate` to inspect the local archive set. Validation never contacts npm or publishes. The publishing modes check the public registry before attempting any upload. Neither validation nor local preparation proves credentials, npm scope ownership or trusted-publisher configuration.
+Run `node scripts/publish-npm.mjs dist/release-0.13.0 v0.13.0 validate` to inspect the local archive set. Validation never contacts npm or publishes. The publishing modes check the public registry before attempting any upload. Neither validation nor local preparation proves credentials, npm scope ownership or trusted-publisher configuration.

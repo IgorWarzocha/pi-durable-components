@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { boundedJson, boundedString, type WorkerCodeLimits } from "./limits.ts";
 
 export interface WorkerModuleRequest {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId, Storage, Tx } from "@earendil-works/pi-durable";
 import { createSession, defineDoc } from "@earendil-works/pi-durable";
 

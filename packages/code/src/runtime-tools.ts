@@ -1,4 +1,5 @@
-import { type Context, copyJson } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import type { CellEngineApi } from "../../execution/src/cell-contract.ts";
 import { readToolContract, toolValue } from "../../execution/src/index.ts";
 import type { CodeCellOutput } from "./cell-output.ts";
@@ -14,7 +15,13 @@ export function runtimeTools(
 	const publish = () => api.publish(observation.result(), context);
 	const tools: RuntimeTool[] = api.registrations.map((registration, index) => ({
 		name: registration.name,
-		hidden: contracts[index]?.nestedHidden === true,
+		hidden:
+			contracts[index]?.nestedHidden === true ||
+			contracts[index]?.jsNamespace !== undefined,
+		...(contracts[index]?.nestedHidden ||
+		contracts[index]?.jsNamespace === undefined
+			? {}
+			: { jsNamespace: contracts[index].jsNamespace }),
 		description: contracts[index]?.help ?? registration.description,
 		inputSchema: contracts[index]?.inputSchema ?? registration.parameters,
 		invoke: async (input, signal, callId) => {
