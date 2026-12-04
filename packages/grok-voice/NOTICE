@@ -1,6 +1,6 @@
 Applicable voice changes through howaboua-pi-stuff revision
 e4aa5bb43c560b722829a5123b3f2e05d3d9a19d are adapted from
-pi-grok-realtime. See docs/parity/voice.md for native boundaries and validation.
+pi-grok-realtime. See docs/parity.md for the upstream sync pin.
 
 Grok voice protocol, browser audio and native audio helper adapted from
 @howaboua/pi-grok-realtime, copyright Igor Warzocha, MIT.

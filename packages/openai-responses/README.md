@@ -107,4 +107,4 @@ Refreshes use the isolated billable lane. Successful and failed attempts rearm w
 
 Lite prepares inline images with a native codec, a 2048-pixel dimension limit and a 2500-patch budget. Unsupported remote image URLs and undecodable images become explicit omission text, matching the source policy.
 
-[Parity and validation](../../docs/parity/openai-responses.md) distinguish carried behavior, intentional fixes and live evidence.
+See the [Agent Stuff sync pin](../../docs/parity.md).

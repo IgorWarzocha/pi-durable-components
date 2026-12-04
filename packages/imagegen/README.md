@@ -29,7 +29,7 @@ For the OpenAI Images API, set `access: "openai"` and configure the canonical `o
 
 Calls execute sequentially and are never replayed automatically after interruption. A lost response can leave the remote outcome unknown. Artifact failure after a successful response is reported separately, with raw usage in the error details when the provider returned it. Do not automatically repeat either request.
 
-See [parity evidence](../../docs/parity/web-imagegen.md) for source revisions and integration boundaries.
+See the [Agent Stuff sync pin](../../docs/parity.md).
 
 ## Headless presentations
 

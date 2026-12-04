@@ -102,4 +102,4 @@ Supply the selected `board_id` and `channel_name`, `threads` from `list` with `o
 
 The host owns authorisation, data acquisition, freshness, continuation reads and rendering. Invoke the ordinary `board` registration through the host's authorised binding. These presentations provide no renderer or server.
 
-[Parity evidence](../../docs/parity/board.md) records preserved behaviour and migration checks.
+See the [Agent Stuff sync pin](../../docs/parity.md).

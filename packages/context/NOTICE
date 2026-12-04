@@ -22,7 +22,7 @@ Context notes, history contracts and lifecycle policy adapted from
 5dc8fa4bbded063f9c158e2af7a8a53eeaea7fbb.
 Source: https://github.com/IgorWarzocha/howaboua-pi-stuff
 The reference working tree also contained the local idle checkpoint changes
-in window-kickoff.ts and window-manager.ts recorded in docs/parity/context.md.
+in window-kickoff.ts and window-manager.ts recorded in docs/parity.md history.
 Fresh-only idle rollover follows revision
 f5b0483ed289c623b74a97f72606ce6ac57a03dd.
 Host opt-in and task checkpoint guidance follow pi-notes-compaction revision

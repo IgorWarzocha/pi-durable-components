@@ -40,7 +40,7 @@ VIEW_IMAGE_REFERENCE_BINARY=/path/to/pinned/view_image \
   node --experimental-strip-types --test packages/view-image/test/differential.ts
 ```
 
-The differential probe creates temporary fixtures and invokes the reference helper read-only. Original bytes, first-frame conversion and decoder acceptance evidence are recorded in [`docs/parity/view-image.md`](../../docs/parity/view-image.md).
+The differential probe creates temporary fixtures and invokes the reference helper read-only.
 
 ## Headless presentations
 

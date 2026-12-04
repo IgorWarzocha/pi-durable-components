@@ -91,7 +91,7 @@ Reports use Durable `whenBusy: "followUp"`. An idle controller starts a new run.
 
 Failures retain a failed status and reason. Blocking failures set the tool result's `isError`. Pending native work remains monitored rather than being treated as complete. There is no inferred terminal blockage or synthetic assistant response.
 
-[Parity evidence](../../docs/parity/agents.md) records the native boundaries and tests.
+See the [Agent Stuff sync pin](../../docs/parity.md).
 
 ## Host observation and control
 

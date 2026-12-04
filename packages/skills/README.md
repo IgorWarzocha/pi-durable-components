@@ -59,7 +59,7 @@ For trusted project discovery, pass `trustedProject: { cwd, userAgentsRoot }` wi
 
 For changing catalogs, use `getLoadedSkills(api, context)`. It runs once per invocation and takes precedence over `loadedSkills`. Honor the supplied cancellation context. An empty catalog falls back to configured roots, matching the source tool.
 
-Discovery does not read Pi settings or resolve Pi packages. Hosts needing those external policies should supply their resolved catalog. See [parity evidence](../../docs/parity/skills.md) for the exact migration boundary.
+Discovery does not read Pi settings or resolve Pi packages. Hosts needing those external policies should supply their resolved catalog.
 
 Filesystem failures are reported rather than replaced by local reads. Missing roots are empty catalogs. Unsupported canonical-path operations fail visibly. Read-only calls may rerun after Durable recovery and see current file contents.
 
