@@ -1,4 +1,5 @@
 import type * as NodeZlib from "node:zlib";
+import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
 import type { StreamEventShape } from "./types.ts";
 
 const REQUEST_COMPRESSION_ZSTD_LEVEL = 3;
@@ -122,8 +123,7 @@ export async function* parseSSE(
 	if (!response.body) return;
 
 	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = "";
+	const decoder = new SseDecoder();
 	const onAbort = () => {
 		void reader.cancel().catch(() => {});
 	};
@@ -158,34 +158,15 @@ export async function* parseSSE(
 			if (signal?.aborted) {
 				throw new Error("Request was aborted");
 			}
-			buffer += done
-				? decoder.decode()
-				: decoder.decode(value, { stream: true });
-			const trailingCarriageReturn = !done && buffer.endsWith("\r");
-			const complete = trailingCarriageReturn ? buffer.slice(0, -1) : buffer;
-			buffer =
-				complete.replace(/\r\n/g, "\n").replace(/\r/g, "\n") +
-				(trailingCarriageReturn ? "\r" : "");
-			if (done && buffer.trim()) buffer += "\n\n";
-			let idx = buffer.indexOf("\n\n");
-			while (idx !== -1) {
-				const chunk = buffer.slice(0, idx);
-				buffer = buffer.slice(idx + 2);
-				const dataLines = chunk
-					.split("\n")
-					.filter((line) => line.startsWith("data:"))
-					.map((line) => line.slice(5).trim());
-				if (dataLines.length > 0) {
-					const data = dataLines.join("\n").trim();
-					if (data && data !== "[DONE]") {
-						try {
-							yield JSON.parse(data) as StreamEventShape;
-						} catch {
-							// Codex ignores malformed individual events and keeps the live stream.
-						}
-					}
+			const events = done ? decoder.end() : decoder.push(value);
+			for (const event of events) {
+				const data = event.data.trim();
+				if (!data || data === "[DONE]") continue;
+				try {
+					yield JSON.parse(data) as StreamEventShape;
+				} catch {
+					// Codex ignores malformed individual events and keeps the live stream.
 				}
-				idx = buffer.indexOf("\n\n");
 			}
 			if (done) break;
 		}

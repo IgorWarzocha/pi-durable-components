@@ -11,6 +11,12 @@ import {
 	type TranscriptContext,
 	type Usage,
 } from "@earendil-works/pi-ai";
+import {
+	getGrammarToolInput,
+	getJsonSchemaToolParameters,
+	resolveGrammarConstrainedSampling,
+	resolveJsonSchemaStrictSampling,
+} from "@earendil-works/pi-ai/api/constrained-sampling";
 import type {
 	ResponseInput as OpenAIResponseInput,
 	Tool as OpenAITool,
@@ -18,12 +24,6 @@ import type {
 	ResponseOutputMessage,
 	ResponseToolSearchOutputItemParam,
 } from "openai/resources/responses/responses.js";
-import {
-	getGrammarToolInput,
-	getJsonSchemaToolParameters,
-	resolveGrammarConstrainedSampling,
-	resolveJsonSchemaStrictSampling,
-} from "../constrained-sampling.ts";
 import type { ServiceTier } from "../openai-codex/types.ts";
 import { normalizeResponsesMessageHistory } from "./message-history.ts";
 import {

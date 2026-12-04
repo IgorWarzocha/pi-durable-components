@@ -10,8 +10,8 @@ import {
 	type TranscriptContext,
 	type Transport,
 } from "@earendil-works/pi-ai";
+import { createGrammarToolInputProperties } from "@earendil-works/pi-ai/api/constrained-sampling";
 import type { CompletionObserver } from "../completion.ts";
-import { createGrammarToolInputProperties } from "../constrained-sampling.ts";
 import {
 	hasRemoteCompactionV2Input,
 	withRemoteCompactionV2Feature,
@@ -46,7 +46,6 @@ import {
 import { resolveCodexTranscript } from "./request-body.ts";
 import { serializeCodexRequest } from "./request-serialization.ts";
 import { applyResponsesLiteWebSocketMetadata } from "./responses-lite.ts";
-import { supportsResponsesLiteModel } from "./responses-lite-model.ts";
 import {
 	captureCanonicalSessionToken,
 	recordCanonicalSessionResponse,
@@ -69,12 +68,10 @@ import {
 import type { CodexTransportState } from "./transport-state.ts";
 import { type CodexTurnState, withCodexTurnState } from "./turn-state.ts";
 import type {
-	BeforeCodexRequestSend,
 	CanonicalHistoryDecision,
 	CodexDiagnosticsLane,
 	CodexDiagnosticsSink,
 	CodexProviderStreamOptions,
-	CodexUsageRecorder,
 	OpenAICodexStreamOptions,
 	ResponsesBody,
 } from "./types.ts";
@@ -99,7 +96,7 @@ export interface CodexProviderRuntimeConfig {
 	websocketFallback?: WebSocketFallback;
 	forceCachedWebSockets?: boolean;
 	originator?: string;
-	responsesLite?: boolean;
+	httpFetch?: typeof globalThis.fetch | undefined;
 }
 
 export interface CodexTransportRecoveryDependencies {
@@ -107,14 +104,14 @@ export interface CodexTransportRecoveryDependencies {
 	onCompletion?: CompletionObserver | undefined;
 	canonicalSubscription?: boolean;
 	transportState: CodexTransportState;
-	getConfig?: () => CodexProviderRuntimeConfig | undefined;
-	useResponsesLite?: (model: Model<Api>) => boolean;
+	config: CodexProviderRuntimeConfig;
+	useResponsesLite: (model: Model<Api>) => boolean;
 	turnState?: CodexTurnState | undefined;
-	onPreparedPayload?: ((payload: ResponsesBody) => void) | undefined;
-	beforeRequestSend?: BeforeCodexRequestSend | undefined;
+	onPreparedRequest?:
+		| ((body: ResponsesBody, model: Model<Api>) => void)
+		| undefined;
 	onStreamSettled?: (output: AssistantMessage) => void;
-	getDiagnostics?: (() => CodexDiagnosticsSink | undefined) | undefined;
-	recordUsage?: CodexUsageRecorder | undefined;
+	diagnostics?: CodexDiagnosticsSink | undefined;
 	prepareRequestBody: <TApi extends Api>(
 		model: Model<TApi>,
 		context: TranscriptContext,
@@ -222,12 +219,9 @@ export function createCodexTransportStream<TApi extends Api>(
 			});
 		};
 		try {
-			diagnostics = noThrowCodexDiagnosticsSink(deps.getDiagnostics?.());
-			const runtimeConfig = deps.getConfig?.();
-			const responsesLite =
-				deps.useResponsesLite?.(model) ??
-				(runtimeConfig?.responsesLite === true &&
-					supportsResponsesLiteModel(model.id));
+			diagnostics = noThrowCodexDiagnosticsSink(deps.diagnostics);
+			const runtimeConfig = deps.config;
+			const responsesLite = deps.useResponsesLite(model);
 			const resolvedContext = resolveCodexTranscript(model, context);
 			const modelSupportsGrammarTools =
 				(
@@ -250,8 +244,10 @@ export function createCodexTransportStream<TApi extends Api>(
 				runtimeConfig,
 				options?.sessionId,
 			);
+			const httpFetch = options?.fetch ?? runtimeConfig.httpFetch;
 			effectiveOptions = {
 				...options,
+				...(httpFetch && { fetch: httpFetch }),
 				transport: effectiveTransport,
 				grammarToolInputProperties,
 			};
@@ -265,7 +261,7 @@ export function createCodexTransportStream<TApi extends Api>(
 			}
 
 			const mode = deps.transportState.mode;
-			const allowFallback = runtimeConfig?.websocketFallback !== "error";
+			const allowFallback = runtimeConfig.websocketFallback !== "error";
 			const accountId = responsesIdentity(mode, apiKey);
 			const websocketUrl = responsesWebSocketUrl(mode, model.baseUrl);
 			const canonicalSessionToken = captureCanonicalSessionToken(
@@ -275,7 +271,7 @@ export function createCodexTransportStream<TApi extends Api>(
 			const websocketRequestId =
 				effectiveOptions?.sessionId || createCodexRequestId();
 			const originator =
-				runtimeConfig?.originator ?? "pi-durable-openai-responses";
+				runtimeConfig.originator ?? "pi-durable-openai-responses";
 			// Only the handshake overlaps payload rewrites and image preparation.
 			if (
 				effectiveTransport !== "sse" &&
@@ -376,13 +372,7 @@ export function createCodexTransportStream<TApi extends Api>(
 					});
 				}
 			}
-			await deps.beforeRequestSend?.(
-				model,
-				resolvedContext,
-				body,
-				effectiveOptions,
-				responsesLite,
-			);
+			await deps.onPreparedRequest?.(body, model);
 			const canonicalHistory: CanonicalHistoryDecision | undefined =
 				effectiveOptions?.canonicalCompaction
 					? "compaction"
@@ -394,7 +384,6 @@ export function createCodexTransportStream<TApi extends Api>(
 							body,
 						);
 			lane = diagnosticsLane(body);
-			deps.onPreparedPayload?.(body);
 			const baseSseHeaders =
 				mode === "direct"
 					? new Headers()
@@ -453,7 +442,10 @@ export function createCodexTransportStream<TApi extends Api>(
 									key,
 								),
 							) &&
-							!effectiveOptions.fetch,
+							// A per-call override has always disqualified the request.
+							// Provider HTTP egress only controls the completed request on SSE.
+							!options?.fetch &&
+							(transport === "websocket" || !httpFetch),
 					}),
 				);
 			};
@@ -540,13 +532,6 @@ export function createCodexTransportStream<TApi extends Api>(
 						assertSuccessfulCodexOutput(output);
 						if (recovery.expired()) throw recovery.deadlineError();
 						recordUsage(diagnostics, lane, "websocket", output);
-						await runCodexCompletionObserver("usage", () =>
-							deps.recordUsage?.(
-								accountId,
-								{ ...model, id: body.model },
-								output.usage,
-							),
-						);
 						stream.push({
 							type: "done",
 							reason: output.stopReason,
@@ -821,13 +806,6 @@ export function createCodexTransportStream<TApi extends Api>(
 					if (completedId && completedId === output.responseId)
 						await observe(bodyJson, completedId, "sse");
 					recordUsage(diagnostics, lane, "sse", output);
-					await runCodexCompletionObserver("usage", () =>
-						deps.recordUsage?.(
-							accountId,
-							{ ...model, id: body.model },
-							output.usage,
-						),
-					);
 					await runCodexCompletionObserver("output item", async () => {
 						for (const item of responseItems)
 							await effectiveOptions?.onOutputItemDone?.(item);

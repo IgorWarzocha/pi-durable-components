@@ -77,6 +77,8 @@ export interface OpenAIResponsesProviderOptions<
 	mode?: TApi extends "openai-responses" ? "direct" : "codex";
 	/** workerd uses native authenticated fetch Upgrade, with no Node proxy routing. */
 	runtime?: WebSocketRuntime;
+	/** Default HTTP egress for SSE and catalog requests. WebSocket and OAuth remain native. */
+	fetch?: typeof globalThis.fetch;
 	/** Direct is WebSocket-only. Codex keeps its existing SSE recovery unless explicitly disabled. */
 	websocketFallback?: WebSocketFallback;
 	id?: string;
@@ -166,6 +168,7 @@ export function createOpenAIResponsesProvider(
 		websocketFallback,
 		forceCachedWebSockets: options.forceCachedWebSockets ?? false,
 		originator: options.originator ?? "pi-durable-openai-responses",
+		httpFetch: options.fetch,
 	};
 	const daybreak = createDaybreakAccessResolver(config.originator);
 	const applyAccess = (
@@ -292,14 +295,13 @@ export function createOpenAIResponsesProvider(
 				{
 					transportState,
 					usageModel,
-					getConfig: () => config,
+					config,
 					useResponsesLite: (selected) =>
 						lite(selected, context, effectiveOptions),
 					turnState: mode === "codex" ? current.turnState : undefined,
-					getDiagnostics: () => diagnostics,
+					diagnostics,
 					onCompletion: options.onCompletion,
-					beforeRequestSend: (selected, _context, body) =>
-						options.onPreparedRequest?.(body, selected),
+					onPreparedRequest: options.onPreparedRequest,
 					canonicalSubscription:
 						mode === "codex" &&
 						[
@@ -343,8 +345,10 @@ export function createOpenAIResponsesProvider(
 			const diagnostics = options.getDiagnostics
 				? options.getDiagnostics(prewarmOptions.sessionId)
 				: options.diagnostics;
+			const httpFetch = prewarmOptions.fetch ?? config.httpFetch;
 			const effective = {
 				...prewarmOptions,
+				...(httpFetch && { fetch: httpFetch }),
 				signal: operation.signal,
 				transport: prewarmOptions.transport ?? transport,
 			};

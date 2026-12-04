@@ -4,8 +4,8 @@ import {
 	type Model,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { createGrammarToolInputProperties } from "@earendil-works/pi-ai/api/constrained-sampling";
 import { normalizeCodexConfigurationUpdates } from "./configuration-updates.ts";
-import { createGrammarToolInputProperties } from "./constrained-sampling.ts";
 import { buildRequestBody } from "./openai-codex/request-body.ts";
 import {
 	applyResponsesLiteRequest,

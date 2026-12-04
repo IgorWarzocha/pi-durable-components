@@ -6,12 +6,12 @@ import {
 	type Model,
 	ToolCallArgumentsStream,
 } from "@earendil-works/pi-ai";
-import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import {
 	appendGrammarToolInputJsonDelta,
 	closeGrammarToolInputJson,
 	type GrammarToolInputJsonBuffer,
-} from "../constrained-sampling.ts";
+} from "@earendil-works/pi-ai/api/constrained-sampling";
+import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import {
 	type ImageGenerationCallBlock,
 	type ResponsesToolCall,

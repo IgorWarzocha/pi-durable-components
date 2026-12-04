@@ -8,9 +8,7 @@ export type { WebSocketContinuationDecision } from "./continuation-diagnostics.t
 import type {
 	Api,
 	AssistantMessage,
-	Model,
 	SimpleStreamOptions,
-	TranscriptContext,
 } from "@earendil-works/pi-ai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 
@@ -196,12 +194,6 @@ export type CodexDiagnosticsEvent = {
 
 export type CodexDiagnosticsSink = (event: CodexDiagnosticsEvent) => void;
 
-export type CodexUsageRecorder = (
-	accountId: string,
-	model: Model<Api>,
-	usage: AssistantMessage["usage"],
-) => Promise<void>;
-
 export interface CachedWebSocketRequestBodyResult {
 	body: ResponsesBody;
 	decision: WebSocketContinuationDecision;
@@ -267,14 +259,6 @@ export interface ResponsesBody {
 	client_metadata?: Record<string, string> | undefined;
 	[key: string]: unknown;
 }
-
-export type BeforeCodexRequestSend = (
-	model: Model<Api>,
-	context: TranscriptContext,
-	payload: ResponsesBody,
-	options: OpenAICodexStreamOptions | undefined,
-	responsesLite: boolean,
-) => void | Promise<void>;
 
 interface CodexPrewarmUsage {
 	inputTokens: number;

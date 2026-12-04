@@ -9,8 +9,8 @@ import {
 	resolveTranscriptTools,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { createGrammarToolInputProperties } from "@earendil-works/pi-ai/api/constrained-sampling";
 import { resolveSamplingParams } from "@earendil-works/pi-ai/api/simple-options";
-import { createGrammarToolInputProperties } from "../constrained-sampling.ts";
 import {
 	CODEX_TOOL_CALL_PROVIDERS,
 	convertResponsesMessages,

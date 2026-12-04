@@ -29,6 +29,7 @@ export const openaiResponsesOptions =
 			(value["runtime"] === undefined ||
 				value["runtime"] === "node" ||
 				value["runtime"] === "workerd") &&
+			(value["fetch"] === undefined || typeof value["fetch"] === "function") &&
 			(value["id"] === undefined || typeof value["id"] === "string") &&
 			(value["baseUrl"] === undefined ||
 				typeof value["baseUrl"] === "string") &&
@@ -67,11 +68,15 @@ function baseline(request: ComponentRequest): ResponsesComponentOptions {
 	];
 	if (Object.keys(request.configuration).some((key) => !allowed.includes(key)))
 		throw new Error("Invalid openai-responses configuration");
-	if (!request.capabilities.get(networkCapability).nativeSockets)
+	const network = request.capabilities.get(networkCapability);
+	if (!network.nativeSockets)
 		throw new Error(
 			"OpenAI Responses requires explicit native socket and OAuth transport approval",
 		);
-	return openaiResponsesOptions.parse(request.configuration);
+	return {
+		...openaiResponsesOptions.parse(request.configuration),
+		fetch: network.fetch,
+	};
 }
 
 type ResponsesProvider =
