@@ -13,6 +13,5 @@ export function createComponent(
 		api,
 		retention: "idle",
 		stopAdmission: api.close,
-		beforeClose: api.close,
 	};
 }

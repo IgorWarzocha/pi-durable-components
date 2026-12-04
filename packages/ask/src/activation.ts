@@ -22,7 +22,6 @@ export function createComponent(
 		retention: "harness",
 		bind: ({ harness }) => api.bind(harness),
 		stopAdmission: api.stopAdmission,
-		beforeClose: api.stopAdmission,
 		afterClose: api.unbind,
 	};
 }
