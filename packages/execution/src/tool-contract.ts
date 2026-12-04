@@ -5,9 +5,6 @@ import {
 	validateJsToolNamespace,
 } from "./tool-namespaces.ts";
 
-export const nestedToolDiscoveryGuidance =
-	"Tools without a shown call signature: help is required only while their current arguments are unknown. Call with no arguments and read the result before composing an operation. Reuse known arguments without repeating help. Structured discovery uses {}";
-
 /** Optional runtime presentation and observation policy on an ordinary registration. */
 export interface ExecutionToolHints {
 	readonly usage?: string;
@@ -137,7 +134,10 @@ export function readToolContract(
 		...(discovery === "help" ? { discovery } : {}),
 		description: tool.description,
 		usage,
-		prompt: discovery === "help" ? `${reference}: ${tool.description}` : usage,
+		prompt:
+			discovery === "help"
+				? `- ${reference}()${tool.description ? `: ${tool.description}` : ""}`
+				: `- ${usage}${tool.description ? `; ${tool.description}` : ""}`,
 		inputSchema,
 		deferLoading: typeof deferred === "boolean" ? deferred : true,
 		nativeOnly: nativeOnly === true,

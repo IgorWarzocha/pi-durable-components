@@ -42,18 +42,6 @@ export function validateJsToolNamespace(
 		throw new Error(`Tool ${tool} has invalid jsNamespace metadata`);
 }
 
-export function jsToolPrompt(contract: {
-	readonly nativeOnly: boolean;
-	readonly nestedHidden: boolean;
-	readonly deferLoading: boolean;
-	readonly jsNamespace?: JsToolNamespace;
-	readonly prompt: string;
-}): string[] {
-	if (contract.nativeOnly || contract.nestedHidden) return [];
-	if (contract.jsNamespace) return [contract.jsNamespace.prompt];
-	return contract.deferLoading ? [] : [contract.prompt];
-}
-
 export function namespaceDefinitions(
 	tools: readonly {
 		readonly name: string;

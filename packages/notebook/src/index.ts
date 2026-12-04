@@ -10,21 +10,27 @@ import {
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import {
+	EXEC_DESCRIPTION,
+	ISOLATED_EXEC_GUIDANCE,
+	WAIT_DESCRIPTION,
+} from "../../execution/src/exec-descriptions.ts";
+import {
 	adaptiveWaitMs,
 	CODE_MODE_EXEC_CONSTRAINED_SAMPLING as NOTEBOOK_EXEC_CONSTRAINED_SAMPLING,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
+import { executionPrompt } from "../../execution/src/execution-prompt.ts";
 import { createCellCoordinator } from "../../execution/src/index.ts";
 import { InvocationDoc } from "../../execution/src/invocation-state.ts";
+import {
+	execSchema,
+	waitSchema,
+} from "../../execution/src/public-cell-contract.ts";
 import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import {
-	nestedToolDiscoveryGuidance,
-	readToolContract,
-} from "../../execution/src/tool-contract.ts";
-import { jsToolPrompt } from "../../execution/src/tool-namespaces.ts";
+import { readToolContract } from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import { canExecuteNotebookControlInsideExec } from "./control-contract.ts";
 import { createNotebookEngine, type NotebookEngineOptions } from "./engine.ts";
@@ -107,12 +113,11 @@ export function createNotebookMode(options: NotebookModeOptions) {
 	const waitAttempts = new Map<TaskId, number>();
 	const exec = defineTool({
 		name: "exec",
-		description:
-			"Run TypeScript in a persistent Deno notebook; isolated:true saves a separate candidate",
-		parameters: Type.Object(
-			{ code: Type.String() },
-			{ additionalProperties: false },
-		),
+		description: [
+			EXEC_DESCRIPTION.replace("JavaScript", "TypeScript"),
+			ISOLATED_EXEC_GUIDANCE,
+		].join("\n"),
+		parameters: execSchema,
 		replay: "unsafe",
 		constrainedSampling: NOTEBOOK_EXEC_CONSTRAINED_SAMPLING,
 		outputLimits: {
@@ -164,23 +169,13 @@ export function createNotebookMode(options: NotebookModeOptions) {
 	});
 	const wait = defineTool({
 		name: "wait",
-		description: "Resume or terminate a yielded exec cell",
+		description: WAIT_DESCRIPTION,
 		replay: "unsafe",
 		outputLimits: {
 			maxBytes: 4 * 100000 + 8192,
 			maxLines: Number.MAX_SAFE_INTEGER,
 		},
-		parameters: Type.Object(
-			{
-				cell_id: Type.String(),
-				yield_time_ms: Type.Optional(Type.Integer({ minimum: 0 })),
-				max_tokens: Type.Optional(
-					Type.Integer({ minimum: 1, maximum: 100000 }),
-				),
-				terminate: Type.Optional(Type.Boolean()),
-			},
-			{ additionalProperties: false },
-		),
+		parameters: waitSchema,
 		async execute(args, api, context) {
 			const id = notebookCellTaskId(args.cell_id);
 			try {
@@ -294,15 +289,13 @@ export function createNotebookMode(options: NotebookModeOptions) {
 			...shell.tools,
 		],
 		sections: [
-			section("notebook", (input) => {
-				const base =
-					'exec: TypeScript, top-level await and globals persist. Run normal exec cells sequentially. A leading // @exec: {"isolated":true} runs a separate kernel from committed state, up to four at once; completion saves a candidate without changing live bindings. Use wait to continue or terminate. Bare values are discarded. Use text(value), image(value), generatedImage(value), notify(value), store(key,value), load(key), exit() and yield_control(). ALL_TOOLS lists selected tool contracts. Reuse matching retained globals. Keep one-offs block-local. Retain only what you plan to reuse, and clean up when the task ends. Keep retained helpers self-contained; recreate imports, closures and live handles after restart. Keep canonical project artifacts in files and carry shell state through files or arguments. Ask before adding npm imports inside this Deno notebook, then use exact-version npm: specifiers. This rule does not govern repository dependencies. Inside exec tools.notebook supports status without query, list and diagnostics. Run other notebook actions after exec returns.';
-				const promoted = input.agent.callable
-					.filter((tool) => !["exec", "wait", "notebook"].includes(tool.name))
-					.map(readToolContract)
-					.flatMap(jsToolPrompt);
-				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
-			}),
+			section("notebook", (input) =>
+				executionPrompt(
+					"exec runs TypeScript with persistent bindings, values, and modules across cells. Imports, npm, Node, and Web APIs are available. Ask before adding npm imports in this notebook, then use exact-version npm: specifiers; this does not govern repository dependencies. Run normal cells sequentially; isolated cells save separate candidates. Inside exec tools.notebook supports status without query, list and diagnostics. Run other notebook actions after exec returns.",
+					input.agent.callable,
+					{ notebook: true, namespaces: true },
+				),
+			),
 		],
 	});
 	let closing: Promise<void> | undefined;

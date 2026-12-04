@@ -52,11 +52,16 @@ const writeSchema = Type.Object({
 	chars: Type.Optional(
 		Type.String({
 			description:
-				"Input requires original exec_command tty=true; omit or empty to poll",
+				"Nonempty input requires tty=true on exec_command. Omit to read output.",
 		}),
 	),
 	yield_time_ms: Type.Optional(Type.Number({ description: "Wait ms" })),
 	max_output_tokens: Type.Optional(Type.Number({ description: "Truncate" })),
+	terminate: Type.Optional(
+		Type.Boolean({
+			description: "Stop a process you started; omit other options",
+		}),
+	),
 });
 
 // Shell retention and max_output_tokens already bound delivery. Do not add a second,
@@ -84,7 +89,7 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 	};
 	const exec = defineTool<typeof execSchema, UnifiedExecResult>({
 		name: "exec_command",
-		description: "Run shell commands; may return session_id",
+		description: "Run shell commands",
 		parameters: execSchema,
 		replay: "unsafe",
 		prepareArguments: prepareExecArguments,
@@ -98,6 +103,7 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 				: env.cwd;
 			const input = {
 				...args,
+				owner: String(api.conversationId),
 				workdir: cwd,
 				...(!args.tty
 					? {
@@ -124,9 +130,15 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 			}
 		},
 	});
-	const write = defineTool<typeof writeSchema, UnifiedExecResult>({
+	const write = defineTool<
+		typeof writeSchema,
+		| UnifiedExecResult
+		| {
+				termination: "requested" | "exited";
+		  }
+	>({
 		name: "write_stdin",
-		description: "Write/poll exec session",
+		description: "Send input, read output or stop a shell process",
 		parameters: writeSchema,
 		replay: "unsafe",
 		outputLimits,
@@ -137,8 +149,36 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 				context,
 			);
 			try {
+				if (args.terminate) {
+					if (
+						Object.keys(args).some(
+							(key) => key !== "session_id" && key !== "terminate",
+						)
+					)
+						throw new Error(
+							"Pass only session_id and terminate: true to stop a process",
+						);
+					context.abortSignal?.throwIfAborted();
+					const id = args.session_id;
+					const status = sessions.terminateSession(
+						id,
+						String(api.conversationId),
+					);
+					return {
+						output: [
+							{
+								type: "text",
+								text:
+									status === "requested"
+										? `Termination requested for process session ${id}. Use write_stdin to read the exit status.`
+										: `Process session ${id} already exited.`,
+							},
+						],
+						details: { termination: status },
+					};
+				}
 				const result = await sessions.write(
-					args,
+					{ ...args, owner: String(api.conversationId) },
 					context.abortSignal,
 					updates.emit,
 				);

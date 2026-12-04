@@ -1,3 +1,6 @@
+Execution contracts, standing tool discovery and MCP content output refreshed against
+IgorWarzocha/howaboua-agent-stuff revision bb12abc68a8b09bfbfa8c6541ba08a176ca5b458.
+
 Applicable PR #552 changes adapted from howaboua-pi-stuff revision
 84bd5bce60a77c4298484d4b7c810d4fe5220a1b. Existing Deno isolated candidates, commit-ordered snapshot reads
 and Deno 2.9.8 provisioning pins are carried. TypeScript execution mode

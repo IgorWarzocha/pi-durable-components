@@ -10,20 +10,27 @@ import {
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import {
+	ISOLATED_EXEC_GUIDANCE,
+	VM_EXEC_DESCRIPTION,
+	WAIT_DESCRIPTION,
+} from "../../execution/src/exec-descriptions.ts";
+import {
 	adaptiveWaitMs,
 	CODE_MODE_EXEC_CONSTRAINED_SAMPLING as NOTEBOOK_EXEC_CONSTRAINED_SAMPLING,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
+import { executionPrompt } from "../../execution/src/execution-prompt.ts";
 import { createCellCoordinator } from "../../execution/src/index.ts";
 import { InvocationDoc } from "../../execution/src/invocation-state.ts";
+import {
+	execSchema,
+	waitSchema,
+} from "../../execution/src/public-cell-contract.ts";
 import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import {
-	nestedToolDiscoveryGuidance,
-	readToolContract,
-} from "../../execution/src/tool-contract.ts";
+import { readToolContract } from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import {
 	notebookCellTaskId,
@@ -106,12 +113,8 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 	const waitAttempts = new Map<TaskId, number>();
 	const exec = defineTool({
 		name: "exec",
-		description:
-			"Run JavaScript in a persistent QuickJS notebook; isolated:true saves a separate candidate",
-		parameters: Type.Object(
-			{ code: Type.String() },
-			{ additionalProperties: false },
-		),
+		description: [VM_EXEC_DESCRIPTION, ISOLATED_EXEC_GUIDANCE].join("\n"),
+		parameters: execSchema,
 		replay: "unsafe",
 		constrainedSampling: NOTEBOOK_EXEC_CONSTRAINED_SAMPLING,
 		outputLimits: {
@@ -163,23 +166,13 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 	});
 	const wait = defineTool({
 		name: "wait",
-		description: "Resume or terminate a yielded exec cell",
+		description: WAIT_DESCRIPTION,
 		replay: "unsafe",
 		outputLimits: {
 			maxBytes: 4 * 100000 + 8192,
 			maxLines: Number.MAX_SAFE_INTEGER,
 		},
-		parameters: Type.Object(
-			{
-				cell_id: Type.String(),
-				yield_time_ms: Type.Optional(Type.Integer({ minimum: 0 })),
-				max_tokens: Type.Optional(
-					Type.Integer({ minimum: 1, maximum: 100000 }),
-				),
-				terminate: Type.Optional(Type.Boolean()),
-			},
-			{ additionalProperties: false },
-		),
+		parameters: waitSchema,
 		async execute(args, api, context) {
 			const id = notebookCellTaskId(args.cell_id);
 			try {
@@ -283,21 +276,13 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 			...shell.tools,
 		],
 		sections: [
-			section("notebook", (input) => {
-				const base =
-					'exec: JavaScript with top-level await in a persistent QuickJS VM. Closures, classes and cyclic data survive checkpoints without replay. Bare values are discarded. Use text(value), image(value), notify(value), store(key,value), load(key), exit() and yield_control(). ALL_TOOLS lists selected registrations. Normal cells share project state. A leading // @exec: {"isolated":true} forks the last committed state and saves a candidate without adopting it. Whole-notebook profile loads replace live state. External effects are never rolled back. Node APIs and imports are unavailable inside the VM.';
-				const promoted = input.agent.callable
-					.filter((tool) => !["exec", "wait", "notebook"].includes(tool.name))
-					.map(readToolContract)
-					.filter(
-						(contract) =>
-							!contract.nativeOnly &&
-							!contract.nestedHidden &&
-							!contract.deferLoading,
-					)
-					.map((contract) => contract.prompt);
-				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
-			}),
+			section("notebook", (input) =>
+				executionPrompt(
+					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells and retain their values. Node, imports, fetch, and timers are unavailable. Isolated cells fork the last committed checkpoint without changing live bindings.",
+					input.agent.callable,
+					{ notebook: true },
+				),
+			),
 		],
 	});
 	let closing: Promise<void> | undefined;

@@ -12,14 +12,17 @@ import { type CellCoordinatorOptions } from "../../execution/src/cell-contract.t
 import { cellTools } from "../../execution/src/cell-tools.ts";
 import { createCellCoordinator } from "../../execution/src/cells.ts";
 import { combineControls } from "../../execution/src/controls.ts";
+import { WAIT_DESCRIPTION } from "../../execution/src/exec-descriptions.ts";
 import {
 	CODE_MODE_EXEC_CONSTRAINED_SAMPLING,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
+import { executionPrompt } from "../../execution/src/execution-prompt.ts";
 import {
-	nestedToolDiscoveryGuidance,
-	readToolContract,
-} from "../../execution/src/tool-contract.ts";
+	execSchema,
+	waitSchema,
+} from "../../execution/src/public-cell-contract.ts";
+import { readToolContract } from "../../execution/src/tool-contract.ts";
 import {
 	interpreterBudget,
 	WORKER_CODE_ISOLATE_BUDGET,
@@ -70,8 +73,9 @@ export function createWorkerCode(options: WorkerCodeOptions) {
 	const delivered = new Map<number, number>();
 	const exec = defineTool({
 		name: "exec",
-		description: "Run bounded JavaScript; bare values are discarded",
-		parameters: Type.Object({ code: Type.String() }),
+		description:
+			'JavaScript computation/tool calls; source ONLY, NO JSON/fences\nOptional // @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}; defaults=10000ms/10000tokens\nBare values discarded; globals: tools, text, image, ALL_TOOLS, yield_control',
+		parameters: execSchema,
 		constrainedSampling: CODE_MODE_EXEC_CONSTRAINED_SAMPLING,
 		replay: "unsafe",
 		outputLimits: {
@@ -114,16 +118,12 @@ export function createWorkerCode(options: WorkerCodeOptions) {
 	});
 	const wait = defineTool({
 		name: "wait",
-		description: "Observe or terminate a yielded exec cell",
+		description: WAIT_DESCRIPTION,
 		parameters: Type.Object({
-			cell_id: Type.String(),
+			...waitSchema.properties,
 			yield_time_ms: Type.Optional(
-				Type.Integer({ minimum: 0, maximum: 30000, default: 10000 }),
+				Type.Integer({ minimum: 0, maximum: 30_000, default: 10_000 }),
 			),
-			max_tokens: Type.Optional(
-				Type.Integer({ minimum: 1, maximum: 100000, default: 10000 }),
-			),
-			terminate: Type.Optional(Type.Boolean()),
 		}),
 		replay: "unsafe",
 		outputLimits: {
@@ -153,20 +153,10 @@ export function createWorkerCode(options: WorkerCodeOptions) {
 			tools: [exec, wait],
 			sections: [
 				section("worker-code", (input) =>
-					[
-						nestedToolDiscoveryGuidance,
-						"exec runs fresh bounded JavaScript. Await tools[name](args) and emit with text(value) or image({data,mimeType}). ALL_TOOLS lists callable contracts with original names. await yield_control() wakes the observer. Use wait for running cells. Guest globals and imports do not persist. No shell, ambient network or native globals.",
-						...input.agent.callable
-							.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
-							.map(readToolContract)
-							.filter(
-								(contract) =>
-									!contract.nativeOnly &&
-									!contract.nestedHidden &&
-									!contract.deferLoading,
-							)
-							.map((contract) => contract.usage),
-					].join("\n"),
+					executionPrompt(
+						"Each exec call runs in a fresh bounded JavaScript context without imports, Node, or browser APIs.",
+						input.agent.callable,
+					),
 				),
 			],
 		},

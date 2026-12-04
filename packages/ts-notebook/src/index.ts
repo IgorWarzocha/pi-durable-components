@@ -10,20 +10,27 @@ import {
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import {
+	EXEC_DESCRIPTION,
+	ISOLATED_EXEC_GUIDANCE,
+	WAIT_DESCRIPTION,
+} from "../../execution/src/exec-descriptions.ts";
+import {
 	adaptiveWaitMs,
 	CODE_MODE_EXEC_CONSTRAINED_SAMPLING as NOTEBOOK_EXEC_CONSTRAINED_SAMPLING,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
+import { executionPrompt } from "../../execution/src/execution-prompt.ts";
 import { createCellCoordinator } from "../../execution/src/index.ts";
 import { InvocationDoc } from "../../execution/src/invocation-state.ts";
+import {
+	execSchema,
+	waitSchema,
+} from "../../execution/src/public-cell-contract.ts";
 import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import {
-	nestedToolDiscoveryGuidance,
-	readToolContract,
-} from "../../execution/src/tool-contract.ts";
+import { readToolContract } from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import { canExecuteNotebookControlInsideExec } from "../../notebook/src/control-contract.ts";
 import {
@@ -109,12 +116,11 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 	const waitAttempts = new Map<TaskId, number>();
 	const exec = defineTool({
 		name: "exec",
-		description:
-			"Run TypeScript in a persistent strictly checked TypeScript notebook; isolated:true saves a separate candidate",
-		parameters: Type.Object(
-			{ code: Type.String() },
-			{ additionalProperties: false },
-		),
+		description: [
+			EXEC_DESCRIPTION.replace("JavaScript", "TypeScript"),
+			ISOLATED_EXEC_GUIDANCE,
+		].join("\n"),
+		parameters: execSchema,
 		replay: "unsafe",
 		constrainedSampling: NOTEBOOK_EXEC_CONSTRAINED_SAMPLING,
 		outputLimits: {
@@ -166,23 +172,13 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 	});
 	const wait = defineTool({
 		name: "wait",
-		description: "Resume or terminate a yielded exec cell",
+		description: WAIT_DESCRIPTION,
 		replay: "unsafe",
 		outputLimits: {
 			maxBytes: 4 * 100000 + 8192,
 			maxLines: Number.MAX_SAFE_INTEGER,
 		},
-		parameters: Type.Object(
-			{
-				cell_id: Type.String(),
-				yield_time_ms: Type.Optional(Type.Integer({ minimum: 0 })),
-				max_tokens: Type.Optional(
-					Type.Integer({ minimum: 1, maximum: 100000 }),
-				),
-				terminate: Type.Optional(Type.Boolean()),
-			},
-			{ additionalProperties: false },
-		),
+		parameters: waitSchema,
 		async execute(args, api, context) {
 			const id = notebookCellTaskId(args.cell_id);
 			try {
@@ -296,21 +292,13 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 			...shell.tools,
 		],
 		sections: [
-			section("notebook", (input) => {
-				const base =
-					'exec: Strict TypeScript with top-level await and retained live bindings, closures and classes. Bare values are discarded; use text(value). ALL_TOOLS lists selected tool contracts. Run normal cells sequentially. A leading // @exec: {"isolated":true} forks the last durable checkpoint and saves a candidate without changing live state. Only portable bindings survive restart; tool and file effects are never rolled back. Use notebook help for state, pins, hooks, checkpoint recipes and recovery.';
-				const promoted = input.agent.callable
-					.filter((tool) => !["exec", "wait", "notebook"].includes(tool.name))
-					.map(readToolContract)
-					.filter(
-						(contract) =>
-							!contract.nativeOnly &&
-							!contract.nestedHidden &&
-							!contract.deferLoading,
-					)
-					.map((contract) => contract.prompt);
-				return [base, nestedToolDiscoveryGuidance, ...promoted].join("\n");
-			}),
+			section("notebook", (input) =>
+				executionPrompt(
+					"exec runs TypeScript with persistent bindings, values, and modules across cells. Imports, npm, Node, and Web APIs are available. The entire cell, including tool arguments, is checked strictly. A type error prevents execution. Run normal cells sequentially; isolated cells save separate candidates.",
+					input.agent.callable,
+					{ notebook: true },
+				),
+			),
 			section("ts_state", (input, context) => engine.inventory(input, context)),
 		],
 	});

@@ -4,6 +4,7 @@ import { getShellArgs } from "./shell-args.ts";
 
 export interface ProcessExecSession {
 	id: number;
+	owner: string | undefined;
 	startup: Promise<void>;
 	started: boolean;
 	tty: boolean;
@@ -32,6 +33,7 @@ export interface ProcessSessionHooks {
 
 interface CreateSession {
 	id: number;
+	owner: string | undefined;
 	input: {
 		command: string;
 		executionCommand: string;
@@ -52,6 +54,7 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 
 	function create({
 		id,
+		owner,
 		input,
 		workdir,
 		shell,
@@ -60,6 +63,7 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 	}: CreateSession): ProcessExecSession {
 		const session: ProcessExecSession = {
 			id,
+			owner,
 			startup: Promise.resolve(),
 			started: false,
 			tty: Boolean(input.tty),

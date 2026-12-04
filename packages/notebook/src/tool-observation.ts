@@ -4,6 +4,7 @@ import {
 	defineDocFamily,
 	type TaskId,
 	type ToolExecutionApi,
+	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
 import type { CellObservation } from "../../execution/src/cell-contract.ts";
 import { TRUNCATED_OUTPUT_NOTICE } from "../../execution/src/exec-source.ts";
@@ -50,29 +51,14 @@ export async function observeNotebookCell(
 		return previous;
 	}, context);
 	const content = allContent.slice(previous);
-	const text = content
-		.filter((each) => each.type === "text")
-		.map((each) => each.text)
-		.join("\n");
-	const bounded = boundOutput(text, {
-		maxBytes: maxTokens * 4,
-		maxLines: Number.MAX_SAFE_INTEGER,
-		retain: "head",
-	});
+	const { emitted, droppedBytes } = boundedObservation(content, maxTokens * 4);
 	const marker =
 		observation.status === "running"
 			? `Still running (exec cell "${observation.cellId}"). Use wait near expected completion`
 			: observation.status === "aborted"
 				? "Script terminated; external side effects were not rolled back"
 				: undefined;
-	const emitted = [
-		...(marker ? [{ type: "text" as const, text: marker }] : []),
-		...(bounded.text ? [{ type: "text" as const, text: bounded.text }] : []),
-		...(bounded.droppedBytes
-			? [{ type: "text" as const, text: TRUNCATED_OUTPUT_NOTICE }]
-			: []),
-		...content.filter((each) => each.type !== "text"),
-	];
+	if (marker) emitted.unshift({ type: "text", text: marker });
 	if (emitted.length === 0) emitted.push({ type: "text", text: "OK" });
 	return {
 		...result,
@@ -89,17 +75,51 @@ export async function observeNotebookCell(
 					}),
 			...(result.details === undefined ? {} : { runtime: result.details }),
 		},
-		...(bounded.droppedBytes
+		...(droppedBytes
 			? {
 					diagnostics: [
 						...(result.diagnostics ?? []),
 						{
 							severity: "warn" as const,
 							code: "truncated",
-							message: `${bounded.droppedBytes} bytes omitted by max_tokens`,
+							message: `${droppedBytes} bytes omitted by max_tokens`,
 						},
 					],
 				}
 			: {}),
 	};
+}
+
+/** Coalesce adjacent text without moving it across an image or resetting its budget. */
+function boundedObservation(
+	content: NonNullable<ToolExecutionResult["output"]>,
+	maxBytes: number,
+) {
+	const emitted: NonNullable<ToolExecutionResult["output"]> = [];
+	let remaining = maxBytes;
+	let droppedBytes = 0;
+	const run: string[] = [];
+	const flush = () => {
+		if (!run.length) return;
+		const bounded = boundOutput(run.join("\n"), {
+			maxBytes: remaining,
+			maxLines: Number.MAX_SAFE_INTEGER,
+			retain: "head",
+		});
+		run.length = 0;
+		if (bounded.text) emitted.push({ type: "text", text: bounded.text });
+		if (bounded.droppedBytes && !droppedBytes)
+			emitted.push({ type: "text", text: TRUNCATED_OUTPUT_NOTICE });
+		droppedBytes += bounded.droppedBytes;
+		remaining = droppedBytes ? 0 : remaining - bounded.bytes;
+	};
+	for (const item of content) {
+		if (item.type === "text") run.push(item.text);
+		else {
+			flush();
+			emitted.push(item);
+		}
+	}
+	flush();
+	return { emitted, droppedBytes };
 }

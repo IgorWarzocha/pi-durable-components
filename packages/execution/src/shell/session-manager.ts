@@ -30,6 +30,7 @@ import { registerAbortHandler, waitForExitOrInactivity } from "./wait.ts";
 
 interface ExecCommandInput {
 	cmd: string;
+	owner?: string;
 	workdir?: string | undefined;
 	shell?: string | undefined;
 	defaultShell?: string | undefined;
@@ -44,6 +45,7 @@ interface ExecCommandInput {
 
 interface WriteStdinInput {
 	session_id: number;
+	owner?: string;
 	chars?: string | undefined;
 	yield_time_ms?: number | undefined;
 	max_output_tokens?: number | undefined;
@@ -67,7 +69,7 @@ export interface ExecSessionManager {
 	hasSession(sessionId: number): boolean;
 	getSessionCommand(sessionId: number): string | undefined;
 	listSessions(maxOutputChars?: number): ExecSessionSnapshot[];
-	terminateSession(sessionId: number): boolean;
+	terminateSession(sessionId: number, owner: string): "requested" | "exited";
 	onSessionChange(
 		listener: (reason: ExecSessionChangeReason) => void,
 	): () => void;
@@ -152,6 +154,7 @@ export function createExecSessionManager(
 			);
 			const session = processSessions.create({
 				id: nextSessionId++,
+				owner: input.owner,
 				input: {
 					command: input.cmd,
 					executionCommand: execution.command,
@@ -239,11 +242,12 @@ export function createExecSessionManager(
 				throw new Error("write_stdin aborted");
 			}
 			const session = store.get(input.session_id);
-			if (!session) {
+			if (!session || session.owner !== input.owner) {
 				const completed = store.completedPoll(
 					input.session_id,
 					input.chars ?? "",
 					input.max_output_tokens,
+					input.owner,
 				);
 				if (completed) return completed;
 				throw new Error(
@@ -320,8 +324,8 @@ export function createExecSessionManager(
 		hasSession: (id) => store.hasSession(id),
 		getSessionCommand: (id) => store.getSessionCommand(id),
 		listSessions: (maxOutputChars) => store.listSessions(maxOutputChars),
-		terminateSession: (id) =>
-			store.terminateSession(id, processSessions.terminate),
+		terminateSession: (id, owner) =>
+			store.terminateSession(id, owner, processSessions.terminate),
 		onSessionChange: (listener) => store.onSessionChange(listener),
 		onSessionExit: (listener) => store.onSessionExit(listener),
 		shutdown: () =>

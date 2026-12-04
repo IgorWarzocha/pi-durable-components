@@ -3,6 +3,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { inspect } from "node:util";
 import { serialize } from "node:v8";
+import { createContentOutput } from "../../execution/src/content-output.ts";
 import { LiveEvaluator } from "./live-evaluator.ts";
 import {
 	CheckpointRestoreError,
@@ -236,6 +237,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 			throw new Error("image detail must be auto, low, high or original");
 		emit([{ type: "input_image", image_url: url, detail: requested }]);
 	};
+	const content = createContentOutput(text, image);
 	const generatedImage = (value: unknown): void => {
 		if (
 			!record(value) ||
@@ -460,6 +462,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 			ALL_TOOLS: evaluator.values.clone(input.toolMetadata),
 			text,
 			image,
+			content,
 			generatedImage,
 			notify: (value: unknown) =>
 				send({ kind: "notify", text: stringify(value) }),
@@ -605,6 +608,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 		"ALL_TOOLS",
 		"text",
 		"image",
+		"content",
 		"generatedImage",
 		"notify",
 		"yield_control",
@@ -671,6 +675,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 		input.toolMetadata,
 		text,
 		image,
+		content,
 		generatedImage,
 		(value: unknown) => send({ kind: "notify", text: stringify(value) }),
 		() => send({ kind: "yield" }),

@@ -4,11 +4,15 @@ import {
 	type TaskId,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
-import { Type } from "typebox";
+import {
+	EXEC_DESCRIPTION,
+	WAIT_DESCRIPTION,
+} from "../../execution/src/exec-descriptions.ts";
 import {
 	CODE_MODE_EXEC_CONSTRAINED_SAMPLING,
 	parseExecSource,
 } from "../../execution/src/exec-source.ts";
+import { executionPrompt } from "../../execution/src/execution-prompt.ts";
 import {
 	adaptiveWaitMs,
 	type CellCoordinatorOptions,
@@ -17,11 +21,13 @@ import {
 	readToolContract,
 } from "../../execution/src/index.ts";
 import {
+	execSchema,
+	waitSchema,
+} from "../../execution/src/public-cell-contract.ts";
+import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import { nestedToolDiscoveryGuidance } from "../../execution/src/tool-contract.ts";
-import { jsToolPrompt } from "../../execution/src/tool-namespaces.ts";
 import type { HostOptions } from "./binary.ts";
 import { observeCodeCell } from "./cell-output.ts";
 import { CodeEngine } from "./engine.ts";
@@ -73,16 +79,6 @@ export interface CodeModeOptions extends HostOptions {
 	cancelTask: CellCoordinatorOptions["cancelTask"];
 }
 
-const execSchema = Type.Object({ code: Type.String() });
-const waitSchema = Type.Object({
-	cell_id: Type.String(),
-	yield_time_ms: Type.Optional(Type.Integer({ minimum: 0, default: 10_000 })),
-	max_tokens: Type.Optional(
-		Type.Integer({ minimum: 1, maximum: 100_000, default: 10_000 }),
-	),
-	terminate: Type.Optional(Type.Boolean()),
-});
-
 /** Public Code product. Ordinary tools are discovered from the selected Durable registry. */
 export function createCodeMode(options: CodeModeOptions) {
 	const shell = createShellRuntime(options.shell);
@@ -97,7 +93,7 @@ export function createCodeMode(options: CodeModeOptions) {
 	const waitAttempts = new Map<number, number>();
 	const exec = defineTool({
 		name: "exec",
-		description: "Run JavaScript; bare values are discarded",
+		description: EXEC_DESCRIPTION,
 		parameters: execSchema,
 		constrainedSampling: CODE_MODE_EXEC_CONSTRAINED_SAMPLING,
 		replay: "unsafe",
@@ -137,7 +133,7 @@ export function createCodeMode(options: CodeModeOptions) {
 	});
 	const wait = defineTool({
 		name: "wait",
-		description: "Resume or terminate a yielded exec cell",
+		description: WAIT_DESCRIPTION,
 		parameters: waitSchema,
 		replay: "unsafe",
 		outputLimits: {
@@ -185,20 +181,13 @@ export function createCodeMode(options: CodeModeOptions) {
 			...coordinator.extension,
 			tools: [exec, wait, ...shell.tools],
 			sections: [
-				section("code", (input) => {
-					const usage = input.agent.callable
-						.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
-						.map(readToolContract)
-						.flatMap(jsToolPrompt)
-						.join("\n");
-					return [
-						nestedToolDiscoveryGuidance,
-						'exec accepts JavaScript source with optional // @exec: {"yield_time_ms":30000,"max_output_tokens":10000}. Await work and emit with text(value), image(value), generatedImage(value), notify(value). tools contains ordinary registered tools. ALL_TOOLS lists callable contracts. store(key,value)/load(key) retain serializable values between cells. Cells have no filesystem, network or Node globals. Shell tools follow the conversation environment. Use wait for exec cells and tools.write_stdin for shell sessions.',
-						usage,
-					]
-						.filter(Boolean)
-						.join("\n");
-				}),
+				section("code", (input) =>
+					executionPrompt(
+						"Each exec call runs in a fresh JavaScript context without console, imports, Node, or browser APIs. Use wait for exec cells and tools.write_stdin for shell sessions.",
+						input.agent.callable,
+						{ namespaces: true },
+					),
+				),
 			],
 		},
 		async close(): Promise<void> {

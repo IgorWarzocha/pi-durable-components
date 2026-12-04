@@ -1,4 +1,5 @@
 // Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
+import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
 import { installToolNamespacesSource } from "../../execution/src/tool-namespaces.ts";
 import { commandOutputFormatterSource } from "./command-output.ts";
 
@@ -299,6 +300,7 @@ export function notebookBootstrapSource(
 	__emit([{ type: "input_text", text: command ? __formatCommandOutput(value, outputHint === "plain-command") : __stringify(value) }]);
   };
   globalThis.image = __image;
+  globalThis.content = (${contentOutputFactorySource})(globalThis.text, __image);
   globalThis.generatedImage = (value) => {
     if (!value || typeof value.image_url !== "string") throw new TypeError("generatedImage expects an image result");
 	if (value.output_hint !== undefined && typeof value.output_hint !== "string") throw new TypeError("generatedImage output_hint must be a string when provided");

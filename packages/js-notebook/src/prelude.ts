@@ -1,4 +1,5 @@
 // Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
+import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
 import { commandOutputFormatterSource } from "../../notebook/src/command-output.ts";
 
 // Adapts Pi v1.4's tools-only JSON bridge and output-helper approach for a
@@ -30,6 +31,7 @@ export const JS_PRELUDE = String.raw`(bridge => {
   };
   const helpers = {
     text, image,
+    content: (${contentOutputFactorySource})(text, image),
     generatedImage: value => { image(value); if (value?.output_hint !== undefined) text(value.output_hint); },
     notify: value => bridge('notify', format(value)),
     yield_control: async () => { bridge('yield', ''); },

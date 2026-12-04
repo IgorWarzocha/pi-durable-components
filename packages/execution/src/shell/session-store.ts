@@ -48,7 +48,10 @@ const DEFAULT_MAX_PIPE_SESSION_BUFFER_CHARS = 256 * 1024 * 1024;
 export class ExecSessionStore {
 	private readonly sessions = new Map<number, ExecSession>();
 	private readonly commandHistory = new Map<number, string>();
-	private readonly completedResults = new Map<number, UnifiedExecResult>();
+	private readonly completedResults = new Map<
+		number,
+		{ owner: string | undefined; result: UnifiedExecResult }
+	>();
 	private readonly changeListeners = new Set<
 		(reason: ExecSessionChangeReason) => void
 	>();
@@ -78,14 +81,15 @@ export class ExecSessionStore {
 		sessionId: number,
 		chars: string,
 		maxOutputTokens?: number,
+		owner?: string,
 	): UnifiedExecResult | undefined {
 		const completed = this.completedResults.get(sessionId);
-		if (!completed) return undefined;
+		if (!completed || completed.owner !== owner) return undefined;
 		if (chars.length > 0)
 			throw new Error(
-				`Process id ${sessionId} already exited with code ${completed.exit_code}; cannot write stdin`,
+				`Process id ${sessionId} already exited with code ${completed.result.exit_code}; cannot write stdin`,
 			);
-		return this.replayCompletedResult(completed, maxOutputTokens);
+		return this.replayCompletedResult(completed.result, maxOutputTokens);
 	}
 	private rememberCommand(sessionId: number, command: string): void {
 		this.commandHistory.set(sessionId, command);
@@ -99,20 +103,23 @@ export class ExecSessionStore {
 	}
 
 	private rememberCompletedResult(
-		sessionId: number,
+		session: ExecSession,
 		result: UnifiedExecResult,
 	): void {
 		const bounded = truncateToTail(
 			result.output,
 			MAX_COMPLETED_SESSION_OUTPUT_CHARS,
 		);
-		this.completedResults.set(sessionId, {
-			...result,
-			output:
-				bounded.removed > 0
-					? `[Earlier completed output omitted]\n${bounded.output}`
-					: bounded.output,
-			...(bounded.removed > 0 ? { truncated: true } : {}),
+		this.completedResults.set(session.id, {
+			owner: session.owner,
+			result: {
+				...result,
+				output:
+					bounded.removed > 0
+						? `[Earlier completed output omitted]\n${bounded.output}`
+						: bounded.output,
+				...(bounded.removed > 0 ? { truncated: true } : {}),
+			},
 		});
 		if (this.completedResults.size <= MAX_COMPLETED_SESSION_HISTORY) return;
 		const oldest = this.completedResults.keys().next().value;
@@ -156,7 +163,7 @@ export class ExecSessionStore {
 			(sessionId) => this.sessions.delete(sessionId),
 		);
 		if (!replaySnapshot || this.sessions.has(session.id)) return result;
-		this.rememberCompletedResult(session.id, {
+		this.rememberCompletedResult(session, {
 			...replaySnapshot,
 			chunk_id: result.chunk_id,
 			wall_time_seconds: result.wall_time_seconds,
@@ -241,11 +248,17 @@ export class ExecSessionStore {
 	}
 	terminateSession(
 		sessionId: number,
+		owner: string,
 		terminate: (session: ProcessExecSession) => Promise<void>,
-	): boolean {
+	): "requested" | "exited" {
 		const session = this.sessions.get(sessionId);
-		if (!session || session.exitCode !== undefined || session.terminating)
-			return false;
+		if (!session || session.owner !== owner) {
+			if (this.completedResults.get(sessionId)?.owner === owner)
+				return "exited";
+			throw new Error(`Unknown or expired process id ${sessionId}`);
+		}
+		if (session.exitCode !== undefined) return "exited";
+		if (session.terminating) return "requested";
 		session.terminating = true;
 		void terminate(session).catch((error) => {
 			session.terminating = false;
@@ -255,7 +268,7 @@ export class ExecSessionStore {
 			);
 		});
 		this.notify(session, "terminate");
-		return true;
+		return "requested";
 	}
 	onSessionChange(
 		listener: (reason: ExecSessionChangeReason) => void,
