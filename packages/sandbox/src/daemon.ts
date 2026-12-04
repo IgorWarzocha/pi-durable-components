@@ -1,9 +1,20 @@
 import { chmod, rm } from "node:fs/promises";
 import http from "node:http";
 import { join } from "node:path";
-import { actionSchema } from "./contracts.ts";
+import { type Action, actionSchema } from "./contracts.ts";
 import { readIntent, SandboxRuntime } from "./runtime.ts";
 import { agentError, readRecord } from "./storage.ts";
+
+// Process waits and cancellation must not occupy the lifecycle queue.
+const concurrentActions = new Set<Action["action"]>([
+	"inspect",
+	"exec",
+	"exec-status",
+	"exec-kill",
+	"read",
+	"write",
+	"logs",
+]);
 
 async function main(): Promise<void> {
 	const dir = process.argv[2];
@@ -42,45 +53,41 @@ async function main(): Promise<void> {
 			if (body.length > 8388608) req.destroy();
 		});
 		req.on("end", () => {
+			const fail = (error: unknown) => {
+				console.error(error);
+				const failure = agentError(error);
+				res.end(
+					JSON.stringify({
+						ok: false,
+						error:
+							failure instanceof Error
+								? failure.message
+								: "Sandbox operation failed. Inspect state and logs before retrying",
+					}),
+				);
+			};
+			let action: Action;
+			try {
+				action = actionSchema.parse(JSON.parse(body));
+				if (!("name" in action) || action.name !== record.name)
+					throw new Error("Sandbox name does not match this instance");
+			} catch (error) {
+				fail(error);
+				return;
+			}
 			const handle = async () => {
 				try {
 					if (retirement) throw new Error("Controller stopped. Use inspect");
-					const action = actionSchema.parse(JSON.parse(body));
-					if (!("name" in action) || action.name !== record.name)
-						throw new Error("Sandbox name does not match this instance");
 					const result = await runtime.handle(action);
 					if (action.action === "stop" || action.action === "destroy")
 						await retire();
 					res.end(JSON.stringify({ ok: true, result }));
 				} catch (error) {
-					console.error(error);
-					const failure = agentError(error);
 					if (runtime.retired) await retire().catch(console.error);
-					res.end(
-						JSON.stringify({
-							ok: false,
-							error:
-								failure instanceof Error
-									? failure.message
-									: "Sandbox operation failed. Inspect state and logs before retrying",
-						}),
-					);
+					fail(error);
 				}
 			};
-			// Process waits and cancellation must not occupy the lifecycle queue.
-			let inspect = false;
-			try {
-				inspect = [
-					"inspect",
-					"exec",
-					"exec-status",
-					"exec-kill",
-					"read",
-					"write",
-					"logs",
-				].includes(actionSchema.parse(JSON.parse(body)).action);
-			} catch {}
-			if (inspect) void handle();
+			if (concurrentActions.has(action.action)) void handle();
 			else queue = queue.catch(() => {}).then(handle);
 		});
 	});
