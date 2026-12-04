@@ -1,4 +1,8 @@
-import type { Context } from "@earendil-works/chord/context";
+import {
+	awaitWithContext,
+	type Context,
+	withCancel,
+} from "@earendil-works/chord/context";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import type { Extension } from "@earendil-works/pi-durable";
 import type { ComponentAdmission, ComponentBinding } from "./contracts.ts";
@@ -39,7 +43,7 @@ export class PreparedComponents {
 	private tail: Promise<void> = Promise.resolve();
 	private readonly whenIdle: PrepareComponentsOptions["whenIdle"];
 	private admission: "open" | "retiring" | "shutdown" = "open";
-	private interruptRetirement: (() => void) | undefined;
+	private cancelIdleObservation: ((reason?: unknown) => void) | undefined;
 
 	constructor(
 		components: readonly PreparedComponent[],
@@ -138,7 +142,7 @@ export class PreparedComponents {
 	closeBeforeHarness(context: Context): Promise<void> {
 		// Seal cached admission facades synchronously, including while another lifecycle call runs.
 		this.admission = "shutdown";
-		this.interruptRetirement?.();
+		this.cancelIdleObservation?.(retirementInterrupted());
 		return this.serial(async () => {
 			if (this.phase === "before-closed" || this.phase === "closed") return;
 			this.phase = "closing";
@@ -320,21 +324,18 @@ export class PreparedComponents {
 	}
 
 	private async observeRetirementIdle(context: Context): Promise<void> {
-		if (this.admission === "shutdown")
-			throw new Error(
-				"Retirement observation interrupted by component shutdown",
-			);
-		const interrupted = new Promise<never>((_resolve, reject) => {
-			this.interruptRetirement = () =>
-				reject(
-					new Error("Retirement observation interrupted by component shutdown"),
-				);
-		});
+		if (this.admission === "shutdown") throw retirementInterrupted();
+		const observation = withCancel(context);
+		this.cancelIdleObservation = observation.cancel;
 		try {
 			// Interrupt only this observation, never the admitted work observed by whenIdle.
-			await Promise.race([this.whenIdle(context), interrupted]);
+			observation.context.abortSignal?.throwIfAborted();
+			await awaitWithContext(
+				this.whenIdle(observation.context),
+				observation.context,
+			);
 		} finally {
-			this.interruptRetirement = undefined;
+			this.cancelIdleObservation = undefined;
 		}
 	}
 
@@ -373,4 +374,8 @@ export class PreparedComponents {
 				"Component before-close cleanup failed; ownership retained",
 			);
 	}
+}
+
+function retirementInterrupted() {
+	return new Error("Retirement observation interrupted by component shutdown");
 }
