@@ -79,19 +79,21 @@ export function createWatchTask(
 					}
 				};
 				const send = async (content: string, kind: "update" | "paused") => {
-					if (!(await active())) return;
 					const conversation = await runtime.conversation(id, context);
 					if (!conversation)
 						throw new Error("Watched conversation is unavailable");
-					await conversation.submit(
-						{
+					await runtime.commit(async (tx) => {
+						const item = (await tx.doc(Watches, id)).items[url];
+						// Cancellation removes the record. Check it on the same Session
+						// line as admission so a cancelled watch cannot queue an update.
+						if (item?.task !== task.id || item.state !== "watching") return;
+						await conversation.admit(tx, {
 							type: "input",
 							whenBusy: "followUp",
 							content,
 							requestId: `github-watch:${task.id}:${record.next}:${kind}`,
-						},
-						context,
-					);
+						});
+					}, context);
 				};
 				try {
 					const env = await runtime.env(context);
