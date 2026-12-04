@@ -10,9 +10,12 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
+import type { collectGroundingLinks } from "./grounding.ts";
 
 type WireRecord = Record<string, unknown>;
 type Block = TextContent | ThinkingContent | ToolCall;
+type SearchStep = "google_search_call" | "google_search_result";
+type Grounding = ReturnType<typeof collectGroundingLinks>;
 type ActiveStep = {
 	block: Block;
 	contentIndex: number;
@@ -89,10 +92,11 @@ export async function consumeInteraction(
 	model: Model<"google-interactions">,
 	options: StreamOptions,
 	signal: AbortSignal,
+	grounding?: Grounding,
 ) {
 	const reader = body.getReader();
 	const decoder = new SseDecoder();
-	const state = interactionEvents(stream, output, model);
+	const state = interactionEvents(stream, output, model, grounding);
 	const cancel = () => {
 		void reader.cancel(signal.reason).catch(() => {});
 	};
@@ -127,8 +131,9 @@ function interactionEvents(
 	stream: AssistantMessageEventStream,
 	partial: AssistantMessage,
 	model: Model<"google-interactions">,
+	grounding?: Grounding,
 ) {
-	const active = new Map<number, ActiveStep>();
+	const active = new Map<number, ActiveStep | SearchStep>();
 	const seen = new Set<number>();
 	const callIds = new Set<string>();
 	return (event: WireRecord): "stop" | "length" | "toolUse" | undefined => {
@@ -148,6 +153,12 @@ function interactionEvents(
 				const step = record(event["step"]);
 				let block: Block;
 				switch (step["type"]) {
+					case "google_search_call":
+					case "google_search_result":
+						active.set(index, step["type"]);
+						if (step["type"] === "google_search_result")
+							grounding?.addSuggestions(step["result"]);
+						return;
 					case "thought":
 						block = { type: "thinking", thinking: "" };
 						break;
@@ -191,11 +202,24 @@ function interactionEvents(
 				const index = stepIndex(event);
 				const step = active.get(index);
 				if (!step) throw new Error("Gemini Interactions step was not started");
-				if (event["event_type"] === "step.delta")
-					delta(step, record(event["delta"]), stream, partial);
-				else {
+				if (event["event_type"] === "step.delta") {
+					const payload = record(event["delta"]);
+					if (typeof step === "string") {
+						if (payload["type"] !== step)
+							throw new Error("Mismatched Gemini Interactions search delta");
+						if (step === "google_search_result")
+							grounding?.addSuggestions(payload["result"]);
+					} else if (
+						step.block.type === "text" &&
+						payload["type"] === "text_annotation_delta"
+					) {
+						grounding?.addCitations(payload["annotations"]);
+					} else {
+						delta(step, payload, stream, partial);
+					}
+				} else {
 					active.delete(index);
-					finish(step, stream, partial);
+					if (typeof step !== "string") finish(step, stream, partial);
 				}
 				return;
 			}

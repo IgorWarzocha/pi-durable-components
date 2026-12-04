@@ -33,10 +33,12 @@
 	],
 	"sideEffects": false,
 	"dependencies": {
-		"@howaboua/pi-durable-components": "0.13.0"
+		"@howaboua/pi-durable-components": "0.13.0",
+		"typebox": "1.4.7"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-durable": "1.8.0",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {
@@ -54,7 +56,8 @@
 		],
 		"permissions": [
 			"network",
-			"models"
+			"models",
+			"filesystem"
 		]
 	}
 }

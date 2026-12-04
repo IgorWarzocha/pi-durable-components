@@ -18,10 +18,11 @@ import {
 } from "@earendil-works/pi-ai/api/constrained-sampling";
 import { transformMessages } from "@earendil-works/pi-ai/api/transform-messages";
 import { sanitizeSurrogates } from "@earendil-works/pi-ai/utils/sanitize-unicode";
+import { mediaReferences, type NativeMedia } from "./media.ts";
 
-type InteractionContent =
-	| { type: "text"; text: string }
-	| { type: "image"; mime_type: string; data: string };
+type InteractionContent = { type: "text"; text: string } | NativeMedia;
+
+export type MediaTarget = { content: InteractionContent[]; refs: string[] };
 
 type FunctionTool = {
 	type: "function";
@@ -124,6 +125,7 @@ export function convertTranscript(
 	);
 	const initialTools = Array.from(activeTools.values(), convertTool);
 	const input: InputStep[] = [];
+	const mediaTargets: MediaTarget[] = [];
 	let pending: SystemMessage[] = [];
 	let userContent: InteractionContent[] | undefined;
 	let toolContinuation = false;
@@ -147,21 +149,27 @@ export function convertTranscript(
 		} else {
 			// transformMessages keeps system messages out of the tool-call/result sequence.
 			if (pending.length || userContent) throw invalidPlacement();
+			const result = toContent(message.content);
+			const refs = Array.from(mediaReferences(message));
+			if (refs.length) mediaTargets.push({ content: result, refs });
 			input.push({
 				type: "function_result",
 				call_id: message.toolCallId,
 				name: message.toolName,
 				...(message.isError && { is_error: true }),
-				result: toContent(message.content),
+				result,
 			});
 			toolContinuation = true;
 		}
 	}
 	flushUser();
 	return {
-		input,
-		...(system && { system_instruction: sanitizeSurrogates(system) }),
-		...(initialTools.length && { tools: initialTools }),
+		mediaTargets,
+		transcript: {
+			input,
+			...(system && { system_instruction: sanitizeSurrogates(system) }),
+			...(initialTools.length && { tools: initialTools }),
+		},
 	};
 
 	function flushUser() {

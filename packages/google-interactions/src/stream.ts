@@ -21,6 +21,8 @@ import {
 } from "@earendil-works/pi-ai/utils/headers";
 import { getIdentityHeaders } from "@earendil-works/pi-ai/utils/identity";
 import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry";
+import { collectGroundingLinks } from "./grounding.ts";
+import type { createRequestFeatures } from "./request-features.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
 import { convertTranscript } from "./transcript.ts";
 
@@ -35,6 +37,7 @@ type GoogleOptions = StreamOptions & {
 export function createInteractionsApi(
 	baseUrl: string,
 	lifetime: AbortSignal,
+	features: ReturnType<typeof createRequestFeatures>,
 	fetch?: FetchFunction,
 ) {
 	function stream(
@@ -88,7 +91,13 @@ export function createInteractionsApi(
 				throw new Error(
 					"Gemini Interactions does not support deferred generation",
 				);
-			const request = buildParams(model, context, options);
+			const { mediaTargets, transcript } = convertTranscript(model, context);
+			const request = buildParams(model, transcript, options);
+			const scoped = features.track(
+				request.input,
+				mediaTargets,
+				options.toolChoice === undefined || options.toolChoice === "auto",
+			);
 			const payload = await options.onPayload?.(request, model);
 			const body = record(payload === undefined ? request : payload);
 			if (
@@ -151,6 +160,7 @@ export function createInteractionsApi(
 			)
 				throw new Error("Gemini Interactions did not return an event stream");
 			stream.push({ type: "start", partial: output });
+			const grounding = scoped.publish ? collectGroundingLinks() : undefined;
 			const reason = await consumeInteraction(
 				response.body,
 				stream,
@@ -158,8 +168,17 @@ export function createInteractionsApi(
 				model,
 				options,
 				signal,
+				grounding,
 			);
 			signal.throwIfAborted();
+			if (grounding) {
+				try {
+					scoped.publish?.(grounding.result());
+				} catch {
+					// Presentation cannot turn a completed provider response into a retry.
+					console.warn("Gemini Interactions grounding presentation failed");
+				}
+			}
 			output.stopReason = reason;
 			stream.push({ type: "done", reason, message: output });
 		} catch (error) {
@@ -198,7 +217,7 @@ export function createInteractionsApi(
 
 function buildParams(
 	model: InteractionModel,
-	context: TranscriptContext,
+	transcript: ReturnType<typeof convertTranscript>["transcript"],
 	options: GoogleOptions,
 ) {
 	const toolChoice = options.toolChoice;
@@ -213,7 +232,7 @@ function buildParams(
 		);
 	return {
 		model: model.id,
-		...convertTranscript(model, context),
+		...transcript,
 		stream: true,
 		store: false,
 		generation_config: {

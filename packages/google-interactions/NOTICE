@@ -9,3 +9,8 @@ https://github.com/earendil-works/pi/tree/v1.7.0/packages/ai
 
 Copyright (c) 2026 Earendil Inc. MIT. The accompanying LICENSE contains the
 upstream notice and terms.
+
+Media attachment and Google Search grounding behavior were adapted from
+howaboua-agent-stuff, commit 5d8a411e, packages/pi-google-interactions/src.
+
+https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/5d8a411e/packages/pi-google-interactions

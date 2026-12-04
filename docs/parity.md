@@ -92,6 +92,10 @@ Hydrogen accepted an assistant-text prefix after a context cut. A retained tool 
 
 Disposable offline protocol probes verified fragmented tool arguments, HTTP retry and response hooks, same-turn ordering, refusal to switch to server-stored history, rejection before sending an invalid tool-round update, and cancellation of an open response on provider close.
 
+Agent Stuff `5d8a411e` adds `view_media` and optional Google Search grounding. The native provider attaches only a same-conversation cache entry referenced by a successful tool result or ordinary Code/Notebook forwarded receipt. Files are opened through the conversation's bounded binary reader; replay never reads a path. Hosts select the deferred media tool instead of rewriting Pi's active tool loadout. A per-conversation host grant replaces the Pi search toggle and widgets and receives bounded plain-text sources and Google Search Suggestions, not provider HTML.
+
+An offline emitted-package Harness exercised direct media calls, V8 Code and QuickJS Notebook, oversize rejection, foreign receipt denial, retained replay and sanitized search links. No Google request was sent.
+
 ## Agent Stuff sync in progress
 
 The working tree carries selected changes from [howaboua-agent-stuff at e1730759](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/e1730759db35bf454d0c86c34a80e63129dd929f), compared with `1eb7fb0c9424246272dc4871426ce5f719f56ca3`. The reference is the committed branch, not its changing worktree. Pi Codex Conversion, the Codex provider and their wire split are excluded. The evidence below predates the Durable 1.7 upgrade and does not imply whole-tree parity.

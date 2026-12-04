@@ -6,7 +6,14 @@ import {
 	type Provider,
 } from "@earendil-works/pi-ai";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
+import {
+	createRequestFeatures,
+	type GoogleSearchGrounding,
+} from "./request-features.ts";
 import { createInteractionsApi } from "./stream.ts";
+
+export type { GroundingLinks } from "./grounding.ts";
+export type { GoogleSearchGrounding } from "./request-features.ts";
 
 const id = "google-interactions";
 const baseUrl = "https://generativelanguage.googleapis.com/v1beta";
@@ -17,10 +24,19 @@ const supportedModels = new Set([
 ]);
 
 export function createGoogleInteractionsProvider(
-	options: { fetch?: FetchFunction } = {},
-): Provider<typeof id> & { close(): void } {
+	options: { fetch?: FetchFunction; search?: GoogleSearchGrounding } = {},
+): Provider<typeof id> & {
+	extension: ReturnType<typeof createRequestFeatures>["extension"];
+	close(): void;
+} {
 	const lifetime = new AbortController();
-	const api = createInteractionsApi(baseUrl, lifetime.signal, options.fetch);
+	const features = createRequestFeatures(id, lifetime.signal, options.search);
+	const api = createInteractionsApi(
+		baseUrl,
+		lifetime.signal,
+		features,
+		options.fetch,
+	);
 	const provider = createProvider({
 		id,
 		name: "Gemini Interactions",
@@ -37,5 +53,8 @@ export function createGoogleInteractionsProvider(
 			})),
 		api,
 	});
-	return Object.assign(provider, { close: () => lifetime.abort() });
+	return Object.assign(provider, {
+		extension: features.extension,
+		close: () => lifetime.abort(),
+	});
 }
