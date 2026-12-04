@@ -2,6 +2,7 @@ import {
 	defineDoc,
 	defineEntry,
 	GenerationTask,
+	type Harness,
 	type HookApi,
 	hook,
 	type JsonObject,
@@ -9,7 +10,6 @@ import {
 	type SubmissionId,
 	type Tx,
 } from "@earendil-works/pi-durable";
-import type { ComponentBinding } from "@howaboua/pi-durable-components";
 import { sessionDelivery } from "./client.ts";
 import {
 	type AgentCommsOptions,
@@ -101,12 +101,12 @@ async function liveInput(tx: Tx, api: HookApi) {
 export function createDeliveryHook(
 	options: AgentCommsOptions,
 	notes: boolean,
-	binding: () => ComponentBinding | undefined,
+	binding: () => Harness | undefined,
 ) {
 	return hook(GenerationTask, {
 		async beforeRequest(request, api, context) {
-			const host = binding();
-			if (!host) return;
+			const harness = binding();
+			if (!harness) return;
 			let message: Receipt["message"] = null;
 			try {
 				const route = await resolveRoute(options, api.conversationId, context);
@@ -118,7 +118,7 @@ export function createDeliveryHook(
 					route.sessionId,
 					includeNotes,
 				]);
-				const frame = await host.harness.commit(async (tx) => {
+				const frame = await harness.commit(async (tx) => {
 					const input = await liveInput(tx, api);
 					if (input === undefined) return undefined;
 					const receipt = (await tx.doc(Delivery, api.conversationId)).receipt;
@@ -153,7 +153,7 @@ export function createDeliveryHook(
 						{ ack: saved.ack.ids, announcement: saved.ack.announcement },
 						signal,
 					);
-					await host.harness.commit(async (tx) => {
+					await harness.commit(async (tx) => {
 						const doc = await tx.doc(Delivery, api.conversationId);
 						if (
 							doc.receipt?.scope === saved.scope &&
@@ -177,7 +177,7 @@ export function createDeliveryHook(
 						input: frame.input,
 						...readPage(page, route, includeNotes),
 					};
-					const committed = await host.harness.commit(async (tx) => {
+					const committed = await harness.commit(async (tx) => {
 						if ((await liveInput(tx, api)) !== delivery.input) return false;
 						(await tx.doc(Delivery, api.conversationId)).receipt = delivery;
 						if (delivery.message)

@@ -1,4 +1,4 @@
-import { defineExtension } from "@earendil-works/pi-durable";
+import { defineExtension, type Harness } from "@earendil-works/pi-durable";
 import type { ComponentBinding } from "@howaboua/pi-durable-components";
 import type { AgentCommsOptions } from "./contracts.ts";
 import { createDeliveryHook } from "./delivery.ts";
@@ -10,13 +10,13 @@ export function createAgentComms(
 	options: AgentCommsOptions,
 	surfaces: { board?: boolean; notes?: boolean } = {},
 ) {
-	let bound: ComponentBinding | undefined;
+	let harness: Harness | undefined;
 	const board = surfaces.board !== false;
 	const notes = surfaces.notes !== false;
 	const extension = defineExtension({
 		name: "howaboua.agent-comms",
 		tools: createCommsTools(options, { board, notes }),
-		hooks: board ? [createDeliveryHook(options, notes, () => bound)] : [],
+		hooks: board ? [createDeliveryHook(options, notes, () => harness)] : [],
 		sections: board
 			? [
 					{
@@ -30,14 +30,14 @@ export function createAgentComms(
 	return {
 		extension,
 		bind(binding: ComponentBinding) {
-			if (bound && bound.harness !== binding.harness)
+			if (harness && harness !== binding.harness)
 				throw new Error(
 					"Create a separate Agent Comms component for each Harness",
 				);
-			bound = binding;
+			harness = binding.harness;
 		},
 		unbind() {
-			bound = undefined;
+			harness = undefined;
 		},
 	};
 }
