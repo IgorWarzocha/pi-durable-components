@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac, randomBytes } from "node:crypto";
-import type { Context } from "@earendil-works/chord/context";
+import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import {
 	type AssistantMessageEventStream,
 	createAssistantMessageEventStream,
@@ -173,9 +173,8 @@ export function createGrokToolsProvider(
 				if (!enriched) return transformed;
 				owner = caller;
 				collector = createResults(
-					() => options.environment(bound.conversation, bound.context),
-					caller.context,
-					signal,
+					(context) => options.environment(bound.conversation, context),
+					withAbortSignal(signal, caller.context),
 				);
 				return enriched;
 			},

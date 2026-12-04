@@ -16,12 +16,10 @@ const MAX_SOURCES = 64;
 
 async function saveJpeg(
 	data: unknown,
-	environment: () =>
-		| ExecutionEnv
-		| undefined
-		| Promise<ExecutionEnv | undefined>,
+	environment: (
+		context: Context,
+	) => ExecutionEnv | undefined | Promise<ExecutionEnv | undefined>,
 	context: Context,
-	signal: AbortSignal | undefined,
 ): Promise<HostedImage> {
 	if (
 		typeof data !== "string" ||
@@ -42,8 +40,9 @@ async function saveJpeg(
 	)
 		return { error: "Grok did not return a bounded JPEG image." };
 	try {
-		signal?.throwIfAborted();
-		const env = await environment();
+		context.abortSignal?.throwIfAborted();
+		const env = await environment(context);
+		context.abortSignal?.throwIfAborted();
 		if (!env)
 			return {
 				error: "No conversation filesystem is available for the Grok image.",
@@ -51,11 +50,12 @@ async function saveJpeg(
 		const directory = getOrThrow(
 			await env.joinPath([env.cwd, ".pi", "xai-hosted-images"], context),
 		);
+		context.abortSignal?.throwIfAborted();
 		getOrThrow(await env.createDir(directory, { recursive: true }, context));
 		const path = getOrThrow(
 			await env.joinPath([directory, randomUUID() + ".jpg"], context),
 		);
-		signal?.throwIfAborted();
+		context.abortSignal?.throwIfAborted();
 		getOrThrow(await env.writeFile(path, bytes, context));
 		return { path };
 	} catch {
@@ -67,12 +67,10 @@ async function saveJpeg(
 }
 
 export function createResults(
-	environment: () =>
-		| ExecutionEnv
-		| undefined
-		| Promise<ExecutionEnv | undefined>,
+	environment: (
+		context: Context,
+	) => ExecutionEnv | undefined | Promise<ExecutionEnv | undefined>,
 	context: Context,
-	signal: AbortSignal | undefined,
 ) {
 	const images = new Map<string, HostedImage>();
 	const sources = new Set<string>();
@@ -123,10 +121,7 @@ export function createResults(
 			omittedImages = true;
 			return;
 		}
-		images.set(
-			id,
-			await saveJpeg(value["result"], environment, context, signal),
-		);
+		images.set(id, await saveJpeg(value["result"], environment, context));
 	}
 
 	return {
