@@ -18,7 +18,7 @@ The [component SDK](packages/components) adds a shared catalogue, verified packa
 
 Most components require Node.js 22.19 or newer. Worker Code and the OpenAI Responses provider also support Cloudflare Workers with the configuration in their guides. A browser-only app needs a backend for native components.
 
-**Storage upgrade:** Durable 1.8 migrates existing SQLite databases to schema 3 on writable open. Verify the upgrade with a disposable profile first. Keep an offline copy of the old profile for rollback.
+**Storage upgrade:** Durable 1.8 migrates existing SQLite databases to schema 3 on writable open. Verify the upgrade with a disposable profile first. Keep an offline copy of the old profile for rollback. See the [migration notes](docs/parity.md#durable-18-alignment).
 
 Install individual packages through your host's package manager. If npm has not made a version available yet, use its archive from the GitHub release.
 
@@ -131,8 +131,6 @@ Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without 
 ## Local delivery
 
 Run `bun run check` to validate and build all packages, then `bun run pack` to write content-hashed archives under `dist/`. `dist/artifacts.json` records each package name, version, archive filename and full SHA-256. Consume the indexed filenames rather than selecting older archives by version alone.
-
-Before opening existing data with Durable 1.8, back up the profile and try the upgrade on a disposable copy. See the [storage migration and validation notes](docs/parity.md#durable-18-alignment).
 
 Source checking remains strict, including exact optional properties. The existing `skipLibCheck` setting still applies to dependency declarations, including those in Chord 1.8.0.
 

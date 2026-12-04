@@ -8,6 +8,10 @@ Durable 1.8 migrates SQLite storage to schema 3 and StoreStorage tables to schem
 
 A disposable npm consumer installed the 36 archives without scripts and imported every package root with one shared copy each of Durable, Chord and pi-ai. An emitted JS Notebook on Durable 1.7 wrote a tool receipt and a QuickJS closure to a disposable profile. Durable 1.8 opened the same SQLite database, migrated schema 2 to 3, kept the prior tool result, and advanced the closure without rerunning its defining cell. Frozen install, the full workspace gate and release archive checks passed. No live profile was opened.
 
+[GitHub release v0.13.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.13.0) tags `ca0c599`. All 36 archives and three metadata assets matched their local SHA-256 digests before publication. npm accepted all 36 uploads in [the bootstrap run](https://github.com/IgorWarzocha/pi-durable-components/actions/runs/47358884343) after automatic trusted publishing could not authenticate.
+
+At 15:00 UTC on December 4, 2026, the public registry listed 24 of the 36 packages as latest with SHA-512 integrity matching the release archives. The remaining 12 versions were not yet visible. Use the release archives if npm returns a 404 for an accepted upload.
+
 ## Managed MCP 2.4
 
 The managed client uses the [official TypeScript SDK 2.4.0](https://github.com/modelcontextprotocol/typescript-sdk/tree/951fe5603a7ec0b2dcb6a0b95d92cd86f93ad9e5) for MCP 2026-07-28 discovery and legacy negotiation, with [MCP Apps 2.0.4](https://github.com/modelcontextprotocol/ext-apps/tree/7af9a75da720b8a81be0f9aff47b25f75e9530ad). Stdio retains the exact native environment grant and process-group cleanup; existing launch files need no migration. Streamable HTTP uses a host fetch grant with credentials supplied separately for the exact endpoint.
