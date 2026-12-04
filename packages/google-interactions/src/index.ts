@@ -4,8 +4,19 @@ import {
 	envApiKeyAuth,
 	type FetchFunction,
 	type Provider,
+	resolveTranscript,
+	type StreamOptions,
+	type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { googleGenerativeAIApi } from "@earendil-works/pi-ai/compat";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
+import {
+	googleBaseUrl,
+	interactionsApi,
+	interactionsWireModel,
+	isInteractionsModel,
+	isLegacyInteractionsModel,
+} from "./model.ts";
 import {
 	createRequestFeatures,
 	type GoogleSearchGrounding,
@@ -15,46 +26,97 @@ import { createInteractionsApi } from "./stream.ts";
 export type { GroundingLinks } from "./grounding.ts";
 export type { GoogleSearchGrounding } from "./request-features.ts";
 
-const id = "google-interactions";
-const baseUrl = "https://generativelanguage.googleapis.com/v1beta";
-const supportedModels = new Set([
-	"gemini-4-hydrogen",
-	"gemini-4-neon",
-	"gemini-4-carbon",
-]);
+type Options = { fetch?: FetchFunction; search?: GoogleSearchGrounding };
 
-export function createGoogleInteractionsProvider(
-	options: { fetch?: FetchFunction; search?: GoogleSearchGrounding } = {},
-): Provider<typeof id> & {
-	extension: ReturnType<typeof createRequestFeatures>["extension"];
-	close(): void;
-} {
+function runtime(options: Options, supportsModel: typeof isInteractionsModel) {
 	const lifetime = new AbortController();
-	const features = createRequestFeatures(id, lifetime.signal, options.search);
-	const api = createInteractionsApi(
-		baseUrl,
+	const features = createRequestFeatures(
+		supportsModel,
 		lifetime.signal,
-		features,
-		options.fetch,
+		options.search,
 	);
+	return {
+		api: createInteractionsApi(lifetime.signal, features, options.fetch),
+		extension: features.extension,
+		close: () => lifetime.abort(),
+		signal: lifetime.signal,
+	};
+}
+
+function interactionContext(
+	model: Parameters<typeof interactionsWireModel>[0],
+	context: TranscriptContext,
+) {
+	const compat = model.compat;
+	const enabled =
+		compat && "supportsMidConvoSystemMessages" in compat
+			? compat.supportsMidConvoSystemMessages !== false
+			: true;
+	return resolveTranscript(context, enabled);
+}
+
+/** Replace stock Google without changing its catalog, credentials or public model IDs. */
+export function createGoogleApiProvider(options: Options = {}) {
+	const stock = googleProvider();
+	const native = googleGenerativeAIApi();
+	const { api, extension, close, signal } = runtime(
+		options,
+		isInteractionsModel,
+	);
+	function request<T extends StreamOptions>(input: T | undefined) {
+		return {
+			...input,
+			signal: input?.signal ? AbortSignal.any([signal, input.signal]) : signal,
+			...(options.fetch && { fetch: options.fetch }),
+		};
+	}
+	const provider: Provider<"google-generative-ai"> = {
+		...stock,
+		stream(model, context, input) {
+			if (input?.thinking !== undefined || !isInteractionsModel(model))
+				return native.stream(model, context, request(input));
+			return api.stream(
+				interactionsWireModel(model),
+				interactionContext(model, context),
+				input,
+			);
+		},
+		streamSimple(model, context, input) {
+			if (isInteractionsModel(model))
+				return api.streamSimple(
+					interactionsWireModel(model),
+					interactionContext(model, context),
+					input,
+				);
+			const toolChoice: unknown = input?.toolChoice;
+			if (toolChoice === "any") {
+				const nativeOptions = { ...request(input), toolChoice };
+				return native.stream(model, context, nativeOptions);
+			}
+			return native.streamSimple(model, context, request(input));
+		},
+	};
+	return Object.assign(provider, { extension, close });
+}
+
+/** Preserve old stored model references while a host migrates them to Google. */
+export function createGoogleInteractionsProvider(options: Options = {}) {
+	const { api, extension, close } = runtime(options, isLegacyInteractionsModel);
 	const provider = createProvider({
-		id,
+		id: interactionsApi,
 		name: "Gemini Interactions",
-		baseUrl,
+		baseUrl: googleBaseUrl,
 		auth: { apiKey: envApiKeyAuth("Gemini API key", ["GEMINI_API_KEY"]) },
 		models: googleProvider()
 			.getModels()
-			.filter((model) => supportedModels.has(model.id))
+			.filter(isInteractionsModel)
 			.map(({ compat: _compat, ...model }) => ({
 				...model,
-				provider: id,
-				baseUrl,
-				api: id,
+				provider: interactionsApi,
+				baseUrl: googleBaseUrl,
+				api: interactionsApi,
 			})),
 		api,
 	});
-	return Object.assign(provider, {
-		extension: features.extension,
-		close: () => lifetime.abort(),
-	});
+	return Object.assign(provider, { extension, close });
 }

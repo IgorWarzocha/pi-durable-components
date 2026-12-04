@@ -22,23 +22,24 @@ type Features = {
 };
 
 export function createRequestFeatures(
-	provider: string,
+	supportsModel: Parameters<typeof createMediaCache>[0],
 	lifetime: AbortSignal,
 	search?: GoogleSearchGrounding,
 ) {
-	const cache = createMediaCache(provider, lifetime);
+	const cache = createMediaCache(supportsModel, lifetime);
 	const requests = new WeakMap<object, Features>();
 	const extension = defineExtension({
 		name: "google-interactions",
 		tools: [cache.tool],
 		hooks: [
 			hook(GenerationTask, {
-				beforeProviderRequest({ model, payload }, { conversationId }) {
+				beforeProviderRequest({ payload }, { conversationId }) {
 					const body = object(payload);
-					if (!body || model.provider !== provider || model.api !== provider)
-						return;
+					if (!body) return;
 					const input = body["input"];
 					if (!Array.isArray(input)) return;
+					// The catalog model still says GenerateContent. Only this instance's
+					// tracked Interactions input authorizes attachments and grounding.
 					const features = requests.get(input);
 					if (!features) return;
 					requests.delete(input);

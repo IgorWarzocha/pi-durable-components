@@ -6,6 +6,7 @@ import {
 	networkCapability,
 } from "@howaboua/pi-durable-components";
 import {
+	createGoogleApiProvider,
 	createGoogleInteractionsProvider,
 	type GoogleSearchGrounding,
 } from "./index.ts";
@@ -20,12 +21,25 @@ export const googleSearchGrounding = defineCapability<GoogleSearchGrounding>(
 
 export function createComponent(
 	request: ComponentRequest,
-): ComponentInstance<ReturnType<typeof createGoogleInteractionsProvider>> {
-	if (Object.keys(request.configuration).length)
+): ComponentInstance<
+	ReturnType<
+		typeof createGoogleApiProvider | typeof createGoogleInteractionsProvider
+	>
+> {
+	const { legacyProvider } = request.configuration;
+	if (
+		Object.keys(request.configuration).some(
+			(key) => key !== "legacyProvider",
+		) ||
+		(legacyProvider !== undefined && typeof legacyProvider !== "boolean")
+	)
 		throw new Error(
-			"Gemini Interactions does not accept package configuration",
+			"Google API Provider accepts only the boolean legacyProvider migration option",
 		);
-	const api = createGoogleInteractionsProvider({
+	const createProvider = legacyProvider
+		? createGoogleInteractionsProvider
+		: createGoogleApiProvider;
+	const api = createProvider({
 		fetch: request.capabilities.get(networkCapability).fetch,
 		...(request.capabilities.has(googleSearchGrounding.id) && {
 			search: request.capabilities.get(googleSearchGrounding),

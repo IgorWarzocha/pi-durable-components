@@ -92,8 +92,8 @@ Each component's guide includes its install command and host configuration.
 | [Pulses](packages/pulses) | Run scheduled Markdown prompts in owned conversations and deliver passive results |
 | [Context](packages/context) | Save notes, retrieve history and resume through clean context windows |
 | [OpenAI Responses](packages/openai-responses) | Use cached OpenAI or Codex WebSockets on Node and Workers, with Responses Lite in Codex mode |
-| [Gemini Interactions](packages/google-interactions) | Use Gemini 4 with native mid-session developer instructions |
-| [Grok Hosted Tools](packages/xai-hosted) | Opt in to web and X search, video understanding and image generation inside Grok subscription turns |
+| [Google API Provider](packages/google-interactions) | Use Gemini 4 through the usual Google provider with native mid-session developer instructions |
+| [Grok Hosted Tools](packages/xai-hosted) | Browse the web and generate images inside Grok subscription turns |
 | [Code Mode](packages/code) | Run JavaScript that calls tools, with a fresh context for each cell |
 | [Notebook Mode](packages/notebook) | Run persistent TypeScript with imports, checkpoints and profiles |
 | [TS Notebook](packages/ts-notebook) | Run strictly checked TypeScript with persistent closures and class instances |

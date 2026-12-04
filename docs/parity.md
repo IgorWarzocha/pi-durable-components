@@ -1,5 +1,13 @@
 # Functionality parity
 
+## Google and Grok provider sync at `9f34278b`
+
+Compared the provider changes from Agent Stuff `6e908bf5` through `9f34278b`. The Google API Provider now replaces stock `google` without changing its catalog or credential key. Hydrogen, Neon and Carbon use Interactions on the standard AI Studio origin and path. Other models, custom endpoints and explicit native thinking use GenerateContent. The stored assistant message records the wire API so replay never attaches a signature from the other API. The published package name and explicit legacy factory stay available. Hosts with old `google-interactions` model references can activate in legacy mode while migrating; the default activation does not add a second provider.
+
+An emitted-package Durable probe used the real pi-ai Models dispatcher and both wire parsers with fetch fixtures. It verified saved Google key reuse, native developer updates, scoped media attachment and grounding, signed tool continuation, canonical and custom-endpoint routing, native thinking and legacy catalog resolution. The opt-in live Hydrogen smoke also passed with the saved Google key: a native developer update changed the answer and a signed stateless tool round completed with the tool's result.
+
+Grok now adds web search with image understanding and image generation as soon as the extension is selected on an eligible subscription conversation. It no longer adds X search. A host can still explicitly deny the feature; choosing the extension alone is sufficient without a second grant callback. The package, capability IDs and artifact paths stay stable. An emitted-package Durable probe verified the exact default declarations, no injection into API-key or unselected requests, preserved domain filters, conversation-owned citations and one JPEG per completed generation. No live xAI request was sent.
+
 ## Tool contracts at `9f34278b`
 
 In the native model, call help-backed tools with `{}`. In Code or Notebook, call `tools.name()`. Agents, Ask, Board, Notes, History, Browser, GitHub Watch, Pet, Pulses, Sandbox, Sites, Skills and the Notebook controls do not need a `help` field. Tools with fixed, required arguments expose their schemas directly and in the cell's `ALL_TOOLS`.

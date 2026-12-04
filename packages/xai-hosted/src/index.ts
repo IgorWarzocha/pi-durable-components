@@ -24,11 +24,6 @@ export type { XaiHostedResults } from "./results.ts";
 
 const declarations = [
 	{ type: "web_search", enable_image_understanding: true },
-	{
-		type: "x_search",
-		enable_image_understanding: true,
-		enable_video_understanding: true,
-	},
 	{ type: "image_generation", action: "generate" },
 ] as const;
 
@@ -39,7 +34,7 @@ type RequestOwner = {
 };
 
 export interface XaiHostedGrant {
-	/** The single per-conversation switch for web, X search and image generation. Defaults off. */
+	/** A host can further restrict otherwise eligible conversations. */
 	enabled?(conversation: ConversationId): boolean;
 	/** Resolve the same execution environment the host supplies to this conversation. */
 	environment(
@@ -171,7 +166,7 @@ export function createXaiHostedProvider(
 					() => input.onPayload?.(payload, requestModel),
 				);
 				const target = transformed ?? payload;
-				if (!caller || !options.enabled?.(caller.conversation))
+				if (!caller || options.enabled?.(caller.conversation) === false)
 					return transformed;
 				const bound = caller;
 				const enriched = addTools(target, model.id);

@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import type { Api, Model, ToolResultMessage } from "@earendil-works/pi-ai";
 import { type ConversationId, defineTool } from "@earendil-works/pi-durable";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import { Type } from "typebox";
@@ -32,7 +32,10 @@ export type NativeMedia = {
 	data: string;
 };
 
-export function createMediaCache(provider: string, lifetime: AbortSignal) {
+export function createMediaCache(
+	supportsModel: (model: Model<Api> | undefined) => boolean,
+	lifetime: AbortSignal,
+) {
 	const cache = new Map<
 		string,
 		{ conversation: ConversationId; media: NativeMedia; bytes: number }
@@ -50,8 +53,13 @@ export function createMediaCache(provider: string, lifetime: AbortSignal) {
 		async execute({ path }, api, context) {
 			lifetime.throwIfAborted();
 			context.abortSignal?.throwIfAborted();
-			if ((await api.agent(context)).model?.provider !== provider)
-				throw new Error("view_media requires a Gemini Interactions model");
+			const selected = (await api.agent(context)).model;
+			const model =
+				selected && api.models.getModel(selected.provider, selected.modelId);
+			if (!supportsModel(model))
+				throw new Error(
+					"view_media requires Hydrogen, Neon or Carbon on Google AI Studio",
+				);
 			if (!api.env)
 				throw new Error("view_media requires an execution environment");
 			if (!path.trim()) throw new Error("Provide a media file path");

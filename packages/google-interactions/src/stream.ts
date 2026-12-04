@@ -22,6 +22,7 @@ import {
 import { getIdentityHeaders } from "@earendil-works/pi-ai/utils/identity";
 import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry";
 import { collectGroundingLinks } from "./grounding.ts";
+import { googleBaseUrl } from "./model.ts";
 import type { createRequestFeatures } from "./request-features.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
 import { convertTranscript } from "./transcript.ts";
@@ -35,7 +36,6 @@ type GoogleOptions = StreamOptions & {
 };
 
 export function createInteractionsApi(
-	baseUrl: string,
 	lifetime: AbortSignal,
 	features: ReturnType<typeof createRequestFeatures>,
 	fetch?: FetchFunction,
@@ -125,7 +125,7 @@ export function createInteractionsApi(
 			response = await retryProviderRequest(
 				async () => {
 					signal.throwIfAborted();
-					const result = await send(`${baseUrl}/interactions`, {
+					const result = await send(`${googleBaseUrl}/interactions`, {
 						method: "POST",
 						headers,
 						body: serialized,

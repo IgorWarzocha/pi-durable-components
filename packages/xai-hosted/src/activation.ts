@@ -21,7 +21,7 @@ export function createComponent(
 	request: ComponentRequest,
 ): ComponentInstance<ReturnType<typeof createXaiHostedProvider>> {
 	if (Object.keys(request.configuration).length)
-		throw new Error("Grok hosted tools are selected per conversation");
+		throw new Error("Grok Hosted Tools does not accept package configuration");
 	const network = request.capabilities.get(networkCapability);
 	if (!network.nativeSockets)
 		throw new Error(

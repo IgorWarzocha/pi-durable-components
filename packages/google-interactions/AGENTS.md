@@ -1,0 +1,2 @@
+- Use fixture transport by default. When a live Google check is requested, run `node scripts/smoke-google-interactions.mjs` with Gemini 4 Hydrogen. Do not switch to a costlier model without a model-specific reason.
+- Keep the public `google` identity and the private wire API distinct. Resolve media only from same-conversation tool receipts, never from replayed model arguments or paths.
