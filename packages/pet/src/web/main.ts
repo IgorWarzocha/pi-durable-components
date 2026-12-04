@@ -1,3 +1,4 @@
+import type { PiPetDesktopBridge } from "../desktop/bridge.ts";
 import type { PetCatalog, PetState } from "../protocol.ts";
 import { PetRenderer } from "./renderer.ts";
 
@@ -36,8 +37,14 @@ interface GippityRemoteClient {
 declare global {
 	interface Window {
 		GippityRemote?: { connect(): GippityRemoteClient };
+		piPetDesktop?: PiPetDesktopBridge;
 	}
 }
+
+const shellParams = new URLSearchParams(location.search);
+const desktop = shellParams.get("shell") === "desktop";
+let quiet = desktop && shellParams.get("attention") === "quiet";
+document.documentElement.classList.toggle("desktop-shell", desktop);
 
 type Activity = "idle" | "working" | "waiting" | "failed" | "settled";
 const LOOK_PREFIX_PATTERN = /^look-/;
@@ -53,6 +60,7 @@ const elements = {
 	description: required("pet-description"),
 	name: required("pet-name"),
 	promptFeedback: required("prompt-feedback"),
+	promptClose: required<HTMLButtonElement>("prompt-close"),
 	promptForm: required<HTMLFormElement>("prompt-form"),
 	promptSubmit: required<HTMLButtonElement>("prompt-submit"),
 	promptText: required<HTMLTextAreaElement>("prompt-text"),
@@ -103,6 +111,13 @@ let settleTimer: ReturnType<typeof setTimeout> | undefined;
 let bubbleTimer: ReturnType<typeof setTimeout> | undefined;
 let explicitReaction = false;
 let uiPromptWaiting = false;
+let sending = false;
+
+function displayAction() {
+	return quiet && activity === "working" && !explicitReaction
+		? catalog.defaultAction
+		: currentAction;
+}
 
 function cancelSettle(): void {
 	if (settleTimer) clearTimeout(settleTimer);
@@ -113,7 +128,7 @@ function setConnection(online: boolean, label: string): void {
 	connected = online;
 	elements.connectionDot.classList.toggle("online", online);
 	elements.connectionLabel.textContent = label;
-	elements.promptSubmit.disabled = !online;
+	elements.promptSubmit.disabled = !online || sending;
 	elements.voice.disabled = !online;
 	if (remote) updateVoice(remote.audio.state);
 }
@@ -129,7 +144,7 @@ function show(
 		? nextAction
 		: catalog.defaultAction;
 	currentNote = nextNote;
-	if (catalog && !previewing) renderer.show(currentAction);
+	if (catalog && !previewing) renderer.show(displayAction());
 	elements.actionName.textContent = previewing
 		? `preview · ${elements.actionSelect.value}`
 		: actionLabel(currentAction);
@@ -257,6 +272,8 @@ function populateActions(next: PetCatalog): void {
 	catalog = next;
 	currentAction = next.defaultAction;
 	elements.name.textContent = next.displayName;
+	if (desktop)
+		elements.wave.setAttribute("aria-label", `Talk to ${next.displayName}`);
 	elements.description.textContent = next.description;
 	document.title = `${next.displayName} · Pi Pet`;
 	elements.actionSelect.replaceChildren();
@@ -333,12 +350,20 @@ function showCursorDirection(x: number, y: number): void {
 }
 
 function restoreCursorDirection(): void {
-	if (catalog && !previewing) renderer.show(currentAction);
+	if (catalog && !previewing) renderer.show(displayAction());
+}
+
+function setDesktopPrompt(open: boolean): void {
+	document.documentElement.classList.toggle("conversation-open", open);
+	elements.wave.setAttribute("aria-expanded", String(open));
+	if (open) elements.promptText.focus();
+	else elements.wave.focus();
 }
 
 async function submitPrompt(surface: PromptSurface): Promise<void> {
 	const text = surface.text.value.trim();
-	if (!(text && connected)) return;
+	if (!text || !connected || sending) return;
+	sending = true;
 	surface.submit.disabled = true;
 	surface.feedback.textContent = "Sending…";
 	try {
@@ -348,6 +373,7 @@ async function submitPrompt(surface: PromptSurface): Promise<void> {
 		surface.feedback.textContent =
 			error instanceof Error ? error.message : "Prompt failed";
 	} finally {
+		sending = false;
 		surface.submit.disabled = !connected;
 	}
 }
@@ -416,6 +442,7 @@ async function toggleAudio(
 					selectionStart: surface.text.selectionStart,
 					selectionEnd: surface.text.selectionEnd,
 				});
+				surface.text.focus();
 			} else await remote.audio.stop();
 		} else await remote.audio.start(mode);
 	} catch (error) {
@@ -471,10 +498,33 @@ elements.actionSelect.addEventListener("change", () =>
 );
 elements.restoreAction.addEventListener("click", restore);
 elements.wave.addEventListener("click", () => {
+	if (desktop) {
+		setDesktopPrompt(elements.wave.getAttribute("aria-expanded") !== "true");
+		return;
+	}
 	if (!catalog) return;
 	renderer.show("waving");
 	setTimeout(restoreCursorDirection, 900);
 });
+if (desktop) {
+	elements.wave.setAttribute("aria-expanded", "false");
+	elements.wave.setAttribute("aria-controls", "prompt-form");
+	elements.promptClose.addEventListener("click", () => setDesktopPrompt(false));
+	elements.promptForm.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			setDesktopPrompt(false);
+		} else if (
+			event.target === elements.promptText &&
+			event.key === "Enter" &&
+			!event.shiftKey &&
+			!event.isComposing
+		) {
+			event.preventDefault();
+			elements.promptForm.requestSubmit();
+		}
+	});
+}
 elements.promptForm.addEventListener("submit", (event) => {
 	event.preventDefault();
 	void submitPrompt(mainPrompt);
@@ -490,14 +540,30 @@ elements.dictation.addEventListener(
 	"click",
 	() => void toggleAudio("dictation", elements.promptFeedback, mainPrompt),
 );
-elements.stage.addEventListener("pointermove", (event) => {
-	if (catalog) showCursorDirection(event.clientX, event.clientY);
-});
-elements.stage.addEventListener("pointerleave", () => {
-	if (catalog) restoreCursorDirection();
-});
+const bridge = desktop ? window.piPetDesktop : undefined;
+if (bridge) {
+	bridge.onCursorPosition((position) => {
+		if (!catalog) return;
+		if (position) showCursorDirection(position.x, position.y);
+		else restoreCursorDirection();
+	});
+	bridge.onQuietMode((value) => {
+		quiet = value;
+		restoreCursorDirection();
+	});
+} else {
+	elements.stage.addEventListener("pointermove", (event) => {
+		if (catalog) showCursorDirection(event.clientX, event.clientY);
+	});
+	elements.stage.addEventListener("pointerleave", restoreCursorDirection);
+}
 start().catch((error: unknown) => {
 	setConnection(false, "Unavailable");
-	elements.actionNote.textContent =
+	const message =
 		error instanceof Error ? error.message : "Pet failed to start";
+	elements.actionNote.textContent = message;
+	if (desktop) {
+		elements.bubble.textContent = message;
+		elements.bubble.hidden = false;
+	}
 });

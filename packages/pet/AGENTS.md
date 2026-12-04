@@ -1,2 +1,4 @@
 - Read user pet files through the selected host's bounded reader. Serve only the validated image bytes captured during loading. Never serve files from the user pet root by URL or run its code.
 - Reactions and tool activity belong to the mounted conversation only. Publish through its granted app channel, not globally.
+- Keep the desktop renderer sandboxed and use the ordinary Live Voice pairing and page. No general IPC, broad certificate exceptions, stored pairing secrets, or native process launch from component activation.
+- The Live Voice CSP allows inline styles, not linked stylesheets. Embed the owned CSS at build time and check the native window when changing desktop layout.

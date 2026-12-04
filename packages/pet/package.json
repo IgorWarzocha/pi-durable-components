@@ -16,7 +16,8 @@
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"bin": {
-		"durable-pet": "./dist/authoring/cli.js"
+		"durable-pet": "./dist/authoring/cli.js",
+		"durable-pet-desktop": "./dist/desktop/launch.js"
 	},
 	"exports": {
 		".": {
@@ -57,5 +58,8 @@
 		],
 		"requires": [],
 		"permissions": []
+	},
+	"devDependencies": {
+		"electron": "44.12.1"
 	}
 }

@@ -67,7 +67,7 @@
 			"project": ["src/**/*.ts"]
 		},
 		"packages/pet": {
-			"entry": ["src/web/main.ts"],
+			"entry": ["src/web/main.ts", "src/desktop/{main,preload}.ts"],
 			"project": ["src/**/*.ts"]
 		},
 		"packages/settings": {

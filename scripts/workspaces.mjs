@@ -205,6 +205,21 @@ if (command === "test") {
 		}
 		await buildVoiceAssets(directory, manifest.name);
 		if (manifest.name === "@howaboua/pi-durable-pet") {
+			for (const [source, format, extension] of [
+				["main", "esm", "js"],
+				["preload", "cjs", "cjs"],
+			])
+				await run(
+					[
+						"build",
+						join(directory, `src/desktop/${source}.ts`),
+						"--target=node",
+						`--format=${format}`,
+						"--external=electron",
+						`--outfile=${join(directory, `dist/desktop/${source}.${extension}`)}`,
+					],
+					"bun",
+				);
 			const output = join(directory, "dist/pet-web");
 			await mkdir(output, { recursive: true });
 			for (const asset of await readdir(join(directory, "src/assets")))
@@ -212,6 +227,16 @@ if (command === "test") {
 					join(directory, "src/assets", asset),
 					join(output, asset),
 				);
+			// Live Voice permits inline styles but not stylesheet requests.
+			const html = await readFile(join(output, "index.html"), "utf8");
+			const css = await readFile(join(output, "styles.css"), "utf8");
+			const styles = "<!-- PET_STYLES -->";
+			if (!html.includes(styles) || /<\/style/i.test(css))
+				throw new Error("Cannot embed the Pet stylesheet");
+			await writeFile(
+				join(output, "index.html"),
+				html.replace(styles, () => `<style>\n${css}\n</style>`),
+			);
 			const pet = join(directory, "dist/pets/clawa");
 			await mkdir(pet, { recursive: true });
 			for (const asset of [
@@ -302,6 +327,7 @@ if (command === "test") {
 		await checkVoiceAssets(directory, manifest.name, paths);
 		if (manifest.name === "@howaboua/pi-durable-pet")
 			for (const asset of [
+				"desktop/preload.cjs",
 				"pet-web/index.html",
 				"pet-web/app.js",
 				"pet-web/styles.css",
@@ -386,8 +412,10 @@ if (command === "test") {
 			expectedJavaScript.add("dist/history-search-worker.js");
 		if (manifest.name === "@howaboua/pi-durable-sandbox")
 			expectedJavaScript.add("dist/daemon.js");
-		if (manifest.name === "@howaboua/pi-durable-pet")
+		if (manifest.name === "@howaboua/pi-durable-pet") {
 			expectedJavaScript.add("dist/pet-web/app.js");
+			expectedJavaScript.add("dist/desktop/main.js");
+		}
 		if (manifest.name === "@howaboua/pi-durable-ts-notebook")
 			expectedJavaScript.add("dist/worker.js");
 		const actualJavaScript = [...paths].filter((path) => path.endsWith(".js"));

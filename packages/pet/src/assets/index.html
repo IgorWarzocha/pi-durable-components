@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#171815" />
     <link rel="manifest" href="./pet.webmanifest" />
     <link rel="icon" href="./pet-icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css" />
+    <!-- PET_STYLES -->
     <title>Pi Pet</title>
   </head>
   <body>
@@ -61,6 +61,7 @@
               <h2 id="prompt-title">Message</h2>
             </div>
             <form id="prompt-form">
+              <button id="prompt-close" class="desktop-only text-button" type="button" aria-label="Close message" title="Close message"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
               <label class="sr-only" for="prompt-text">Prompt for the connected Pi session</label>
               <textarea id="prompt-text" maxlength="8000" rows="3"></textarea>
               <div class="prompt-footer">
