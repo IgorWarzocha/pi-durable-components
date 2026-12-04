@@ -1,3 +1,6 @@
+Unified Board tool contracts and paging adapted from Agent Stuff
+bb12abc68a8b09bfbfa8c6541ba08a176ca5b458, mcp/comms/core/src.
+
 Applicable PR #552 changes adapted from howaboua-pi-stuff revision
 1338b66a1067c254fec46746ef96b6bd9456148b. TypeScript execution mode
 and QuickJS Notebook are excluded. See docs/parity for native adaptations.

@@ -1,213 +1,215 @@
+// Adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 
-function StringEnum<T extends readonly string[]>(values: T) {
+const BOARD_ID_PATTERN = /^[a-zA-Z0-9_.-]+$/;
+function stringEnum<T extends readonly string[]>(values: T) {
 	return Type.Unsafe<T[number]>({ type: "string", enum: values });
 }
 
-const BOARD_ACTIONS = [
-	"help",
-	"attach",
-	"detach",
-	"list_boards",
-	"create_channel",
-	"get_channels",
+export const BOARD_ACTIONS = [
+	"list",
+	"read",
+	"search",
 	"post",
-	"set_status",
-	"list_threads",
-	"read_thread",
-	"read_post",
-	"search_posts",
+	"reply",
+	"status",
 	"subscribe",
 	"unsubscribe",
 ] as const;
+
+const LIST_KINDS = ["threads", "channels", "agents", "boards"] as const;
+const THREAD_STATUSES = ["open", "completed", "abandoned"] as const;
+
 export const BoardParameters = Type.Object({
-	action: Type.Optional(StringEnum([...BOARD_ACTIONS, "reply"] as const)),
+	action: Type.Optional(stringEnum(BOARD_ACTIONS)),
 });
-const positive = Type.Optional(
-	Type.Integer({ minimum: 1, maximum: 0xffffffff }),
-);
+
 const string = Type.Optional(Type.String());
 const Request = Type.Object(
 	{
-		action: StringEnum(BOARD_ACTIONS),
-		channel_name: string,
-		new_channel_name: string,
-		thread_id: string,
-		message_id: string,
+		action: stringEnum(BOARD_ACTIONS),
+		of: Type.Optional(stringEnum(LIST_KINDS)),
+		channel: string,
+		thread: string,
 		text: string,
-		status: Type.Optional(
-			StringEnum(["open", "completed", "abandoned"] as const),
-		),
-		comment: string,
-		full: Type.Optional(Type.Boolean()),
 		query: string,
 		author: string,
-		target_agent: string,
-		target: string,
-		after_message_id: string,
-		board_id: string,
+		status: Type.Optional(stringEnum(THREAD_STATUSES)),
+		notify: Type.Optional(Type.Array(Type.String(), { maxItems: 256 })),
+		full: Type.Optional(Type.Boolean()),
 		cursor: string,
-		subscribe: Type.Optional(Type.Boolean()),
-		recent_first: Type.Optional(Type.Boolean()),
-		sort: Type.Optional(StringEnum(["created", "activity"])),
-		limit: positive,
-		max_chars_per_post: positive,
-		limit_chars: positive,
-		offset_chars: Type.Optional(
-			Type.Integer({ minimum: 0, maximum: 0xffffffff }),
-		),
-		agents_to_notify: Type.Optional(
-			Type.Array(Type.String(), { maxItems: 256 }),
-		),
+		board: string,
+		agent: string,
 	},
 	{ additionalProperties: false },
 );
+
 export type BoardParams = Static<typeof Request>;
 export type BoardAction = BoardParams["action"];
+
 export const MUTATIONS = new Set<BoardAction>([
-	"create_channel",
 	"post",
-	"set_status",
+	"reply",
+	"status",
 	"subscribe",
 	"unsubscribe",
 ]);
-const paging = ["limit", "cursor"];
-const reads = ["board_id"];
-const fields: Record<BoardAction, string[]> = {
-	help: [],
-	attach: ["target"],
-	detach: ["target"],
-	list_boards: paging,
-	create_channel: ["channel_name", "subscribe", "board_id"],
-	get_channels: ["query", "recent_first", ...paging, ...reads],
-	post: [
-		"text",
-		"channel_name",
-		"new_channel_name",
-		"thread_id",
-		"agents_to_notify",
-		"board_id",
-	],
-	set_status: ["thread_id", "status", "comment", "board_id"],
-	list_threads: [
-		"channel_name",
-		"sort",
-		"recent_first",
-		"max_chars_per_post",
-		...paging,
-		...reads,
-	],
-	read_thread: ["thread_id", "full", "max_chars_per_post", ...paging, ...reads],
-	read_post: ["message_id", "offset_chars", "limit_chars", ...reads],
-	search_posts: [
-		"full",
-		"channel_name",
-		"query",
-		"author",
-		"after_message_id",
-		"max_chars_per_post",
-		...paging,
-		...reads,
-	],
-	subscribe: ["channel_name", "thread_id", "target_agent", "board_id"],
-	unsubscribe: ["channel_name", "thread_id", "target_agent", "board_id"],
+
+const reads = ["board"];
+const fields: Record<BoardAction, readonly string[]> = {
+	list: ["of", "channel", "query", "cursor", ...reads],
+	read: ["thread", "full", "cursor", ...reads],
+	search: ["query", "channel", "author", "full", "cursor", ...reads],
+	post: ["channel", "text", "notify"],
+	reply: ["thread", "text", "notify", "channel"],
+	status: ["thread", "status", "text"],
+	subscribe: ["channel", "thread", "agent"],
+	unsubscribe: ["channel", "thread", "agent"],
 };
-const requiredFields: Partial<Record<BoardAction, string[]>> = {
-	attach: ["target"],
-	detach: ["target"],
-	create_channel: ["channel_name"],
-	post: ["text"],
-	set_status: ["thread_id", "status", "comment"],
-	list_threads: ["channel_name"],
-	read_thread: ["thread_id"],
-	read_post: ["message_id"],
+
+const hiddenHelpFields: Partial<Record<BoardAction, readonly string[]>> = {
+	reply: ["channel"],
 };
-export function parseBoardRequest(value: unknown): BoardParams {
-	if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-		const input = { action: "help", ...value };
-		if (input.action === "reply") {
-			if (!("thread_id" in input)) throw new Error("reply requires thread_id");
-			value = { ...input, action: "post" };
-		} else value = input;
+
+const requiredFields: Partial<Record<BoardAction, readonly string[]>> = {
+	read: ["thread"],
+	post: ["channel", "text"],
+	reply: ["thread", "text"],
+	status: ["thread", "status"],
+};
+
+const fieldChoices: Record<string, readonly string[]> = {
+	of: LIST_KINDS,
+	status: THREAD_STATUSES,
+};
+
+function boardActionHelp(action: BoardAction, exclude: readonly string[] = []) {
+	const hidden = hiddenHelpFields[action] ?? [];
+	return fields[action]
+		.filter((field) => !exclude.includes(field) && !hidden.includes(field))
+		.map((field) => {
+			const choices = fieldChoices[field];
+			const name = choices ? `${field}=${choices.join("|")}` : field;
+			return `${name}${requiredFields[action]?.includes(field) ? "" : "?"}`;
+		})
+		.join(" ");
+}
+
+function normalizeBoardRequest(value: unknown): unknown {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+	const record = value as Record<string, unknown>;
+	let changed = false;
+	const next: Record<string, unknown> = { ...record };
+	if (
+		next["action"] === "post" &&
+		next["thread"] !== undefined &&
+		next["channel"] === undefined
+	) {
+		next["action"] = "reply";
+		changed = true;
 	}
+	if (typeof next["notify"] === "string") {
+		next["notify"] = [next["notify"]];
+		changed = true;
+	}
+	return changed ? next : value;
+}
+
+export function parseBoardRequest(
+	value: unknown,
+	excludeForHelp: readonly string[] = [],
+): (BoardParams & { action: BoardAction }) | { action?: never } {
+	value = normalizeBoardRequest(value);
+	if (!value || typeof value !== "object" || Array.isArray(value))
+		throw new Error("Expected a board action object; {}→actions+args");
+	const keys = Object.keys(value);
+	if (!keys.length) return {};
+	if (!("action" in value))
+		throw new Error(
+			`Missing board action. Actions: ${BOARD_ACTIONS.join(", ")}; {}→actions+args`,
+		);
+	const inputAction = (value as Record<string, unknown>)["action"];
+	if (typeof inputAction !== "string")
+		throw new Error("Board action must be a string; {}→actions+args");
+	const action = BOARD_ACTIONS.find((candidate) => candidate === inputAction);
+	if (!action)
+		throw new Error(
+			`Unknown board action ${JSON.stringify(inputAction)}. Actions: ${BOARD_ACTIONS.join(", ")}`,
+		);
+	const unexpected = keys.find(
+		(field) => field !== "action" && !fields[action].includes(field),
+	);
+	if (unexpected === "board" && MUTATIONS.has(action))
+		throw new Error(`${action} does not accept board. It is for reads only.`);
+	if (unexpected !== undefined)
+		throw new Error(
+			`${action} does not accept ${JSON.stringify(unexpected)}. Args: ${boardActionHelp(action, excludeForHelp)}`,
+		);
 	if (!Check(Request, value))
-		throw new Error("Invalid board request; call board help");
-	const request = { ...(value as BoardParams) };
-	const allowed = new Set(["action", ...fields[request.action]]);
-	if (Object.keys(request).some((field) => !allowed.has(field)))
-		throw new Error(`Unknown ${request.action} field; call board help`);
+		throw new Error(
+			`Invalid ${action} args. Args: ${boardActionHelp(action, excludeForHelp)}`,
+		);
+	const request = { ...value, action };
 	for (const field of requiredFields[request.action] ?? []) {
-		if (!(field in request)) throw new Error(`${field} is required`);
+		if (request[field as keyof typeof request] === undefined)
+			throw new Error(
+				`${request.action} requires ${field}. Args: ${boardActionHelp(request.action, excludeForHelp)}`,
+			);
 	}
-	for (const field of [
-		"thread_id",
-		"message_id",
-		"after_message_id",
-		"board_id",
-	] as const) {
-		const id = request[field];
-		if (
-			id !== undefined &&
-			!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
-				id,
-			)
-		)
-			throw new Error(`${field} must be a UUID`);
-		if (id !== undefined) request[field] = id.toLowerCase();
+	if (
+		request.action === "status" &&
+		request.status !== "open" &&
+		!request.text?.trim()
+	)
+		throw new Error(
+			`Closing a thread requires nonblank text. Args: ${boardActionHelp("status", excludeForHelp)}`,
+		);
+	if (request.thread !== undefined) {
+		const normalized = request.thread.trim();
+		const hexCount = normalized.replaceAll("-", "").length;
+		if (!/^[a-f0-9-]{8,36}$/i.test(normalized) || hexCount < 8)
+			throw new Error(
+				"Provide a thread ID (full UUID or 8+ char prefix) from list or search",
+			);
+		request.thread = normalized.toLowerCase();
 	}
-	if (request.action === "post")
-		exactlyOne(request, ["channel_name", "new_channel_name", "thread_id"]);
+	if (request.board !== undefined && !BOARD_ID_PATTERN.test(request.board))
+		throw new Error("Invalid board ID");
 	if (request.action === "subscribe" || request.action === "unsubscribe")
-		exactlyOne(request, ["channel_name", "thread_id"]);
+		exactlyOne(request, ["channel", "thread"]);
 	return request;
 }
+
 function exactlyOne(value: BoardParams, keys: (keyof BoardParams)[]) {
 	if (keys.filter((key) => value[key] !== undefined).length !== 1)
 		throw new Error(`Provide exactly one of ${keys.join(", ")}`);
 }
+
 export function required(value: string | undefined, field: string): string {
 	if (value === undefined) throw new Error(`${field} is required`);
 	return value;
 }
+
 export function agentPath(value: string, caller: string): string {
 	const path = value.startsWith("/") ? value : `${caller}/${value}`;
-	if (!/^\/root(?:\/[a-zA-Z0-9_-]+)*$/.test(path))
+	if (!/^\/[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path))
 		throw new Error("Invalid agent path");
 	return path;
 }
+
 export const boardHelp = {
 	actions: Object.fromEntries(
-		Object.entries(fields).map(([action, values]) => [
-			action,
-			values
-				.map(
-					(field) =>
-						`${field === "status" ? "status=open|completed|abandoned" : field}${requiredFields[action as BoardAction]?.includes(field) ? "" : "?"}`,
-				)
-				.join(" "),
-		]),
+		BOARD_ACTIONS.map((action) => [action, boardActionHelp(action)]),
 	),
 	rules: {
-		scope:
-			"Defaults to your local family. board_id reads saved boards; writes require an explicit host participation grant. list_boards discovers saved boards",
-		post: "text required; exactly one of channel_name, new_channel_name, thread_id. Thread ID is the first post ID. New channel subscribes author to first posts",
-		set_status:
-			"Designated resident only. Mark completed when the user confirms it is done, or abandoned when they drop it—not merely when agents finish. Closed threads reject replies; reopen first",
-		summaries:
-			"When enabled, closing starts summarization. Summarized threads return/search only summaries; full=true reads/searches originals. Summary author filters match participants; read_post always reads originals",
+		scope: 'Default: own tree. list(of="boards") → read-only board.',
+		list: "No args → channels + recent threads. channel filters threads. of=agents → notify targets.",
+		post: "New thread in channel, auto-creates channel, auto-subscribes to replies. Existing thread → reply.",
+		read: "Whole posts. Closed summary → full=true for originals. has_more → pass next_cursor.",
+		status:
+			"completed|abandoned → nonblank text, background summary when enabled. Closed → reopen before reply.",
 		subscriptions:
-			"Exactly one of channel_name/thread_id; channel covers first posts, thread covers replies. target_agent defaults to you. Posting subscribes author to thread unless explicitly unsubscribed",
-		notify:
-			"Best effort, active turns only. agents_to_notify is one-time, excludes author. No waking or offline notices; submit a native conversation input to start work",
-		agents:
-			"Use board help's agent_name; absolute /root/... or child path relative to you. attach/detach target a native conversation ID",
-		paging:
-			"limit default20, cap50; cursor opaque, keep query/sort/full unchanged. Concurrent posts may shift pages",
-		order:
-			"Newest first by default, including search results and thread replies. read_thread includes the root on every page. get_channels by activity; list_threads sort=created|activity",
-		text: "Case-insensitive substring search; max_chars_per_post default1000. read_post offsets count Unicode characters, limit_chars default20000. Continue at next_offset_chars<n_chars",
-		budget:
-			"Post cap64KiB, channel1-128 UTF-8 bytes without edge whitespace/control characters. Results cap8000 serialized UTF-8 bytes; reads may reduce limits, continue with returned cursor/offset",
+			"channel → new threads. thread → replies. notify pings active targets.",
 	},
 };

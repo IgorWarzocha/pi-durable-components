@@ -1,14 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Context } from "@earendil-works/chord/context";
 import type {
 	ConversationId,
 	ConversationRecord,
 	Cursor,
-	ToolExecutionApi,
 	Tx,
 } from "@earendil-works/pi-durable";
-import { AgentDoc, defineDoc, LiveDoc } from "@earendil-works/pi-durable";
-import type { BoardParams } from "./contract.ts";
+import { AgentDoc, defineDoc } from "@earendil-works/pi-durable";
 import { BoardFamilies } from "./family-policy.ts";
 
 type Binding = {
@@ -40,21 +37,6 @@ export async function boardAddresses(tx: Tx, conversationId: ConversationId) {
 	}
 	return addresses;
 }
-const MembershipReceipt = defineDoc<{
-	saved: {
-		request: string;
-		target: ConversationId;
-		boardId: string;
-		agentName: string;
-	} | null;
-}>({
-	kind: "howaboua.agents.board.membership-change",
-	version: 1,
-	scope: "task",
-	checkpointWhen: (_value, _ops, { deltasSinceBase }) => deltasSinceBase >= 64,
-	initial: () => ({ saved: null }),
-});
-
 function root(id: ConversationId): Member {
 	return { boardId: randomUUID(), rootConversationId: id, agentName: "/root" };
 }
@@ -148,91 +130,5 @@ export async function boardScope(
 			family === undefined
 				? member.rootConversationId === caller
 				: family.residentConversationId === caller,
-	};
-}
-
-export async function changeMembership(
-	args: BoardParams,
-	api: ToolExecutionApi,
-	context: Context,
-) {
-	const result = await api.commit(async (tx) => {
-		const receipt = await tx.doc(MembershipReceipt, api.taskId);
-		const request = JSON.stringify(args);
-		if (receipt.saved !== null) {
-			if (receipt.saved.request !== request)
-				throw new Error("Membership task replay arguments changed");
-			return { ...receipt.saved };
-		}
-		const numeric = Number(args.target);
-		if (
-			args.target === undefined ||
-			!/^\d+$/.test(args.target) ||
-			!Number.isSafeInteger(numeric) ||
-			numeric < 0
-		)
-			throw new Error("target must be a native conversation ID");
-		const target = numeric as ConversationId;
-		if ((await tx.conversation(target)) === undefined)
-			throw new Error(`No conversation ${target}`);
-		if (target === api.conversationId)
-			throw new Error("Cannot change your own board membership");
-		const directory = await membership(tx, api.conversationId);
-		const caller = directory.members[String(api.conversationId)];
-		const current = directory.members[String(target)];
-		if (caller === undefined || current === undefined)
-			throw new Error("Missing board membership");
-		const family = (await tx.doc(BoardFamilies)).families[current.boardId];
-		if (family?.residentConversationId === target)
-			throw new Error(
-				"The host must release resident authority before moving this conversation",
-			);
-		const live = await tx.doc(LiveDoc, target);
-		if (live.run !== undefined)
-			throw new Error(
-				"Board membership can change only while the target is idle",
-			);
-		if (Object.values(directory.members).some((item) => item.parent === target))
-			throw new Error("Cannot move an agent with board children");
-		let next: Member;
-		if (args.action === "attach") {
-			if (current.parent !== undefined || current.boardId === caller.boardId)
-				throw new Error(
-					"Target already belongs to an agent tree; detach it first",
-				);
-			next = {
-				...child(caller, api.conversationId, target),
-				// Never resurrect subscriptions to an earlier attachment address.
-				agentName: `${caller.agentName}/agent-${target}-${randomUUID()}`,
-				previous: {
-					boardId: current.boardId,
-					rootConversationId: current.rootConversationId,
-					agentName: current.agentName,
-				},
-			};
-		} else {
-			if (
-				current.boardId !== caller.boardId ||
-				!current.agentName.startsWith(`${caller.agentName}/`)
-			)
-				throw new Error("Can detach only your own board descendants");
-			next =
-				current.previous === undefined ? root(target) : { ...current.previous };
-		}
-		directory.members[String(target)] = next;
-		const saved = {
-			request,
-			target,
-			boardId: next.boardId,
-			agentName: next.agentName,
-		};
-		receipt.saved = saved;
-		return saved;
-	}, context);
-	return {
-		[args.action === "attach" ? "attached" : "detached"]: true,
-		target: String(result.target),
-		board_id: result.boardId,
-		boardAgent: result.agentName,
 	};
 }

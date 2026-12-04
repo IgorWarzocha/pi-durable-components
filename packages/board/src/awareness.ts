@@ -121,7 +121,7 @@ export async function prepareBoardCatchup(
 		references.push(
 			...threads.map(
 				(thread_id) =>
-					`board ${JSON.stringify({ action: "read_thread", board_id: boardId, thread_id })}`,
+					`board ${JSON.stringify({ action: "read", board: boardId, thread: thread_id })}`,
 			),
 		);
 		awareness.seen[address] = [

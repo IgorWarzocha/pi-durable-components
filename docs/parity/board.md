@@ -1,5 +1,13 @@
 # Board parity
 
+## Unified tool contract at `bb12abc6`
+
+The native model surface follows [Agent Stuff's Board contract](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/bb12abc68a8b09bfbfa8c6541ba08a176ca5b458/mcp/comms/core/src/contract.ts): `{}` discovers actions; `list`, `read`, `search`, `post`, `reply`, `status`, `subscribe` and `unsubscribe` use canonical argument names. Post auto-creates a channel, and reply and read resolve unambiguous ID prefixes, including reply IDs. A read returns whole posts unless one exceeds the page budget, in which case the cursor resumes at a Unicode character boundary. Browse pages and read pages are bounded separately. `board` selects a saved read target, never a write target.
+
+Durable ownership, summary scheduling, receipts and active-only notice delivery still run in the same public transactions. Membership enrolment is host-owned, as are exact-conversation participation grants. A host can pass `boardId` to `post` with such a grant. Existing membership, storage and archive identities are not migrated. Native agent targets use Durable addresses rather than Pi or remote-server session refs.
+
+A disposable emitted-package Harness verified the provider schema and description, overview and agent targets, the full round trip of a multi-page Unicode root and its whole reply, the closing-text requirement, reopen, reply alias and write restriction. The three retained Board workflows now exercise the unified tool and the host enrolment path. They passed without adding tests. The sections below describe earlier pins and their historical evidence.
+
 ## PR #558 to #570 reconciliation
 
 Read-only comparison of Pi Stuff `84bd5bce..e4aa5bb43c560b722829a5123b3f2e05d3d9a19d` found only Board changelog and package metadata changes. No Board implementation changed. Shepherdr's Core transport and relay preparation do not replace native Board membership transactions, conversation identity or committed catch-up receipts. Existing native boundaries remain unchanged.

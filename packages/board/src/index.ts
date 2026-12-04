@@ -168,7 +168,7 @@ export function createBoard(
 			if (!catalog.boards.some((board) => board.board_id === scope.boardId))
 				throw new Error("Thread not found in your current board");
 			findRoot(await tx.doc(BoardIndex, scope.boardId, null), thread);
-			return `Read the assigned board thread before working: board ${JSON.stringify({ action: "read_thread", thread_id: thread })}`;
+			return `Read the assigned board thread before working: board ${JSON.stringify({ action: "read", thread })}`;
 		},
 	};
 }

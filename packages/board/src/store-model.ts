@@ -108,6 +108,16 @@ export function findRoot(index: BoardIndexValue, id: string): PostIndex {
 		throw new Error("thread_id must identify a first post");
 	return post;
 }
+
+export function resolveRoot(index: BoardIndexValue, prefix: string): PostIndex {
+	const matches = index.posts.filter((post) =>
+		post.message_id.startsWith(prefix),
+	);
+	if (matches.length > 1)
+		throw new Error("Ambiguous ID prefix; pass more characters");
+	if (!matches[0]) throw new Error("Thread or post not found in this board");
+	return findRoot(index, matches[0].thread_id);
+}
 export function channelValue(index: BoardIndexValue, name: string) {
 	const channel = index.channels.find((value) => value.name === name);
 	if (channel === undefined) throw new Error("Channel not found in this board");
@@ -158,7 +168,7 @@ export function threadStatus(
 ) {
 	return {
 		status: state?.status ?? "open",
-		status_message_id: state?.status_message_id ?? null,
+		...(state ? { status_message_id: state.status_message_id } : {}),
 	};
 }
 export function summaryPreview(summary: ThreadSummary, chars: number) {
@@ -172,9 +182,8 @@ export function summaryPreview(summary: ThreadSummary, chars: number) {
 	const points = Array.from(text);
 	return {
 		...value,
-		has_newer_posts: false,
 		text_preview: points.slice(0, chars).join(""),
 		n_chars: points.length,
-		truncated: points.length > chars,
+		...(points.length > chars ? { truncated: true } : {}),
 	};
 }

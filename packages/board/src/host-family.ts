@@ -50,6 +50,8 @@ export type BoardThreadQuery = {
 export type BoardThreadPage = { threads: BoardThread[]; truncated: boolean };
 export type BoardPost = {
 	conversationId: ConversationId;
+	/** Optional saved board with an explicit host participation grant. */
+	boardId?: string;
 	threadId: string;
 	text: string;
 	requestId: string;
@@ -238,11 +240,6 @@ export async function ensureThread(
 		throw new Error(
 			"Only the designated resident can create a canonical thread",
 		);
-	const catalog = await tx.doc(BoardCatalog);
-	const exists = catalog.boards.some((item) => item.board_id === scope.boardId);
-	const index = exists
-		? await tx.doc(BoardIndex, scope.boardId, null)
-		: undefined;
 	// executeBoard's receipt is task-scoped; this host transaction has no task. Its
 	// canonical-reference write supplies idempotency, using the same publish logic.
 	const result = await executeBoard(
@@ -250,9 +247,7 @@ export async function ensureThread(
 		scope,
 		{
 			action: "post",
-			...(index?.channels.some((channel) => channel.name === input.channel)
-				? { channel_name: input.channel }
-				: { new_channel_name: input.channel }),
+			channel: input.channel,
 			text: input.text,
 		},
 		undefined,
@@ -282,7 +277,7 @@ export async function ensureThread(
 export async function post(tx: Tx, input: BoardPost): Promise<BoardPosted> {
 	if (!input.requestId.trim() || Buffer.byteLength(input.requestId) > 1024)
 		throw new Error("Board post requestId must be 1-1024 UTF-8 bytes");
-	const scope = await boardScope(tx, input.conversationId, "");
+	const scope = await boardScope(tx, input.conversationId, "", input.boardId);
 	const receipt = await tx.doc(
 		HostPostReceipt,
 		`${scope.boardId}:${input.requestId}`,
@@ -297,7 +292,7 @@ export async function post(tx: Tx, input: BoardPost): Promise<BoardPosted> {
 	const result = await executeBoard(
 		tx,
 		scope,
-		{ action: "post", thread_id: input.threadId, text: input.text },
+		{ action: "reply", thread: input.threadId, text: input.text },
 		undefined,
 	);
 	const messageId = result.value["message_id"];

@@ -6,6 +6,8 @@ Code, Deno Notebook, JS Notebook and TS Notebook use the Agent Stuff `exec`, `wa
 
 A disposable emitted-package probe compared all sixteen schemas and descriptions to the pinned source, then exercised ordered MCP text/image/text output through real Durable model turns in V8, Deno, QuickJS and strict TypeScript. In the V8 cell it also started a real local shell process, rejected foreign termination and ambiguous stop options, stopped the owned process and read its exit receipt. No provider or permanent fixture was needed.
 
+[Board](parity/board.md#unified-tool-contract-at-bb12abc6) now uses the unified action contract, thread prefixes, channel creation on post and whole-post cursors on the native Durable archive.
+
 ## Extension sync at `6e908bf5`
 
 Compared the source package inventory and the implementation diff from `e1730759` to `5d8a411e`. Outside Live Voice, the portable code changes in that interval were Agent Comms' Board summary accounting, Guardian, Imagegen, Suggestions and the new Google Interactions extension. Their native owners and checks are recorded below. Pet's previously missed desktop shell and authoring workflow are also carried. The remaining package revisions in the interval were manifests, distribution changes or the excluded Pi Codex Conversion, Codex provider, wire and Shepherdr work. The earlier component table records pre-existing implementations and host boundaries; this is not a claim that every Pi application runs in Durable.

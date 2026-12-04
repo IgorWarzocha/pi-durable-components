@@ -9,18 +9,12 @@ import { caseFold } from "unicode-case-folding";
 import {
 	agentPath,
 	type BoardParams,
-	boardHelp,
 	MUTATIONS,
-	parseBoardRequest,
 	required,
 } from "./contract.ts";
 import { metadata, type PostRecord, preview } from "./paging.ts";
 import { queryBoard } from "./queries.ts";
-import {
-	boundedBoardRead,
-	checkMutationBudget,
-	serializeBoardResult,
-} from "./response.ts";
+import { checkMutationBudget, serializeBoardResult } from "./response.ts";
 import {
 	BoardCatalog,
 	BoardIndex,
@@ -30,9 +24,9 @@ import {
 	compareText,
 	detached,
 	emptyIndex,
-	findRoot,
 	MutationReceipt,
 	PostText,
+	resolveRoot,
 	ThreadStates,
 	textKey,
 } from "./store-model.ts";
@@ -60,16 +54,13 @@ export async function executeBoard(
 	taskId: TaskId | undefined,
 	now: () => number = Date.now,
 ): Promise<BoardResult> {
-	params = parseBoardRequest(params);
 	if (params.author !== undefined)
 		params = { ...params, author: agentPath(params.author, scope.agentName) };
-	if (params.action === "help") return { value: boardHelp, recipients: [] };
-	if (!MUTATIONS.has(params.action)) {
-		return boundedBoardRead(params, async (request) => ({
-			value: detached(await queryBoard(tx, scope.boardId, request)),
+	if (!MUTATIONS.has(params.action))
+		return {
+			value: detached(await queryBoard(tx, scope, params)),
 			recipients: [],
-		}));
-	}
+		};
 	checkMutationBudget(scope.agentName, params);
 	const receipt =
 		taskId === undefined ? undefined : await tx.doc(MutationReceipt, taskId);
@@ -80,8 +71,8 @@ export async function executeBoard(
 		params: Object.fromEntries(
 			Object.entries({
 				...params,
-				...(params.action === "post"
-					? { agents_to_notify: params.agents_to_notify ?? [] }
+				...(params.action === "post" || params.action === "reply"
+					? { notify: params.notify ?? [] }
 					: {}),
 			}).sort(([a], [b]) => a.localeCompare(b)),
 		),
@@ -97,13 +88,13 @@ export async function executeBoard(
 	}
 	validateMutation(params);
 	for (const name of [
-		...(params.agents_to_notify ?? []),
-		...(params.target_agent === undefined ? [] : [params.target_agent]),
+		...(params.notify ?? []),
+		...(params.agent === undefined ? [] : [params.agent]),
 	])
 		resolve(scope, name);
 	const result = await mutate(tx, scope, params, now);
 	// Budget failures abort the same transaction as all document writes.
-	serializeBoardResult(result.value);
+	serializeBoardResult(result.value, true);
 	const value = detached(result.value);
 	if (receipt !== undefined) receipt.saved = { request, value };
 	return { ...result, value };
@@ -155,9 +146,8 @@ async function mutate(
 ): Promise<BoardResult> {
 	const catalog = await tx.doc(BoardCatalog);
 	let board = catalog.boards.find((item) => item.board_id === scope.boardId);
-	const creates =
-		params.action === "create_channel" || params.new_channel_name !== undefined;
-	if (board === undefined && !creates && catalog.boards.length === 0)
+	const creates = params.action === "post";
+	if (board === undefined && !creates)
 		throw new Error("This board has no channels or posts yet");
 	const created = new Date(clock()).toISOString();
 	const index =
@@ -181,9 +171,13 @@ async function mutate(
 		board = catalog.boards.find((item) => item.board_id === scope.boardId);
 	}
 	let result: BoardResult;
-	if (params.action === "post" || params.action === "set_status") {
+	if (
+		params.action === "post" ||
+		params.action === "reply" ||
+		params.action === "status"
+	) {
 		if (
-			params.action === "set_status" &&
+			params.action === "status" &&
 			!(
 				scope.canManageThreads ??
 				scope.callerConversationId === scope.rootConversationId
@@ -191,12 +185,6 @@ async function mutate(
 		)
 			throw new Error("Only the designated resident can change thread status");
 		result = await publish(tx, index, scope, params, created);
-	} else if (params.action === "create_channel") {
-		const name = required(params.channel_name, "channel_name");
-		insertChannel(index, scope, name, created);
-		if (params.subscribe !== false)
-			subscription(index, `channel:${name}`, scope.agentName, true);
-		result = { value: channelValue(index, name), recipients: [] };
 	} else {
 		result = changeSubscription(index, scope, params);
 	}
@@ -224,17 +212,13 @@ function changeSubscription(
 	scope: BoardScope,
 	params: BoardParams,
 ): BoardResult {
-	const target_agent =
-		params.target_agent === undefined
-			? scope.agentName
-			: resolve(scope, params.target_agent);
+	const agent =
+		params.agent === undefined ? scope.agentName : resolve(scope, params.agent);
 	const root =
-		params.thread_id === undefined
-			? undefined
-			: findRoot(index, params.thread_id);
+		params.thread === undefined ? undefined : resolveRoot(index, params.thread);
 	const channel = channelValue(
 		index,
-		root?.channel_name ?? required(params.channel_name, "channel_name"),
+		root?.channel_name ?? required(params.channel, "channel"),
 	);
 	const thread_id = root?.thread_id ?? null;
 	const target = root
@@ -247,12 +231,12 @@ function changeSubscription(
 				.at(-1)?.message_id ?? null)
 		: channel.last_message_id;
 	const enabled = params.action === "subscribe";
-	subscription(index, target, target_agent, enabled);
+	subscription(index, target, agent, enabled);
 	return {
 		value: {
 			channel_name: channel.channel_name,
 			thread_id,
-			target_agent,
+			agent,
 			enabled,
 			last_message_id: last,
 		},
@@ -268,33 +252,37 @@ async function publish(
 	created: string,
 ): Promise<BoardResult> {
 	const recipients = new Set(
-		(params.agents_to_notify ?? []).map((name) => resolve(scope, name)),
+		(params.notify ?? []).map((name) => resolve(scope, name)),
 	);
 	const id = randomUUID();
 	let channel: string;
 	let root: string = id;
-	if (params.thread_id !== undefined) {
-		const post = findRoot(index, params.thread_id);
+	let channelCreated = false;
+	if (params.thread !== undefined) {
+		const post = resolveRoot(index, params.thread);
 		const state = index.has_thread_states
 			? (await tx.doc(ThreadStates, scope.boardId, null)).threads[
 					post.thread_id
 				]
 			: undefined;
-		if (params.action === "post" && state && state.status !== "open")
+		if (params.action === "reply" && state && state.status !== "open")
 			throw new Error(
 				"Thread is closed. The designated resident must reopen it before replies.",
 			);
 		channel = post.channel_name;
+		if (params.channel !== undefined && params.channel !== channel)
+			throw new Error(
+				`Thread belongs to channel ${JSON.stringify(channel)}, not ${JSON.stringify(params.channel)}`,
+			);
 		root = post.thread_id;
-	} else if (params.new_channel_name !== undefined) {
-		channel = params.new_channel_name;
-		insertChannel(index, scope, channel, created);
-		subscription(index, `channel:${channel}`, scope.agentName, true);
-	} else
-		channel = channelValue(
-			index,
-			required(params.channel_name, "channel_name"),
-		).channel_name;
+	} else {
+		channel = required(params.channel, "channel");
+		if (!index.channels.some((entry) => entry.name === channel)) {
+			insertChannel(index, scope, channel, created);
+			subscription(index, `channel:${channel}`, scope.agentName, true);
+			channelCreated = true;
+		}
+	}
 	const target = root === id ? `channel:${channel}` : `thread:${root}`;
 	for (const item of index.subscriptions) {
 		if (item.target === target && item.enabled) recipients.add(item.agent);
@@ -307,8 +295,10 @@ async function publish(
 		thread_id: root,
 		created_at: created,
 		text:
-			params.action === "set_status"
-				? required(params.comment, "comment")
+			params.action === "status"
+				? params.text?.trim()
+					? params.text
+					: "Reopened."
 				: required(params.text, "text"),
 	};
 	await tx.doc(PostText, textKey(scope.boardId, id), {
@@ -316,7 +306,7 @@ async function publish(
 		body_search: caseFold(post.text),
 	});
 	index.posts.push({ ...metadata(post), seq: index.posts.length + 1 });
-	if (params.action === "set_status") {
+	if (params.action === "status") {
 		index.has_thread_states = true;
 		const state = await tx.doc(ThreadStates, scope.boardId, null);
 		state.threads[root] = {
@@ -330,7 +320,8 @@ async function publish(
 	return {
 		value: {
 			...metadata(post),
-			...(params.action === "set_status" ? { status: params.status! } : {}),
+			...(params.action === "status" ? { status: params.status! } : {}),
+			...(channelCreated ? { channel_created: true } : {}),
 		},
 		notice: preview(post, 150),
 		recipients: [...recipients],
@@ -338,14 +329,8 @@ async function publish(
 }
 
 function validateMutation(params: BoardParams) {
-	if (
-		params.action === "create_channel" ||
-		params.new_channel_name !== undefined
-	) {
-		const name = required(
-			params.new_channel_name ?? params.channel_name,
-			"channel_name",
-		);
+	if (params.action === "post") {
+		const name = required(params.channel, "channel");
 		if (
 			!name ||
 			!wellFormed(name) ||
@@ -357,10 +342,12 @@ function validateMutation(params: BoardParams) {
 				"Channel must be 1-128 UTF-8 bytes without edge whitespace/control characters",
 			);
 	}
-	if (params.action === "post" || params.action === "set_status") {
+	if (params.action === "post" || params.action === "status") {
 		const text =
-			params.action === "set_status"
-				? required(params.comment, "comment")
+			params.action === "status"
+				? params.text?.trim()
+					? params.text
+					: "Reopened."
 				: required(params.text, "text");
 		if (!text || !wellFormed(text) || Buffer.byteLength(text) > 65536)
 			throw new Error("Post must be 1-65536 UTF-8 bytes");

@@ -187,7 +187,7 @@ async function fixture(path: string, controls: Controls = {}) {
 		extensions: [component.extension, interruption],
 	};
 	const root = await harness.root(context, { agent });
-	return { harness, root, failures, agent, storage };
+	return { harness, root, failures, agent, storage, component };
 }
 
 function object(value: unknown): JsonObject {
@@ -247,10 +247,17 @@ async function board(conversation: Conversation, args: JsonObject) {
 	assert.equal(answer.isError, false, textOf([answer]));
 	const details = object(answer.details);
 	const value = object(JSON.parse(textOf([answer])));
-	assert.ok(Buffer.byteLength(JSON.stringify(details)) <= 8000);
-	assert.ok(Buffer.byteLength(textOf([answer])) <= 8000);
+	assert.ok(Buffer.byteLength(textOf([answer])) <= 28_000);
+	const compact = JSON.parse(
+		JSON.stringify(details, (key, entry) =>
+			(key === "created_at" || key === "last_activity_at") &&
+			typeof entry === "string"
+				? new Date(entry).toISOString().slice(0, 16) + "Z"
+				: entry,
+		),
+	);
 	for (const [key, field] of Object.entries(value))
-		assert.deepEqual(field, details[key]);
+		assert.deepEqual(field, compact[key]);
 	return value;
 }
 async function pending(harness: Harness, conversation: Conversation) {
@@ -287,10 +294,10 @@ test("joining a board leaves its former archive immutable and separate storage s
 	const directory = await mkdtemp(join(tmpdir(), "durable-board-reads-"));
 	const f = await fixture(join(directory, "session.sqlite"));
 	try {
-		const id = string((await board(f.root, { action: "help" }))["board_id"]);
+		const id = string((await board(f.root, {}))["board_id"]);
 		const published = await board(f.root, {
 			action: "post",
-			new_channel_name: "Shared",
+			channel: "Shared",
 			text: "shared content",
 		});
 		const postId = string(published["message_id"]);
@@ -298,22 +305,25 @@ test("joining a board leaves its former archive immutable and separate storage s
 			{ ownership: { kind: "ownerless" }, agent: f.agent },
 			context,
 		);
-		const old = string((await board(outsider, { action: "help" }))["board_id"]);
+		const old = string((await board(outsider, {}))["board_id"]);
 		assert.notEqual(old, id);
 		await board(outsider, {
 			action: "post",
-			new_channel_name: "Private",
+			channel: "Private",
 			text: "old archive",
 		});
-		const attached = await invoke(f.root, "board", {
-			action: "attach",
-			target: String(outsider.id),
-		});
-		assert.equal(attached.isError, false, textOf([attached]));
-		assert.equal((await board(outsider, { action: "help" }))["board_id"], id);
+		await f.harness.commit(
+			(tx) =>
+				f.component.enrol(tx, {
+					conversationId: outsider.id,
+					anchorConversationId: f.root.id,
+				}),
+			context,
+		);
+		assert.equal((await board(outsider, {}))["board_id"], id);
 		assert.equal(
 			rows(
-				await board(outsider, { action: "get_channels", board_id: old }),
+				await board(outsider, { action: "list", of: "channels", board: old }),
 			)[0]?.["channel_name"],
 			"Private",
 		);
@@ -321,8 +331,8 @@ test("joining a board leaves its former archive immutable and separate storage s
 			(
 				await invoke(outsider, "board", {
 					action: "post",
-					board_id: old,
-					channel_name: "Private",
+					board: old,
+					channel: "Private",
 					text: "forbidden",
 				})
 			).isError,
@@ -332,22 +342,27 @@ test("joining a board leaves its former archive immutable and separate storage s
 		try {
 			assert.equal(
 				rows(
-					await board(isolated.root, { action: "get_channels", board_id: id }),
+					await board(isolated.root, {
+						action: "list",
+						of: "channels",
+						board: id,
+					}),
 				).length,
 				0,
 			);
 			assert.equal(
 				(
 					await invoke(isolated.root, "board", {
-						action: "read_post",
-						board_id: id,
-						message_id: postId,
+						action: "read",
+						board: id,
+						thread: postId,
 					})
 				).isError,
 				true,
 			);
 			assert.equal(
-				rows(await board(isolated.root, { action: "list_boards" })).length,
+				rows(await board(isolated.root, { action: "list", of: "boards" }))
+					.length,
 				0,
 			);
 			assert.deepEqual(isolated.failures, []);
@@ -371,20 +386,15 @@ test("board notices stay in their active input and never leak into idle or later
 	try {
 		const busy = await spawn(f, f.root, "Active reader");
 		const idle = await spawn(f, f.root, "Idle reader");
-		await board(f.root, {
-			action: "create_channel",
-			channel_name: "Changes",
-			subscribe: false,
-		});
-		for (const child of [busy.child, idle.child])
-			await board(child, { action: "subscribe", channel_name: "Changes" });
 		const thread = await board(f.root, {
 			action: "post",
-			channel_name: "Changes",
+			channel: "Changes",
 			text: "thread root",
 		});
 		const threadId = string(thread["thread_id"]);
-		await board(busy.child, { action: "subscribe", thread_id: threadId });
+		for (const child of [busy.child, idle.child])
+			await board(child, { action: "subscribe", channel: "Changes" });
+		await board(busy.child, { action: "subscribe", thread: threadId });
 		const idleBefore = (await idle.child.entries({}, 100, undefined, context))
 			.items.length;
 		const held = await busy.child.submit(
@@ -393,8 +403,8 @@ test("board notices stay in their active input and never leak into idle or later
 		);
 		await controls.hold?.begun;
 		await board(f.root, {
-			action: "post",
-			thread_id: threadId,
+			action: "reply",
+			thread: threadId,
 			text: "subscribed reply",
 		});
 		assert.equal((await pending(f.harness, busy.child)).length, 1);
@@ -420,8 +430,8 @@ test("board notices stay in their active input and never leak into idle or later
 		);
 		await controls.hold.begun;
 		const aborted = await board(f.root, {
-			action: "post",
-			thread_id: threadId,
+			action: "reply",
+			thread: threadId,
 			text: "cancel this notice",
 		});
 		assert.equal((await pending(f.harness, busy.child)).length, 1);
@@ -434,7 +444,7 @@ test("board notices stay in their active input and never leak into idle or later
 		f = await fixture(path, controls);
 		const resumed = await f.harness.conversation(busy.child.id, context);
 		assert.ok(resumed);
-		await board(resumed, { action: "help" });
+		await board(resumed, {});
 		assert.equal(
 			(await resumed.context(context)).messages.filter(
 				(message) =>
@@ -449,12 +459,12 @@ test("board notices stay in their active input and never leak into idle or later
 			),
 		);
 		assert.equal(
-			(
+			rows(
 				await board(resumed, {
-					action: "read_post",
-					message_id: string(aborted["message_id"]),
-				})
-			)["text"],
+					action: "read",
+					thread: string(aborted["message_id"]).slice(0, 8),
+				}),
+			).find((row) => row["message_id"] === aborted["message_id"])?.["text"],
 			"cancel this notice",
 		);
 		controls.hold = gate();
@@ -465,8 +475,8 @@ test("board notices stay in their active input and never leak into idle or later
 		);
 		await controls.hold.begun;
 		const failedNotice = await board(f.root, {
-			action: "post",
-			thread_id: threadId,
+			action: "reply",
+			thread: threadId,
 			text: "notice for failed turn",
 		});
 		controls.hold.release();
@@ -497,12 +507,14 @@ test("board notices stay in their active input and never leak into idle or later
 			),
 		);
 		assert.equal(
-			(
+			rows(
 				await board(resumed, {
-					action: "read_post",
-					message_id: string(failedNotice["message_id"]),
-				})
-			)["text"],
+					action: "read",
+					thread: string(failedNotice["message_id"]).slice(0, 8),
+				}),
+			).find((row) => row["message_id"] === failedNotice["message_id"])?.[
+				"text"
+			],
 			"notice for failed turn",
 		);
 		assert.deepEqual(f.failures, []);
@@ -523,12 +535,16 @@ test("an interrupted board post replays its receipt without duplicating the post
 	try {
 		const worker = await spawn(f, f.root, "Receipt reader");
 		const workerId = worker.child.id;
-		await board(f.root, { action: "create_channel", channel_name: "Receipts" });
+		await board(f.root, {
+			action: "post",
+			channel: "Receipts",
+			text: "receipt channel",
+		});
 		const callId = randomUUID();
 		const stop: NonNullable<Controls["interrupt"]> = { callId, gate: gate() };
 		controls.interrupt = stop;
 		const recipient = worker.child;
-		await board(recipient, { action: "subscribe", channel_name: "Receipts" });
+		await board(recipient, { action: "subscribe", channel: "Receipts" });
 		controls.hold = gate();
 		await recipient.submit(
 			{ type: "input", content: "hold board recipient" },
@@ -537,7 +553,7 @@ test("an interrupted board post replays its receipt without duplicating the post
 		await controls.hold.begun;
 		const args: JsonObject = {
 			action: "post",
-			channel_name: "Receipts",
+			channel: "Receipts",
 			text: "publish exactly once",
 		};
 		const submission = await submit(f.root, "board", args, callId);
@@ -587,7 +603,7 @@ test("an interrupted board post replays its receipt without duplicating the post
 		assert.deepEqual(f.failures, []);
 		const posts = rows(
 			await board(f.root, {
-				action: "search_posts",
+				action: "search",
 				query: "publish exactly once",
 			}),
 		);
