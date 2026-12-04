@@ -1,5 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
-
 import type { NotebookCell } from "../../notebook/src/cell.ts";
 import { TsExecutionWorker } from "./execution-worker.ts";
 import { resolveTsRuntimeImport, type TsImportOptions } from "./imports.ts";

@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
 import { commandOutputFormatterSource } from "../../notebook/src/command-output.ts";
 

@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { type ChildProcess, execFile, fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { RuntimeContentItem } from "./runtime-contract.ts";

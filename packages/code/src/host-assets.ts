@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion, MIT. See ../NOTICE.
 export const HOST_RELEASE = "rust-v0.163.0";
 
 const HOST_ASSETS = {

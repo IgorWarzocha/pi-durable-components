@@ -199,3 +199,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Source attribution and modifications
+
+The deterministic Python workflow in this directory derives from an Apache-2.0 Codex Hatch Pet skill snapshot inspected on 2026-07-21.
+
+Pi Pet modifications replace Codex-specific generation, runtime, manifest, and packaging assumptions with capability-neutral visual jobs, an isolated uv runtime, Pi Pet packages, and external/browser-assisted generation handoffs.

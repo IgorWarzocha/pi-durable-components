@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion, MIT. See ../NOTICE.
 import { randomUUID } from "node:crypto";
 import { CodeModeHostConnection } from "./host-connection.ts";
 import type { HostMessage } from "./host-protocol.ts";

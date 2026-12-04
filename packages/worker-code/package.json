@@ -34,7 +34,6 @@
 	"files": [
 		"dist",
 		"README.md",
-		"NOTICE",
 		"LICENSE"
 	],
 	"sideEffects": false,

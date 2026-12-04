@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { readFile } from "node:fs/promises";
 import { createRequire, findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";

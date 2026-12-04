@@ -1,5 +1,3 @@
-// Copyright (c) 2026 Igor Warzocha. MIT licensed.
-// Shell argv policy carried from pi-codex-conversion b2006db9def12c373ae48e70044d30f7d6b7e34f.
 export const CODEX_FALLBACK_SHELL = "/bin/bash";
 
 export function isFishShell(shell: string | undefined): boolean {

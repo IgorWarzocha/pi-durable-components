@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import type { JSValueHandle, QuickJS } from "quickjs-wasi";
 import { inspectJsBindings, validJsBindingName } from "./bindings.ts";
 import type { JsBindings } from "./managed-bindings.ts";

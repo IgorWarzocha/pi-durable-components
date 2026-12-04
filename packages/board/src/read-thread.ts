@@ -1,4 +1,3 @@
-// Read paging adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 import type { JsonObject, Tx } from "@earendil-works/pi-durable";
 import { type BoardParams, required } from "./contract.ts";
 import {

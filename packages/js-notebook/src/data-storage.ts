@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

@@ -45,7 +45,3 @@ On removal, stop admissions and drain/close the Harness's native task invocation
 ## Operational skill
 
 The tool provides authoring guidance on demand through `{skill:true}`, outside the standing skill catalogue. The package also ships `skills/pulses-ops/SKILL.md`. `pulsesSkill(filePath, baseDir)` remains available for hosts that explicitly use the Skills catalogue. Supply the actual installed, execution-environment-visible asset paths for that descriptor; remote environments require explicit mounting. There is no implicit npm skill discovery or host filesystem escape.
-
-## Source parity
-
-The frontmatter parser and original schedule helpers come from Clawa revision `07fbb0ad71a08a864b285b01d512c2052861b91d`. See `NOTICE`. Quoting/booleans, supported duration units, local-time slots, initial-slot seeding, quiet-hour holding and manual checkpoint bypass retain those semantics. Durable cursor accounting adds coalesced missed periods and counts local calendar slots across daylight-saving changes. The `trigger` aliases, optional expiry and resident target are supported additions. Native atomic admission, persistent conversation reuse and passive result receipts replace Clawa's process-local execution transport. Files are never rewritten or relocated. Clawa's literal-ID collision policy is not carried across.

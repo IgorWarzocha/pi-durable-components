@@ -1,5 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
-
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Console } from "node:console";
 import { type REPLServer, start } from "node:repl";

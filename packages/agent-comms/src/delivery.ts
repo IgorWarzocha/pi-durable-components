@@ -1,4 +1,3 @@
-// Adapted from pi-agent-comms, Copyright (c) 2026 Igor Warzocha, MIT.
 import {
 	defineDoc,
 	defineEntry,

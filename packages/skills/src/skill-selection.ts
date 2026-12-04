@@ -1,4 +1,3 @@
-// Adapted from pi-better-skills-tool at b2006db9. MIT, Copyright (c) 2026 Igor Warzocha.
 import type { CatalogSkill } from "./discovery.ts";
 import { isAbsolute, SkillFiles } from "./files.ts";
 import { referencePaths } from "./package-files.ts";

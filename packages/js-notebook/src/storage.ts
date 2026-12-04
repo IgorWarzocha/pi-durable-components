@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { createHash, randomUUID } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 import { mkdir, open, readdir, rename, rm } from "node:fs/promises";

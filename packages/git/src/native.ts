@@ -1,5 +1,3 @@
-// Adapted from Howcode directory-git at 5c7a4e2b75c3682ce8aeb911f4dc425693507508.
-// Copyright (c) 2026 Igor Warzocha. MIT licensed, see package LICENSE.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

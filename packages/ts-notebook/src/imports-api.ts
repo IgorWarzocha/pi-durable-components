@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import type { API } from "tsrs/async";
 import { startTsCompiler } from "./compiler-process.ts";
 import type { TsImportOptions } from "./imports.ts";

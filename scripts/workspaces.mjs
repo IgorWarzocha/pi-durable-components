@@ -343,7 +343,6 @@ if (command === "test") {
 		for (const required of [
 			"README.md",
 			"LICENSE",
-			...(manifest.files?.includes("NOTICE") ? ["NOTICE"] : []),
 			manifest.main,
 			manifest.types,
 			...Object.values(manifest.bin ?? {}),
@@ -354,6 +353,9 @@ if (command === "test") {
 			),
 			...(manifest.name === "@howaboua/pi-durable-worker-code"
 				? ["dist/quickjs.wasm", "dist/QUICKJS-LICENSE"]
+				: []),
+			...(manifest.name === "@howaboua/pi-durable-pet"
+				? ["authoring/hatch/LICENSE.txt"]
 				: []),
 			...(manifest.name === "@howaboua/pi-durable-context"
 				? ["dist/history-search-worker.js"]

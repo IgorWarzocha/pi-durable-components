@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce runtime-package.ts and js-mode/runtime.ts, MIT. See ../NOTICE.
 import { readFile } from "node:fs/promises";
 import { createRequire, findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";

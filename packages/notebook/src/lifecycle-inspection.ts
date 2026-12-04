@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
 import { globMatcher } from "./glob.ts";
 import type { DenoJupyterKernel } from "./jupyter-kernel.ts";
 import type { NotebookLifecycleHost } from "./lifecycle-contract.ts";

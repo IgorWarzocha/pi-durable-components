@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { deserialize, serialize } from "node:v8";
 import { globMatcher } from "../../notebook/src/glob.ts";
 import {

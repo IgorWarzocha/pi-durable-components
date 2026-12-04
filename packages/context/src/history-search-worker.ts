@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 1338b66a, Copyright (c) 2026 Igor Warzocha, MIT.
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";

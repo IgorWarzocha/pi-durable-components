@@ -18,7 +18,6 @@ const products = {
 			"src/voice/rust/Cargo.lock",
 			"src/voice/rust/VENDORED.md",
 			"src/voice/rust/vendor/openai-codex/LICENSE",
-			"src/voice/rust/vendor/openai-codex/NOTICE",
 		],
 	},
 };

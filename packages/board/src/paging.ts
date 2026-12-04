@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 export const PREVIEW_CHARS = 400;
 export {
 	assertCursorKeys,

@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff through e4aa5bb43c560b722829a5123b3f2e05d3d9a19d, MIT. See ../NOTICE.
 import type { NativeToolDefinition } from "./runtime-contract.ts";
 
 function record(value: unknown): value is Record<string, unknown> {

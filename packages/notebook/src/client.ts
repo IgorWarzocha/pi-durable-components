@@ -1,5 +1,3 @@
-// Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
-
 import { parseExecSource } from "../../execution/src/exec-source.ts";
 import { NotebookExecutionRuntime } from "./execution-runtime.ts";
 import { NotebookIsolatedRuntime } from "./isolated-runtime.ts";

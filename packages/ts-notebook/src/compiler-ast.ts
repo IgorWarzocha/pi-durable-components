@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import type { BindingName, Node, SourceFile } from "tsrs/ast";
 import type { Checker } from "tsrs/async";
 import type { TsBinding, TsImport } from "./compiler-contract.js";

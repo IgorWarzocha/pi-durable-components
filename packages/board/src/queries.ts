@@ -1,4 +1,3 @@
-// Archive queries adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 import type { JsonObject, Tx } from "@earendil-works/pi-durable";
 import { caseFold } from "unicode-case-folding";
 import type { BoardParams } from "./contract.ts";

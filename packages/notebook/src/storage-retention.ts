@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at 81d48c1e2937244991b9f054450215a95b8ea8c6, MIT. See ../NOTICE.
 import {
 	existsSync,
 	mkdirSync,

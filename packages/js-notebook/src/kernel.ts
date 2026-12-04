@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { Worker } from "node:worker_threads";
 import type {
 	JsCommand,

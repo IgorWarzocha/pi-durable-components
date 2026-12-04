@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 

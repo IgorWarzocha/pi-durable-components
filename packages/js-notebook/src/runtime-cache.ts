@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce code-mode/npm-cache.ts, MIT. See ../NOTICE.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";

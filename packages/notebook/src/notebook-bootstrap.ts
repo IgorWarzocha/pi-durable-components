@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
 import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
 import { installToolNamespacesSource } from "../../execution/src/tool-namespaces.ts";
 import { commandOutputFormatterSource } from "./command-output.ts";

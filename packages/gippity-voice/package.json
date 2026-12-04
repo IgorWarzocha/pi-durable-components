@@ -31,7 +31,6 @@
 		"!src/voice/rust/target/**",
 		"scripts/build-voice-helper.mjs",
 		"README.md",
-		"NOTICE",
 		"LICENSE"
 	],
 	"sideEffects": false,

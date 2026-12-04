@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion, MIT. See ../NOTICE.
 import type {
 	RuntimeContentItem,
 	RuntimeResponse,

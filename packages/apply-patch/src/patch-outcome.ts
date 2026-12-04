@@ -1,4 +1,4 @@
-// Derived from Codex lib.rs and pi-codex-conversion's executor.ts. See ../NOTICE.
+// Derived from OpenAI Codex. See ../LICENSE.
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { pathIdentity } from "./mutation-queue.ts";
 import type { Action } from "./parser.ts";

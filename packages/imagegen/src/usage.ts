@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff image accounting. See NOTICE.
 import type { Usage } from "@earendil-works/pi-ai";
 
 function record(value: unknown): Record<string, unknown> | undefined {

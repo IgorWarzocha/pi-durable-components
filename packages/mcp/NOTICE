@@ -1,4 +1,0 @@
-@howaboua/pi-durable-mcp
-
-Implements a Durable-native host using the external @modelcontextprotocol/sdk
-client and stdio framing. No third-party source is bundled.

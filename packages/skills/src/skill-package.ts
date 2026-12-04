@@ -1,4 +1,3 @@
-// Adapted from pi-better-skills-tool at b2006db9. MIT, Copyright (c) 2026 Igor Warzocha.
 import { Buffer } from "node:buffer";
 import type { CatalogSkill } from "./discovery.ts";
 import { SkillFiles } from "./files.ts";

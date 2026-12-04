@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion custom-tools.ts, MIT. See ../NOTICE.
 import { posix, win32 } from "node:path";
 import { parse } from "smol-toml";
 

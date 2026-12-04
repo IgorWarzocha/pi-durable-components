@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at 84bd5bce, MIT. See ../NOTICE.
 export const DENO_VERSION = "2.9.8";
 
 export interface DenoAsset {

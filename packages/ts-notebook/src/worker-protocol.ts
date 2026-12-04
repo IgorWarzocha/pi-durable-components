@@ -1,5 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
-
 import type { BindingRecipe, PortableState } from "./portable-state.ts";
 import type { RuntimeContentItem } from "./runtime-contract.ts";
 

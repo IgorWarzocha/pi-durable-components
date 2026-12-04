@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
 export const MAX_CODE_MODE_OUTPUT_TOKENS = 100_000;
 export const DEFAULT_CODE_MODE_EXEC_YIELD_MS = 30_000;
 export const TRUNCATED_OUTPUT_NOTICE =

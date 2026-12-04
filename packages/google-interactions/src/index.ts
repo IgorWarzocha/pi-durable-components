@@ -1,4 +1,4 @@
-// Adapted from Pi's Google provider v1.7.0. See NOTICE.
+// Adapted from Pi's Google provider v1.7.0. See LICENSE.
 import {
 	createProvider,
 	envApiKeyAuth,

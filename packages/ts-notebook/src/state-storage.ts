@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,

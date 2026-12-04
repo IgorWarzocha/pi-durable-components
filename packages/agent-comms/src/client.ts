@@ -1,4 +1,3 @@
-// Protocol adapted from pi-agent-comms, Copyright (c) 2026 Igor Warzocha, MIT.
 import { isJsonValue } from "@earendil-works/chord/json";
 import type { JsonObject } from "@earendil-works/pi-durable";
 import type { AgentCommsOptions, CommsRoute } from "./contracts.ts";

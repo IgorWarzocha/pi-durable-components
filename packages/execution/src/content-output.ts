@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, MIT. See the consuming package's NOTICE.
 type ContentImage = {
 	image_url: string;
 	detail: "auto" | "low" | "high" | "original";

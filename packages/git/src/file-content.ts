@@ -1,5 +1,3 @@
-// Adapted from Howcode directory-git at 5c7a4e2b75c3682ce8aeb911f4dc425693507508.
-// Copyright (c) 2026 Igor Warzocha. MIT licensed, see package LICENSE.
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";

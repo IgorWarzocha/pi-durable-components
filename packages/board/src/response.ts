@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, MIT. See ../NOTICE.
 import type { JsonObject } from "@earendil-works/pi-durable";
 import { MAX_READ_BYTES } from "../../../internal/comms-paging.ts";
 import type { BoardAction, BoardParams } from "./contract.ts";

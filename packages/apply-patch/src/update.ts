@@ -1,4 +1,4 @@
-// Derived from Codex file_update.rs, text_file.rs, and seek_sequence.rs. See ../NOTICE.
+// Derived from Codex file_update.rs, text_file.rs, and seek_sequence.rs. See ../LICENSE.
 import { type Chunk, trimRust } from "./parser.ts";
 
 function normalize(text: string): string {

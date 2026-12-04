@@ -10,7 +10,7 @@ The adaptations retain Codex's callback frame boundaries, capture-generation
 isolation, Rubato streaming conversion, and Sonora echo, noise, and gain
 processing. Integration with this helper's CPAL devices, WebRTC track, IPC,
 and bridge mode remains local to this crate. The copied code is licensed under
-Apache-2.0. Its license and notice are in `vendor/openai-codex/`.
+Apache-2.0. Its license and attribution are in `vendor/openai-codex/LICENSE`.
 
 Sonora `0.2.0` and Rubato `5.0.1` are registry dependencies rather than
 vendored source. Both are pinned in `Cargo.toml` and `Cargo.lock`.

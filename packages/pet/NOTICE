@@ -1,7 +1,0 @@
-Pi Pet catalog and atlas format, image parsing, browser renderer, and bundled Clawa art adapted from Howaboua Agent Stuff (MIT), packages/pi-pet at e1730759db35bf454d0c86c34a80e63129dd929f. Copyright (c) 2026 Igor Warzocha.
-
-Clawa spritesheet SHA-256: 75205dbefd6b145d50bbf78c4443d2257199da922d93c420042c19823d27d720.
-
-Clawa companion documents and Pet authoring resources adapted from packages/pi-pet at 3327215cbf74dd8f304777ccf2b60b2a48dc0b6e. Hatch's Apache-2.0 license and modification notices are in authoring/hatch/.
-
-The Electron shell, attention preferences and Hyprland cursor adapter are adapted from the same revision (MIT).

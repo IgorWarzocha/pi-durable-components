@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion, MIT. See ../NOTICE.
 import { CodeModeHostProcess } from "./host-process.ts";
 import { type HostMessage, parseHostMessage } from "./host-protocol.ts";
 

@@ -1,4 +1,3 @@
-// Native JS integration contracts. VM protocol adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 interface NotebookSessionContext {
 	cwd: string;
 	sessionId: string;

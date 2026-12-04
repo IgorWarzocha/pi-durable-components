@@ -1,5 +1,3 @@
-// Adapted from pi-chatgpt-sites at 69f50cf70e8a7b05c2349be6227f521b6504f80e.
-// Copyright (c) 2026 pasky and Igor Warzocha. MIT licensed.
 // Modified for Durable-native registration and explicit execution capabilities.
 const ENDPOINT = "https://chatgpt.com/backend-api/wham/apps";
 const CONNECTOR_ID = "connector_20205bf7d4e99a89d7154bb849718324";

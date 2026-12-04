@@ -1,5 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
-
 import { AsyncLocalStorage } from "node:async_hooks";
 import { inspect } from "node:util";
 import { serialize } from "node:v8";

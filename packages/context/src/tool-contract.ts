@@ -1,5 +1,3 @@
-// Adapted from pi-codex-conversion, Copyright (c) 2026 Igor Warzocha, MIT.
-
 import type { JsonObject } from "@earendil-works/pi-durable";
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";

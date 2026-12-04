@@ -95,4 +95,4 @@ Voice-requested call completion waits for the connected browser to confirm that 
 
 Call `close(context)` before changing the component's target. Harness shutdown also cancels its background-owned service. Interrupted calls are reported as uncertain and never replayed after reopening storage. Start again explicitly. If process termination cannot be confirmed, ownership is retained and cleanup fails visibly.
 
-To rebuild a helper deliberately, run `npm run build:native` from the installed package with Rust and the platform's audio build dependencies. This builds only the current target. Native source, its lockfile and vendored notices are included. See `NOTICE` for source revisions and attribution.
+To rebuild a helper deliberately, run `npm run build:native` from the installed package with Rust and the platform's audio build dependencies. This builds only the current target. Native source, its lockfile and licenses are included.

@@ -1,4 +1,4 @@
-// Adapted from Pi's Google message conversion and tool schema preparation. See NOTICE.
+// Adapted from Pi's Google message conversion and tool schema preparation. See LICENSE.
 import {
 	declarationsEqual,
 	getInitialSystemMessage,

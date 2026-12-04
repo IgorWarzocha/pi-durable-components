@@ -1,5 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
-
 import type { CodemodeWasmModule } from "@earendil-works/pi-codemode";
 import type { JsReleaseResult } from "./data-state.ts";
 import type { PortableState } from "./portable-state.ts";

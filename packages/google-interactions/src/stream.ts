@@ -1,4 +1,4 @@
-// Adapted from Pi's Google Generative AI stream. See NOTICE.
+// Adapted from Pi's Google Generative AI stream. See LICENSE.
 import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,

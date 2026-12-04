@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { dirname } from "node:path";
 import type { CallExpression, Node, StringLiteral } from "tsrs/ast";
 import type { API } from "tsrs/async";

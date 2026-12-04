@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { types } from "node:util";
 
 const ERROR_NAMES = new Set([

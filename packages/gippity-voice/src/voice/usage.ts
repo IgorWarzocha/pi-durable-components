@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff's OpenAI realtime token accounting. See NOTICE.
 import type { Usage } from "@earendil-works/pi-ai";
 import type {
 	VoiceUsageEvent,

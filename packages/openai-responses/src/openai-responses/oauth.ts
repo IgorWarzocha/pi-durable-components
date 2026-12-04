@@ -1,4 +1,3 @@
-// Direct refresh adapted from pi-ai 1.0.2 auth/oauth/openai-chatgpt.js (MIT).
 import type { OAuthAuth } from "@earendil-works/pi-ai";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 

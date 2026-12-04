@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { type Pattern, parse } from "acorn";
 import type { QuickJS } from "quickjs-wasi";
 import { globMatcher } from "../../notebook/src/glob.ts";

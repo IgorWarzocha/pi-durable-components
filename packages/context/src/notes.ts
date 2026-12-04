@@ -1,5 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, Copyright (c) 2026 Igor Warzocha, MIT.
-
 import { createHash } from "node:crypto";
 import { defineTool, type Storage, type Tx } from "@earendil-works/pi-durable";
 import { Type } from "typebox";

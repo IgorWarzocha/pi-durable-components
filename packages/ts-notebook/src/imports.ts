@@ -1,5 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
-
 import { access } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { resolve } from "node:path";

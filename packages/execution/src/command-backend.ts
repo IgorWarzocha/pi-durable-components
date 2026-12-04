@@ -1,4 +1,3 @@
-// Direct process algorithms adapted from pi-codex-conversion custom-tool-runner.ts, MIT. See ../NOTICE.
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 

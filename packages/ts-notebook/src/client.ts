@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { randomUUID } from "node:crypto";
 import { parseExecSource } from "../../execution/src/exec-source.ts";
 import { NativeToolDispatch } from "./tool-dispatch.ts";

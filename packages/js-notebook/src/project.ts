@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { randomUUID } from "node:crypto";
 import { globMatcher } from "../../notebook/src/glob.ts";
 import { JsDataStorage } from "./data-storage.ts";

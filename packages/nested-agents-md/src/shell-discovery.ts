@@ -1,4 +1,3 @@
-// Discovery command heuristics adapted from pi-subdir-agents (MIT).
 import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, getOrThrow } from "@earendil-works/pi-durable/env";
 

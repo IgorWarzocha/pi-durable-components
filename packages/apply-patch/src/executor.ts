@@ -1,4 +1,4 @@
-// Derived from Codex lib.rs and pi-codex-conversion's executor.ts. See ../NOTICE.
+// Derived from OpenAI Codex. See ../LICENSE.
 import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, getOrThrow } from "@earendil-works/pi-durable/env";
 import { checkAbort, PatchFileMutations } from "./file-mutations.ts";

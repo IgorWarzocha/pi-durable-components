@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
 export const commandOutputFormatterSource = `(value, plain) => {
   const metadata = Object.fromEntries(Object.entries(value).filter(([key]) =>
     key !== "output" && key !== "chunk_id" && key !== "wall_time_seconds"

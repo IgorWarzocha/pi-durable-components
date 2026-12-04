@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 84bd5bce, MIT. See ../NOTICE.
 import { parentPort, workerData } from "node:worker_threads";
 import type { JSValueHandle, QuickJS as QuickJSInstance } from "quickjs-wasi";
 import { inspectJsBindings } from "./bindings.ts";

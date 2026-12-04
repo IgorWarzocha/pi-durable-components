@@ -28,8 +28,7 @@
 	"files": [
 		"dist",
 		"README.md",
-		"LICENSE",
-		"NOTICE"
+		"LICENSE"
 	],
 	"sideEffects": false,
 	"dependencies": {

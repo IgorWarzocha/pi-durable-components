@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff through e4aa5bb43c560b722829a5123b3f2e05d3d9a19d, MIT. See ../NOTICE.
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Node } from "tsrs/ast";

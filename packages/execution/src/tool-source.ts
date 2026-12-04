@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion tool-source.ts at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
 interface ToolYieldHint {
 	readonly name: string;
 	readonly yieldTimeMs?: number;

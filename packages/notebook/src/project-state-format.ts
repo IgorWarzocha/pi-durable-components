@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at b2006db9def12c373ae48e70044d30f7d6b7e34f, MIT. See ../NOTICE.
 import { createHash } from "node:crypto";
 import type { NotebookHook } from "./runtime-contract.ts";
 

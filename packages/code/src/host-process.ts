@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion, MIT. See ../NOTICE.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
 const MAX_FRAME_BYTES = 64 * 1024 * 1024;

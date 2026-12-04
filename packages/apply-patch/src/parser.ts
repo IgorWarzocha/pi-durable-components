@@ -1,5 +1,5 @@
 // TypeScript translation of OpenAI Codex's parser.rs and streaming_parser.rs.
-// Source revisions and license notices are recorded in ../NOTICE.
+// Source revisions and license notices are recorded in ../LICENSE.
 export type Chunk = {
 	context: string | undefined;
 	oldLines: string[];

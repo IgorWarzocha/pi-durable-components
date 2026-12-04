@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff's Gemini Interactions Google Search collector. See NOTICE.
 import { object } from "./media.ts";
 
 type Link = { url: string; label: string };

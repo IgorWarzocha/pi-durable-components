@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 import { randomUUID } from "node:crypto";
 import { types } from "node:util";
 import { deserialize, serialize } from "node:v8";

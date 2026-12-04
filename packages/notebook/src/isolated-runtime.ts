@@ -1,4 +1,3 @@
-// Adapted from pi-codex-conversion at 84bd5bce, MIT. See ../NOTICE.
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

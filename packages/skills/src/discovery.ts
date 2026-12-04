@@ -1,4 +1,3 @@
-// Adapted from pi-better-skills-tool at b2006db9. MIT, Copyright (c) 2026 Igor Warzocha.
 import { isWithin, relative, SkillFiles } from "./files.ts";
 import { parseSkillDocument, validateSkill } from "./skill-document.ts";
 

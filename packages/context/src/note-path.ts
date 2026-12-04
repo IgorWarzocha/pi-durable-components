@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, Copyright (c) 2026 Igor Warzocha, MIT.
 import { contextAgentName } from "./remote.ts";
 
 export function noteAddress(path: string) {

@@ -1,5 +1,3 @@
-// Adapted from pi-pulses/skills/pulses/SKILL.md at 12c4357b2c401fe9be8c6c82d2ae252c0f986937.
-// Copyright (c) 2026 Igor Warzocha. MIT. See NOTICE and LICENSE.
 export const pulseAuthoring = `Create pulses/<self-explanatory-name>/PULSE.md in the workspace shown by pulses({}). Use a lowercase kebab-case folder name. Preserve its AGENTS.md, existing journals and artifacts. Read applicable workspace and pulse-local instructions. Native cwd remains the workspace root; use the explicit pulse-home path for local files.
 
 Example PULSE.md:

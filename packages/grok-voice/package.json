@@ -32,8 +32,7 @@
 		"!src/audio/rust/target/**",
 		"scripts",
 		"README.md",
-		"LICENSE",
-		"NOTICE"
+		"LICENSE"
 	],
 	"sideEffects": false,
 	"dependencies": {

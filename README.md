@@ -134,5 +134,3 @@ Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without 
 Run `bun run check` to validate and build all packages, then `bun run pack` to write content-hashed archives under `dist/`. `dist/artifacts.json` records each package name, version, archive filename and full SHA-256. Consume the indexed filenames rather than selecting older archives by version alone.
 
 Source checking remains strict, including exact optional properties. The existing `skipLibCheck` setting still applies to dependency declarations, including those in Chord 1.8.0.
-
-Ported from [Howaboua Pi Stuff](https://github.com/IgorWarzocha/howaboua-pi-stuff). [Parity notes](docs/parity.md) record the supported behavior and remaining platform limits.

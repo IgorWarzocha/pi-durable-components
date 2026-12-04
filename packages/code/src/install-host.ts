@@ -1,4 +1,3 @@
-// Adapted from @howaboua/pi-codex-conversion, MIT. See ../NOTICE.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {

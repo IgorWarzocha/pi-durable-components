@@ -1,4 +1,3 @@
-// Adapted from pi-better-skills-tool at b2006db9. MIT, Copyright (c) 2026 Igor Warzocha.
 import { parse } from "yaml";
 
 const MAX_NAME_LENGTH = 64;

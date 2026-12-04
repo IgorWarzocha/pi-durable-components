@@ -1,4 +1,3 @@
-// Adapted from howaboua-pi-stuff at 84bd5bce, MIT. See ../NOTICE.
 export interface TsDiagnostic {
 	code: number;
 	message: string;

@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, MIT. See the consumer package's NOTICE.
 export const BROWSE_PAGE_LIMIT = 20;
 export const MAX_BROWSE_BYTES = 16_000;
 export const MAX_READ_BYTES = 28_000;

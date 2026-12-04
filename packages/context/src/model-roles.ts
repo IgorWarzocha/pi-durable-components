@@ -1,4 +1,3 @@
-// Adapted from Pi Stuff 1eb7fb0c, Copyright (c) 2026 Igor Warzocha, MIT.
 import type { Context } from "@earendil-works/chord/context";
 import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import {

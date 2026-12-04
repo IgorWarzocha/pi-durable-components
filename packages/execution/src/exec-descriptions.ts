@@ -1,4 +1,3 @@
-// Adapted from Agent Stuff bb12abc6, MIT. See the consuming package's NOTICE.
 const JS_CELL_DESCRIPTION =
 	"JavaScript computation/tool calls; source ONLY, NO JSON/fences";
 

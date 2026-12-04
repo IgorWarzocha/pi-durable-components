@@ -1,4 +1,3 @@
-// Public contracts from Agent Stuff bb12abc6, MIT. See the consumer package's NOTICE.
 import { Type } from "typebox";
 
 export const BOARD_ACTIONS = [

@@ -1,5 +1,3 @@
-// Adapted from pi-chatgpt-sites at e1730759db35bf454d0c86c34a80e63129dd929f.
-// Copyright (c) 2026 pasky and Igor Warzocha. MIT licensed.
 interface Operation {
 	tool: string;
 	topic: string;

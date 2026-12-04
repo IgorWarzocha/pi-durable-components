@@ -1,4 +1,3 @@
-// Adapted from pi-agent-comms, Copyright (c) 2026 Igor Warzocha, MIT.
 import type { Context } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import type {
