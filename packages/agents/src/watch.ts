@@ -102,7 +102,10 @@ export function createWatch(binding: () => AgentsBinding) {
 					throw new Error("Agent watch state is missing");
 				let revision = 0;
 				let wake: (() => void) | undefined;
-				const withdrawn = Promise.withResolvers<undefined>();
+				let withdraw: (() => void) | undefined;
+				const withdrawn = new Promise<undefined>((resolve) => {
+					withdraw = () => resolve(undefined);
+				});
 				const change = () => {
 					revision++;
 					wake?.();
@@ -126,8 +129,7 @@ export function createWatch(binding: () => AgentsBinding) {
 					fleet.start(async (call) => {
 						if (call.kind === "failed") throw call.error;
 						change();
-						if (call.value.watches[task.input.key] !== task.id)
-							withdrawn.resolve(undefined);
+						if (call.value.watches[task.input.key] !== task.id) withdraw?.();
 					});
 					// Stay in this invocation on idle/unrelated wakes. Returning an unchanged checkpoint is not progress.
 					while (true) {
@@ -169,7 +171,7 @@ export function createWatch(binding: () => AgentsBinding) {
 						try {
 							const settled = await Promise.race([
 								submission.wait(wait.context),
-								withdrawn.promise,
+								withdrawn,
 							]);
 							if (settled === undefined) {
 								await runtime.commit(() => completed, context);
