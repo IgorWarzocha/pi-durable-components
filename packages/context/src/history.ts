@@ -67,6 +67,7 @@ export function createHistoryTool(options: {
 						options.remote,
 						api.conversationId,
 						options.storage(),
+						api,
 						context,
 					)),
 				});
@@ -77,6 +78,7 @@ export function createHistoryTool(options: {
 				options.remote,
 				options.storage(),
 				api.conversationId,
+				api,
 				context,
 				args.agent === undefined ? {} : { agent: args.agent },
 			);
@@ -119,6 +121,7 @@ export function createHistoryTool(options: {
 						activeWindow,
 						caller: api.conversationId,
 						storage: options.storage(),
+						documents: api,
 						reader: options.conversation,
 						activeWindowFor,
 						familyTargets,

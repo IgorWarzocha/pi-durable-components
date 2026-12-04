@@ -5,6 +5,7 @@ import {
 	type ConversationId,
 	type ConversationRecord,
 	type Cursor,
+	type DocumentReader,
 	type EntryId,
 	type EntryRecord,
 	type Storage,
@@ -27,6 +28,7 @@ export type HistoryReader = (
 /** References only. The transcript remains solely in Durable's retained fork history. */
 async function* retainedBranches(
 	storage: Storage,
+	documents: DocumentReader,
 	caller: ConversationId,
 	target: ConversationId,
 	context: Context,
@@ -79,8 +81,8 @@ async function* retainedBranches(
 			)
 				continue;
 			if (
-				!(await canReadContextTarget(storage, caller, record.id, context)) ||
-				!(await canReadContextTarget(storage, target, record.id, context))
+				!(await canReadContextTarget(documents, caller, record.id, context)) ||
+				!(await canReadContextTarget(documents, target, record.id, context))
 			)
 				continue;
 			const after = inherited.get(record.id);
@@ -96,6 +98,7 @@ export async function* historyEntries(options: {
 	activeWindow: string;
 	caller: ConversationId;
 	storage: Storage;
+	documents: DocumentReader;
 	reader: HistoryReader;
 	activeWindowFor: (id: ConversationId) => Promise<string>;
 	archive: boolean;
@@ -107,6 +110,7 @@ export async function* historyEntries(options: {
 	const branches = archive
 		? retainedBranches(
 				options.storage,
+				options.documents,
 				options.caller,
 				conversation.id,
 				context,

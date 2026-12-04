@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Context } from "@earendil-works/chord/context";
-import type { ConversationId, Storage, Tx } from "@earendil-works/pi-durable";
-import { createSession, defineDoc } from "@earendil-works/pi-durable";
+import {
+	type ConversationId,
+	type DocumentReader,
+	defineDoc,
+	type Tx,
+} from "@earendil-works/pi-durable";
 
 const SHARED_GROUP = "shared";
 
@@ -32,12 +36,11 @@ export async function assignContextVisibility(
 
 /** Foreign Context reads require exact group equality; absent records mean legacy shared storage. */
 export async function canReadContextTarget(
-	storage: Storage,
+	reader: DocumentReader,
 	caller: ConversationId,
 	target: ConversationId,
 	context: Context,
 ): Promise<boolean> {
-	const reader = createSession(storage);
 	const [callerState, targetState] = await Promise.all([
 		reader.snapshot(ContextVisibility, caller, context),
 		reader.snapshot(ContextVisibility, target, context),

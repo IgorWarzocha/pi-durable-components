@@ -2,6 +2,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type {
 	ConversationId,
 	Cursor,
+	DocumentReader,
 	Storage,
 } from "@earendil-works/pi-durable";
 import { canReadContextTarget } from "../../../internal/context-visibility.ts";
@@ -40,6 +41,7 @@ export async function contextAgents(
 	remote: ContextRemoteCatalog | undefined,
 	storage: Storage,
 	caller: ConversationId,
+	documents: DocumentReader,
 	context: Context,
 	selection: { all?: boolean; agent?: string } = {},
 ): Promise<{
@@ -126,7 +128,7 @@ export async function contextAgents(
 		context.abortSignal?.throwIfAborted();
 		if (
 			agent.id === caller ||
-			(await canReadContextTarget(storage, caller, agent.id, context))
+			(await canReadContextTarget(documents, caller, agent.id, context))
 		)
 			visible.push(agent);
 		else if (!selection.all)
@@ -143,6 +145,7 @@ export async function remoteContextHelp(
 	remote: ContextRemoteCatalog | undefined,
 	caller: ConversationId,
 	storage: Storage,
+	documents: DocumentReader,
 	context: Context,
 ) {
 	if (!remote) return {};
@@ -150,6 +153,7 @@ export async function remoteContextHelp(
 		remote,
 		storage,
 		caller,
+		documents,
 		context,
 		{ all: true },
 	);

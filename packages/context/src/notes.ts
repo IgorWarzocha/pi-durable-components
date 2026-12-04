@@ -57,6 +57,7 @@ export function createNotesTool(options: {
 						options.remote,
 						api.conversationId,
 						options.storage(),
+						api,
 						context,
 					)),
 				});
@@ -76,6 +77,7 @@ export function createNotesTool(options: {
 				options.remote,
 				options.storage(),
 				api.conversationId,
+				api,
 				context,
 				{
 					all: !filter && (args.action === "list" || args.action === "search"),
