@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord/json";
+import { isJsonValue } from "@earendil-works/chord/json";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import { environmentArtifactStore } from "./browser/artifact-store.ts";
@@ -50,17 +50,6 @@ export function prepareBrowserInput(input: unknown): { command?: string } {
 	}
 	parseBrowserRequest(input);
 	return { command: JSON.stringify(input) };
-}
-
-function isJson(value: unknown): value is JsonValue {
-	return (
-		value === null ||
-		typeof value === "string" ||
-		typeof value === "boolean" ||
-		(typeof value === "number" && Number.isFinite(value)) ||
-		(Array.isArray(value) && value.every(isJson)) ||
-		(isRecordValue(value) && Object.values(value).every(isJson))
-	);
 }
 
 export interface BrowserToolOptions {
@@ -127,7 +116,7 @@ export function createBrowserTool(
 			// crossing Durable's strict JSON document boundary.
 			const text = JSON.stringify(result);
 			const details: unknown = JSON.parse(text);
-			if (!isJson(details))
+			if (!isJsonValue(details))
 				throw new Error("Browser returned a non-JSON result");
 			return {
 				output: [{ type: "text", text }],
