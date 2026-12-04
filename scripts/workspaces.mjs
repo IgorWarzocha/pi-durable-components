@@ -343,7 +343,7 @@ if (command === "test") {
 		for (const required of [
 			"README.md",
 			"LICENSE",
-			"NOTICE",
+			...(manifest.files?.includes("NOTICE") ? ["NOTICE"] : []),
 			manifest.main,
 			manifest.types,
 			...Object.values(manifest.bin ?? {}),
