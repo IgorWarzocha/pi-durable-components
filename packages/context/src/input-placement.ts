@@ -1,7 +1,12 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { TaskId } from "@earendil-works/pi-durable";
 import type { ComponentInputPlacement } from "@howaboua/pi-durable-components";
-import { type ContextHost, INPUT_TASK, type InputResult } from "./lifecycle.ts";
+import {
+	type ContextHost,
+	INPUT_TASK,
+	type InputResult,
+	inputRequestId,
+} from "./lifecycle.ts";
 
 /** Observe this component's native receipt, not its final answer or private checkpoint layout. */
 export async function waitForInputPlacement(
@@ -9,7 +14,7 @@ export async function waitForInputPlacement(
 	id: TaskId<InputResult>,
 	context: Context,
 ): Promise<ComponentInputPlacement> {
-	const requestId = `context:input:${id}`;
+	const requestId = inputRequestId(id);
 	let revision = 0;
 	let closing = false;
 	let wake: (() => void) | undefined;
@@ -43,13 +48,18 @@ export async function waitForInputPlacement(
 					"Context host closed before input placement was observed",
 				);
 			const before = revision;
-			const task = await host.harness.getTask(id, context);
-			if (!task || task.kind !== INPUT_TASK)
-				throw new Error("Input task does not belong to Context management");
-			const submission = await host.harness.commit(
-				(tx) => tx.submissionByRequest(task.conversationId, requestId),
-				context,
-			);
+			const { task, submission } = await host.harness.commit(async (tx) => {
+				const task = await tx.task(id);
+				if (!task || task.kind !== INPUT_TASK)
+					throw new Error("Input task does not belong to Context management");
+				return {
+					task,
+					submission: await tx.submissionByRequest(
+						task.conversationId,
+						requestId,
+					),
+				};
+			}, context);
 			if (submission)
 				return { status: "submitted", submissionId: submission.id };
 			if (

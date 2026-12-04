@@ -29,6 +29,7 @@ export const INPUT_TASK = "howaboua.context.input";
 export const ROLLOVER_TASK = "howaboua.context.rollover";
 export type ContextHost = { harness: Harness; storage: Storage };
 export type InputResult = SubmissionSettlement & { submission: SubmissionId };
+export const inputRequestId = (task: TaskId) => `context:input:${task}`;
 
 export const Admission = defineDoc<{
 	queue: TaskId[];

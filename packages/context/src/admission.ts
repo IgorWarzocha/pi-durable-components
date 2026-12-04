@@ -21,6 +21,7 @@ import {
 	foreignTasks,
 	INPUT_TASK,
 	type InputResult,
+	inputRequestId,
 	nativeIdle,
 	releaseAdmission,
 	until,
@@ -134,7 +135,7 @@ export function createInput(
 				let submission;
 				try {
 					submission = await conv.submit(
-						{ ...task.input, requestId: `context:input:${task.id}` },
+						{ ...task.input, requestId: inputRequestId(task.id) },
 						context,
 					);
 				} catch (error) {
@@ -290,7 +291,7 @@ export function createInput(
 			const binding = host();
 			const conv = await conversation(binding, task.conversationId, context);
 			const original = await conv.commit(
-				(tx) => tx.submissionByRequest(conv.id, `context:input:${task.id}`),
+				(tx) => tx.submissionByRequest(conv.id, inputRequestId(task.id)),
 				context,
 			);
 			const submission =
