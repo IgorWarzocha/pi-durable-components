@@ -57,11 +57,11 @@ Call `agents` with `{}` for the current profiles and action arguments. For examp
 }
 ```
 
-`spawn` and `assign` return after dispatch by default. Set `blocking: true` to await the reply. A spawn profile's explicit setting overrides the call. An asynchronous call returns a stable conversation `target`, worker `name`, and durable `dispatch` and `reporter` task IDs. Completion arrives as an attributed user-input submission. Use `assign` for another task and `send` for a message without waiting or adding monitoring.
+`spawn` returns after dispatch by default. Set `blocking: true` to await the reply. A spawn profile's explicit setting overrides the call. An asynchronous call returns a stable conversation `target`, worker `name`, and durable `dispatch` and `reporter` task IDs. Completion arrives as an attributed user-input submission.
 
-`send` also accepts a `task` instead of a `message`. Use `wait: true` to return the task's result in the tool call. Otherwise, completion arrives automatically. This form uses the same durable dispatch as `assign`. Use `watch` with `enabled: true` to subscribe to future replies and `enabled: false` to remove the subscription. The `unwatch` action still works.
+Use `send` with `task` to delegate to an existing worker. Set `wait: true` to return the result in the tool call; otherwise completion arrives automatically. Use `message` instead for an ordinary message without new monitoring. Use `watch` with `enabled: true` to subscribe to future replies and `enabled: false` to remove the subscription.
 
-To enable `board_thread_id` on spawn, pass the Board component as `createAgents({ profiles, board })` and install, select and bind both extensions. Admission validates the thread before creating the worker and adds a `board read_thread` reference to its task. Without that explicit integration, a thread handoff fails before admitting work. Ordinary delegation does not need Board.
+To enable `board_thread_id` on spawn, pass the Board component as `createAgents({ profiles, board })` and install, select and bind both extensions. Admission validates the full ID or unambiguous prefix before creating the worker and adds a `board({action:"read", thread})` reference to its task. Without that explicit integration, a thread handoff fails before admitting work. Ordinary delegation does not need Board.
 
 `list` and `find` discover workers created by this component in the current Harness. Names are unique within that Harness. Numeric names are reserved for conversation IDs. An exact conversation ID can also address a host-created conversation, including a controller. Delegating to or watching yourself is rejected.
 
@@ -83,7 +83,7 @@ Use `board attach` and `board detach` with native conversation IDs instead of th
 
 ## Cancellation and recovery
 
-Cancelling a blocking controller turn detaches its waiter. The admitted worker task continues and reports its eventual result. An ordinary controller abort leaves background workers, reporters, and explicit watches alive. To stop the owned background subtree, the host calls `root.abort(context, { background: true })`. `unwatch` removes only the subscription, not the worker's task.
+Cancelling a blocking controller turn detaches its waiter. The admitted worker task continues and reports its eventual result. An ordinary controller abort leaves background workers, reporters, and explicit watches alive. To stop the owned background subtree, the host calls `root.abort(context, { background: true })`. Disabling a watch removes only the subscription, not the worker's task.
 
 On reopen, use the same persisted storage with a fresh component and reinstalled profile definitions. Bind the reopened Harness and its storage before calling `harness.resume()` or admitting submissions. Stable request IDs deduplicate worker inputs, sends, and completion submissions. Reopening does not replay a new worker side effect or create another conversation for the same tool call.
 

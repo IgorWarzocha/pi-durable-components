@@ -84,11 +84,7 @@ async function fixture(storage: Storage = new MemoryStorage(), hold = gate()) {
 				return fauxAssistantMessage(
 					[
 						{ type: "text", text: "INTERMEDIATE tool message" },
-						fauxToolCall(
-							"agents",
-							{ action: "help" },
-							{ id: `help-${++call}` },
-						),
+						fauxToolCall("agents", {}, { id: `help-${++call}` }),
 					],
 					{ stopReason: "toolUse" },
 				);
@@ -242,7 +238,11 @@ test("a reopened watch reports only the settled input answer, not an intermediat
 			message: "hold tool round",
 		});
 		await f.hold.begun;
-		await invoke(f.root, { action: "watch", target: receipt.name });
+		await invoke(f.root, {
+			action: "watch",
+			target: receipt.name,
+			enabled: true,
+		});
 		const id = (await f.harness.snapshot(Fleet, context))?.watches[
 			`${f.root.id}:${receipt.target}`
 		];
@@ -258,7 +258,11 @@ test("a reopened watch reports only the settled input answer, not an intermediat
 		assert.equal(await delivered, "reported");
 		await f.root.waitForIdle(context);
 		// Stop and join the watcher, including any already-durable report phase, before counting reports.
-		await invoke(f.root, { action: "unwatch", target: receipt.name });
+		await invoke(f.root, {
+			action: "watch",
+			target: receipt.name,
+			enabled: false,
+		});
 		const watch = await f.harness.waitForTask(id, context);
 		await f.root.waitForIdle(context);
 		const reports = await reportEntries(f.root);
@@ -363,7 +367,7 @@ test("reopen resumes the blocking tool and child without duplicate children, tas
 	}
 });
 
-test("explicit watches survive reopen, dedupe delegation reports, and unwatch stops an in-flight watch", {
+test("explicit watches survive reopen, dedupe delegation reports, and can be disabled in flight", {
 	timeout: 15_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "durable-agents-watch-"));
@@ -379,17 +383,20 @@ test("explicit watches survive reopen, dedupe delegation reports, and unwatch st
 		});
 		const initial = await latestDelegation(f.harness);
 		await f.harness.waitForTask(initial.reporter, context);
-		await invoke(f.root, { action: "watch", target: initial.name });
+		await invoke(f.root, {
+			action: "watch",
+			target: initial.name,
+			enabled: true,
+		});
 		const fleet = await f.harness.snapshot(Fleet, context);
 		const watchId = fleet?.watches[`${f.root.id}:${initial.target}`];
 		assert.ok(watchId);
 		await f.harness.close(context);
 		f = await fixture(await openNodeSqliteStorage(path));
 		await invoke(f.root, {
-			action: "assign",
+			action: "send",
 			target: initial.name,
-			message: "second",
-			blocking: false,
+			task: "second",
 		});
 		const second = await latestDelegation(f.harness);
 		await f.harness.waitForTask(second.reporter, context);
@@ -402,7 +409,11 @@ test("explicit watches survive reopen, dedupe delegation reports, and unwatch st
 			message: "hold",
 		});
 		await f.hold.begun;
-		await invoke(f.root, { action: "unwatch", target: initial.name });
+		await invoke(f.root, {
+			action: "watch",
+			target: initial.name,
+			enabled: false,
+		});
 		await f.harness.waitForTask(watchId, context);
 		assert.deepEqual((await f.harness.snapshot(Fleet, context))?.watches, {});
 		f.hold.release();
@@ -479,7 +490,11 @@ test("background-inclusive abort owns workers, reporters and watches", {
 		});
 		await f.hold.begun;
 		const receipt = await latestDelegation(f.harness);
-		await invoke(f.root, { action: "watch", target: receipt.name });
+		await invoke(f.root, {
+			action: "watch",
+			target: receipt.name,
+			enabled: true,
+		});
 		const watchId = (await f.harness.snapshot(Fleet, context))?.watches[
 			`${f.root.id}:${receipt.target}`
 		];

@@ -18,11 +18,7 @@ export type { GitHubWatchNotice } from "./watches.ts";
 const Parameters = Type.Object(
 	{
 		action: Type.Optional(
-			Type.Union([
-				Type.Literal("watch"),
-				Type.Literal("status"),
-				Type.Literal("cancel"),
-			]),
+			Type.Enum(["watch", "status", "cancel"], { type: "string" }),
 		),
 		thread: Type.Optional(Type.String()),
 	},
@@ -30,7 +26,7 @@ const Parameters = Type.Object(
 );
 
 const usage =
-	"watch { thread }, status, cancel { thread? }. Supply a GitHub issue, PR or Actions run URL, owner/repo#123, or an issue/PR number in the current repo. Omit thread to cancel all. Reports arrive automatically. Failed checks pause; watch again to resume.";
+	"Actions: watch, status, cancel. thread: issue/PR or Actions run URL, owner/repo#123, or issue/PR number in current repo. cancel without thread cancels all. Automatic updates: PR head changes, others' feedback, unresolved review threads, run completion. First PR check can take several minutes. Fetch bodies and logs separately. No polling or gh run watch needed. Stops on PR close, run completion or session exit. Check failure pauses; watch again to resume.";
 const result = (text: string) => ({
 	output: [{ type: "text" as const, text }],
 });
@@ -94,7 +90,7 @@ export function createGitHubWatch(
 	const registration = defineTool({
 		name: "github_watch",
 		description:
-			"Watch GitHub feedback, commits or Actions completion in this conversation",
+			"Watch GitHub feedback, PR commits or Actions completion in this session",
 		parameters: Parameters,
 		replay: "unsafe",
 		execute: async (args, api, context) => {

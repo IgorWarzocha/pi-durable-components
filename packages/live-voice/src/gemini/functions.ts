@@ -25,7 +25,7 @@ export function functionDeclarations(tools: readonly VoiceFunction[]) {
 		{
 			name: "end_the_call",
 			description:
-				"Hang up when the caller clearly wants to end the call. Call before saying goodbye.",
+				"Request hang-up only when the caller clearly wants to end the voice call. Call this before saying the brief goodbye.",
 			parametersJsonSchema: {
 				type: "object",
 				properties: {},

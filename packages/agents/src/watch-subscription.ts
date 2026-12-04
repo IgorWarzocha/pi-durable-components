@@ -16,14 +16,14 @@ const background = {
 	background: true,
 } as const;
 export async function updateSubscription(
-	args: Extract<Request, { action: "watch" | "unwatch" }>,
+	args: Extract<Request, { action: "watch" }>,
 	api: ToolExecutionApi,
 	context: Context,
 	Watch: ReturnType<typeof createWatch>,
 	binding: () => AgentsBinding,
 	monitor: ReturnType<typeof createQuestionMonitor> | undefined,
 ) {
-	const enable = args.action === "watch" && args.enabled !== false;
+	const enable = args.enabled;
 	const change = await api.commit(async (tx) => {
 		const fleet = await tx.doc(Fleet);
 		const old = fleet.changes[String(api.taskId)];
@@ -65,8 +65,6 @@ export async function updateSubscription(
 	}, context);
 	return response({
 		target: String(change.target),
-		...(args.action === "unwatch"
-			? { unwatched: change.watched }
-			: { watched: enable && change.watched }),
+		watched: enable && change.watched,
 	});
 }

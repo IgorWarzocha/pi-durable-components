@@ -9,12 +9,12 @@ import {
 	defineTool,
 	type Harness,
 } from "@earendil-works/pi-durable";
-import { Check } from "typebox/value";
 import {
 	type AskReply,
 	type AskRequest,
 	normalizeRequest,
 	parameters,
+	prepareAskArguments,
 	summarize,
 } from "./contracts.ts";
 import { createPeerExchange } from "./peer.ts";
@@ -36,9 +36,10 @@ export type AskPresentation = {
 };
 
 const help = [
-	'ask({prompts:[{title,body?,multiple?,choices?:[{label,description?}]}], delivery?:"wait"|"steer", handoff?:boolean})',
-	"Wait by default; steer only if reversible work can continue. Handoff requires wait; specify the action and how to confirm it.",
-	"Use one prompt per independently decidable review item. No choices means free text. Blank Other/rephrase asks for a clearer question.",
+	'ask({prompts:[{title,body?,multiple?,choices?:[{label,description?}]}],delivery?:"wait"|"steer",handoff?:boolean})',
+	"wait default; steer only while reversible work can continue. Handoff requires wait; state action+completion signal",
+	"Each review finding MUST go directly into a prompt with disposition choices",
+	"Auto Other/rephrase; no choices=free text; blank Other/rephrase→rephrase/follow up",
 ].join("\n");
 const text = (value: string) => ({
 	output: [{ type: "text" as const, text: value }],
@@ -60,13 +61,12 @@ export function createAsk(presentation: AskPresentation) {
 	}
 	const registration = defineTool({
 		name: "ask",
-		description: "Request user input or action",
+		description: "Request user input or action. Empty call shows usage.",
 		parameters,
+		prepareArguments: prepareAskArguments,
 		replay: "unsafe",
 		executionMode: "sequential",
 		execute: async (args, api, context) => {
-			if (!Check(parameters, args))
-				throw new Error("Invalid arguments. Call ask({}) for usage.");
 			if (!Object.keys(args).length) return text(help);
 			const id = api.conversationId;
 			const request = normalizeRequest(`ask-${api.taskId}`, args);
@@ -92,7 +92,9 @@ export function createAsk(presentation: AskPresentation) {
 			}, context);
 			if (!waiting)
 				return {
-					...text("Question queued. The reply arrives as steering."),
+					...text(
+						"Question queued. Continue working. Reply arrives as steering.",
+					),
 					details: { kind: "prompt", pending: true, id: request.id },
 				};
 			try {

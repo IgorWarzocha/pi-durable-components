@@ -1,11 +1,11 @@
-import { type BrowserOperation, OPERATION_ORDER } from "./operation.ts";
+import { BROWSER_ACTIONS, type BrowserOperation } from "./operation.ts";
 import { isRecordValue, parseActionRequest } from "./parse-operation.ts";
 
 export type BrowserRequest =
 	| { help: true }
 	| { operations: BrowserOperation[]; host?: string | undefined };
 
-const BATCH_FIELDS = new Set(["host", "response_length", ...OPERATION_ORDER]);
+const BATCH_FIELDS = new Set(["host", "response_length", ...BROWSER_ACTIONS]);
 
 function requestHost(value: unknown): string | undefined {
 	if (value === undefined) return undefined;
@@ -20,12 +20,11 @@ export function parseBrowserRequest(input: unknown): BrowserRequest {
 	let value = input;
 	if (typeof input === "string") {
 		const text = input.trim();
-		if (text === "help") return { help: true };
 		try {
 			value = JSON.parse(text);
 		} catch (error) {
 			throw new Error(
-				`input must be "help" or valid JSON: ${
+				`input must be valid JSON: ${
 					error instanceof Error ? error.message : String(error)
 				}`,
 			);
@@ -39,9 +38,7 @@ export function parseBrowserRequest(input: unknown): BrowserRequest {
 		const host = requestHost(value["host"]);
 		const { host: _host, ...actionValue } = value;
 		const operation = parseActionRequest(actionValue);
-		return operation.action === "help"
-			? { help: true }
-			: { operations: [operation], ...(host ? { host } : {}) };
+		return { operations: [operation], ...(host ? { host } : {}) };
 	}
 	const unknown = Object.keys(value).filter((key) => !BATCH_FIELDS.has(key));
 	if (unknown.length > 0) {
@@ -50,7 +47,7 @@ export function parseBrowserRequest(input: unknown): BrowserRequest {
 	const host = requestHost(value["host"]);
 	const responseLength = value["response_length"] ?? "medium";
 	const operations: BrowserOperation[] = [];
-	for (const action of OPERATION_ORDER) {
+	for (const action of BROWSER_ACTIONS) {
 		const items = value[action];
 		if (items === undefined) continue;
 		if (!Array.isArray(items) || items.length === 0) {
@@ -72,22 +69,18 @@ export function parseBrowserRequest(input: unknown): BrowserRequest {
 					`${action}[${index}] has top-level field(s): ${reserved.join(", ")}`,
 				);
 			}
-			const parsed = parseActionRequest({
-				action,
-				...item,
-				...(action === "open" || action === "find"
-					? { response_length: responseLength }
-					: {}),
-			});
-			if (parsed.action === "help") {
-				throw new Error("help is not a batch operation");
-			}
-			operations.push(parsed);
+			operations.push(
+				parseActionRequest({
+					action,
+					...item,
+					...(readsPage ? { response_length: responseLength } : {}),
+				}),
+			);
 		}
 	}
 	if (operations.length === 0) {
 		throw new Error(
-			`provide at least one operation: ${OPERATION_ORDER.join(", ")}`,
+			`provide at least one operation: ${BROWSER_ACTIONS.join(", ")}`,
 		);
 	}
 	return { operations, ...(host ? { host } : {}) };

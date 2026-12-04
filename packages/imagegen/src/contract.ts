@@ -6,6 +6,8 @@ export const IMAGE_GENERATION_UNSUPPORTED_MESSAGE =
 	"imagegen requires an image-capable OpenAI Codex-compatible Responses provider";
 export const IMAGE_MODEL = "gpt-image-2.5";
 export const MAX_EDIT_IMAGES = 5;
+const SELECTOR_GUIDANCE =
+	"Stateless: omit selectors to generate. For edits, supply either local paths or a recent image count";
 
 export const IMAGE_GENERATION_PARAMETERS = Type.Object(
 	{
@@ -38,23 +40,17 @@ export const IMAGE_GENERATION_PARAMETERS = Type.Object(
 			]),
 		),
 	},
-	{ additionalProperties: false },
+	{ additionalProperties: false, description: SELECTOR_GUIDANCE },
 );
 
 export const openAIParameters = Type.Object(
 	{
 		...IMAGE_GENERATION_PARAMETERS.properties,
 		output_format: Type.Optional(
-			Type.Union(
-				[
-					Type.Literal("png"),
-					Type.Literal("jpeg"),
-					Type.Literal("webp"),
-					Type.Literal("gif"),
-					Type.Literal("svg"),
-				],
-				{ description: "GIF/SVG generation only" },
-			),
+			Type.Enum(["png", "jpeg", "webp", "gif", "svg"], {
+				type: "string",
+				description: "GIF/SVG generation only",
+			}),
 		),
 		size: Type.Optional(
 			Type.String({ description: "auto or WIDTHxHEIGHT, multiples of 16" }),
@@ -67,11 +63,14 @@ export const openAIParameters = Type.Object(
 						Type.Integer({ minimum: 20, maximum: 2000, multipleOf: 10 }),
 					),
 				},
-				{ additionalProperties: false },
+				{
+					additionalProperties: false,
+					description: "Animated GIF; omit controls for API defaults",
+				},
 			),
 		),
 	},
-	{ additionalProperties: false },
+	{ additionalProperties: false, description: SELECTOR_GUIDANCE },
 );
 export type OutputFormat = "png" | "jpeg" | "webp" | "gif" | "svg";
 export interface ImagegenApiSettings {

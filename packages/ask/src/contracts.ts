@@ -1,29 +1,46 @@
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 
-const Choice = Type.Object(
-	{ label: Type.String(), description: Type.Optional(Type.String()) },
-	{ additionalProperties: false },
-);
-const Prompt = Type.Object(
-	{
-		title: Type.String(),
-		body: Type.Optional(Type.String()),
-		multiple: Type.Optional(Type.Boolean()),
-		choices: Type.Optional(Type.Array(Choice)),
-	},
-	{ additionalProperties: false },
-);
-export const parameters = Type.Object(
-	{
-		prompts: Type.Optional(Type.Array(Prompt, { minItems: 1 })),
-		delivery: Type.Optional(
-			Type.Union([Type.Literal("wait"), Type.Literal("steer")]),
-		),
-		handoff: Type.Optional(Type.Boolean()),
-	},
-	{ additionalProperties: false },
-);
+const Choice = Type.Object({
+	label: Type.String(),
+	description: Type.Optional(Type.String()),
+});
+const Prompt = Type.Object({
+	title: Type.String(),
+	body: Type.Optional(Type.String()),
+	multiple: Type.Optional(Type.Boolean()),
+	choices: Type.Optional(Type.Array(Choice)),
+});
+export const parameters = Type.Object({
+	handoff: Type.Optional(Type.Boolean()),
+	prompts: Type.Optional(Type.Array(Prompt)),
+	delivery: Type.Optional(Type.Enum(["wait", "steer"], { type: "string" })),
+});
+
+function checkFields(input: object, fields: object, path = "") {
+	const unknown = Object.keys(input).find(
+		(name) => !Object.hasOwn(fields, name),
+	);
+	if (unknown !== undefined)
+		throw new Error(
+			`Unknown field ${path}${unknown}. Valid: ${Object.keys(fields).join(", ")}. Call ask({}) for usage.`,
+		);
+}
+
+export function prepareAskArguments(value: unknown): Static<typeof parameters> {
+	const input = value === undefined ? {} : value;
+	if (!Check(parameters, input))
+		throw new Error("Invalid arguments. Call ask({}) for usage.");
+	checkFields(input, parameters.properties);
+	input.prompts?.forEach((prompt, i) => {
+		checkFields(prompt, Prompt.properties, `prompts[${i}].`);
+		prompt.choices?.forEach((choice, j) =>
+			checkFields(choice, Choice.properties, `prompts[${i}].choices[${j}].`),
+		);
+	});
+	return input;
+}
+
 const Answer = Type.Object(
 	{
 		selections: Type.Optional(Type.Array(Type.String())),

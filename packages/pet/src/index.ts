@@ -46,10 +46,16 @@ const parameters = Type.Object({
 		Type.String({
 			minLength: 1,
 			maxLength: 64,
-			description: 'Reaction name or "list"',
+			description: 'Reaction name, or "list" to return available names',
 		}),
 	),
-	note: Type.Optional(Type.String({ minLength: 1, maxLength: 280 })),
+	note: Type.Optional(
+		Type.String({
+			minLength: 1,
+			maxLength: 280,
+			description: "Short visible context",
+		}),
+	),
 });
 const text = (value: string) => ({
 	output: [{ type: "text" as const, text: value }],
@@ -140,7 +146,7 @@ export function createPet() {
 
 	const tool = defineTool({
 		name: "pet_show",
-		description: "Show a reaction on the connected pet",
+		description: "Show a named reaction on the connected Pi Pet",
 		parameters,
 		replay: "unsafe",
 		executionMode: "sequential",
@@ -160,8 +166,12 @@ export function createPet() {
 				const aliases = Object.entries(catalog.aliases)
 					.sort()
 					.map(([alias, target]) => `${alias}=${target}`);
+				const usage =
+					action === undefined
+						? 'pet_show({ action: "<reaction>", note?: "<short context>" })\n'
+						: "";
 				return text(
-					`${catalog.displayName} actions: ${names.join(", ")}${aliases.length ? "\nAliases: " + aliases.join(", ") : ""}`,
+					`${usage}${catalog.displayName} actions: ${names.join(", ")}${aliases.length ? "\nAliases: " + aliases.join(", ") : ""}`,
 				);
 			}
 			if (!selected)
@@ -174,7 +184,7 @@ export function createPet() {
 				: selected.catalog.aliases[requested];
 			if (!resolved)
 				throw new Error(
-					`Unknown reaction ${requested}. Use pet_show({action:"list"}) for names.`,
+					`Unknown pet action ${requested}. Call pet_show({}) for available reactions, then retry.`,
 				);
 			const state = selected.setAction(resolved, parseNote(note));
 			return {

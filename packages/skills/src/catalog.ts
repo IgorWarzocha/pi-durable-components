@@ -15,7 +15,7 @@ const READ_HELP =
 	"Reference-only selectors skip first skill body. Both: read skill; read other/references/topic";
 
 type SkillRequest =
-	| { action: "help" }
+	| { action: "discover" }
 	| { action: "list"; categories: string[] }
 	| { action: "read"; name: string; selectors: string[] };
 
@@ -47,8 +47,8 @@ export function parseRequest(input: unknown): SkillsRequest {
 function parseCommand(input: string): SkillRequest {
 	const parts = input.trim().split(/\s+/).filter(Boolean);
 	const [action, ...arguments_] = parts;
-	if (!action || (action === "help" && arguments_.length === 0)) {
-		return { action: "help" };
+	if (!action) {
+		return { action: "discover" };
 	}
 	if (action === "list") {
 		return { action: "list", categories: [...new Set(arguments_)] };
@@ -66,14 +66,14 @@ function parseCommand(input: string): SkillRequest {
 		);
 	}
 	throw new Error(
-		'Expected "help", "list", "list <category>...", or "read <exact-skill-name> [skill-or-reference...]"',
+		'Expected "list [category...]" or "read <exact-skill-name> [skill-or-reference...]". Omit the command to see the catalog and usage.',
 	);
 }
 
 function formatCommand(commands: SkillRequest[]): string {
 	return commands
 		.map((group) =>
-			group.action === "help"
+			group.action === "discover"
 				? ""
 				: group.action === "list"
 					? ["list", ...group.categories].join(" ")
@@ -208,7 +208,7 @@ export async function runSkillsResult(
 			);
 		} else {
 			result.output +=
-				command.action === "help"
+				command.action === "discover"
 					? `list [category...] | read <skill> [skill-or-reference...]\nJS: tools.skills("read <skill>")\nSeparate full commands with semicolons. ${READ_HELP}\n\n${formatSkillList(skills)}`
 					: `${READ_HELP}\n\n${formatSkillList(skills, command.categories)}`;
 		}

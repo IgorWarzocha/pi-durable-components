@@ -92,7 +92,9 @@ async function admitWork(
 			? options.profiles[args.agent_type]
 			: undefined;
 		if (profile === undefined)
-			throw new Error(`Unknown agent_type ${args.agent_type}; call help`);
+			throw new Error(
+				`Unknown agent_type ${args.agent_type}; call agents({}) to list profiles`,
+			);
 		if (!args.label.trim()) throw new Error("label must not be blank");
 		blocking = profile.blocking ?? blocking;
 		name = allocateName(
@@ -218,11 +220,7 @@ export async function delegate(
 		context,
 	);
 	const admitted = {
-		[args.action === "spawn"
-			? "spawned"
-			: args.action === "send"
-				? "delegated"
-				: "assigned"]: true,
+		[args.action === "spawn" ? "spawned" : "delegated"]: true,
 		name: receipt.name,
 		dispatch: receipt.dispatch,
 		reporter: receipt.reporter,

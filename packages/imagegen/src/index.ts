@@ -24,7 +24,7 @@ export type { ImagegenOutput } from "./output.ts";
 export function createImageGenerationTool(options: ImageGenerationToolOptions) {
 	return defineTool({
 		name: IMAGE_GENERATION_TOOL_NAME,
-		description: "Generate/edit images; omit selectors to generate",
+		description: "Generate or edit images",
 		parameters:
 			options.access === "openai"
 				? openAIParameters

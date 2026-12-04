@@ -8,7 +8,6 @@ import {
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
-import { Check } from "typebox/value";
 import {
 	EXEC_DESCRIPTION,
 	ISOLATED_EXEC_GUIDANCE,
@@ -32,7 +31,12 @@ import {
 } from "../../execution/src/shell.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
-import { canExecuteNotebookControlInsideExec } from "../../notebook/src/control-contract.ts";
+import {
+	canExecuteNotebookControlInsideExec,
+	NOTEBOOK_PARAMETERS,
+	prepareNotebookArguments,
+	readNotebookAction,
+} from "../../notebook/src/control-contract.ts";
 import {
 	notebookCellTaskId,
 	observeNotebookCell,
@@ -44,7 +48,6 @@ import {
 import {
 	NOTEBOOK_ACTION_PARAMETERS,
 	NOTEBOOK_HELP,
-	NOTEBOOK_PARAMETERS,
 	parseNotebookRequest,
 } from "./notebook-control.ts";
 
@@ -219,18 +222,10 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 			details: Type.Record(Type.String(), Type.Unknown()),
 		}),
 		replay: "unsafe",
-		prepareArguments(value) {
-			if (value && typeof value === "object" && "action" in value)
-				return { input: JSON.stringify(parseNotebookRequest(value)) };
-			if (value === undefined || value === null) return {};
-			if (!Check(NOTEBOOK_PARAMETERS, value))
-				throw new Error(
-					"notebook requires input: help or a JSON action object",
-				);
-			return value;
-		},
+		prepareArguments: prepareNotebookArguments,
 		async execute(args, api, context) {
-			if (args.input === undefined || args.input === "help")
+			const value = readNotebookAction(args.input);
+			if (value === undefined)
 				return {
 					output: [{ type: "text" as const, text: NOTEBOOK_HELP }],
 					details: { action: "help" },
@@ -239,14 +234,6 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 						details: { action: "help" },
 					},
 				};
-			let value: unknown;
-			try {
-				value = JSON.parse(args.input);
-			} catch (error) {
-				throw new Error("notebook input must be help or a JSON action object", {
-					cause: error,
-				});
-			}
 			const request = parseNotebookRequest(value);
 			const owner = await api.snapshot(InvocationDoc, api.taskId, context);
 			if (

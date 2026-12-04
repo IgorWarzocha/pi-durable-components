@@ -50,9 +50,9 @@ export const WEB_SEARCH_PARAMETERS = Type.Object(
 		),
 		response_length: Type.Optional(
 			Type.Union([
-				Type.Literal("short"),
-				Type.Literal("medium"),
-				Type.Literal("long"),
+				Type.Literal("short", { type: "string" }),
+				Type.Literal("medium", { type: "string" }),
+				Type.Literal("long", { type: "string" }),
 			]),
 		),
 		settings: Type.Optional(
@@ -60,9 +60,9 @@ export const WEB_SEARCH_PARAMETERS = Type.Object(
 				{
 					search_context_size: Type.Optional(
 						Type.Union([
-							Type.Literal("low"),
-							Type.Literal("medium"),
-							Type.Literal("high"),
+							Type.Literal("low", { type: "string" }),
+							Type.Literal("medium", { type: "string" }),
+							Type.Literal("high", { type: "string" }),
 						]),
 					),
 				},

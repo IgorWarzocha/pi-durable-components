@@ -32,9 +32,9 @@ export function createAgents(options: AgentsOptions) {
 	const monitor = options.extensionMessages ? QuestionMonitor : undefined;
 	const registration = defineTool({
 		name: "agents",
-		description:
-			"Delegate to persistent agents; first read {} alone for action fields",
+		description: "Delegate to persistent agents; {} lists action fields",
 		parameters: AgentsParameters,
+		prepareArguments: parseAgentsRequest,
 		replay: "safe",
 		executionMode: "parallel",
 		// Delegation results retain full replies.
@@ -46,7 +46,6 @@ export function createAgents(options: AgentsOptions) {
 			const args = parseAgentsRequest(input);
 			switch (args.action) {
 				case undefined:
-				case "help":
 					return help(options);
 				case "list":
 				case "find":
@@ -60,7 +59,6 @@ export function createAgents(options: AgentsOptions) {
 						options.extensionMessages,
 					);
 				case "watch":
-				case "unwatch":
 					return updateSubscription(
 						args,
 						api,
@@ -74,7 +72,6 @@ export function createAgents(options: AgentsOptions) {
 						? delegate(args, api, context, options, monitor)
 						: send(args, api, context);
 				case "spawn":
-				case "assign":
 					return delegate(args, api, context, options, monitor);
 			}
 			throw new Error("Invalid agents request; call agents with {} for help");

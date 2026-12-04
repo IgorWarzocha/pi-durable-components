@@ -86,7 +86,14 @@ export function createSkillsTool(options: SkillsOptions = {}) {
 	return {
 		...tool,
 		executionHints: {
+			discovery: "help" as const,
 			usage: "tools.skills() // discover skills and calling syntax",
+			inputSchema: {
+				anyOf: [
+					{ type: "string" },
+					{ type: "object", properties: {}, additionalProperties: false },
+				],
+			},
 		},
 	};
 }

@@ -7,6 +7,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import { defineExtension } from "@earendil-works/pi-durable";
 import { consolidate } from "./consolidation.ts";
+import { normalizeThreadReference } from "./contract.ts";
 import {
 	designateResident,
 	enrol,
@@ -19,7 +20,12 @@ import {
 } from "./host-family.ts";
 import { boardScope } from "./membership.ts";
 import { createBoardNoticeHooks } from "./notice-hooks.ts";
-import { BoardCatalog, BoardIndex, findRoot } from "./store-model.ts";
+import {
+	BoardCatalog,
+	BoardIndex,
+	findRoot,
+	resolveRoot,
+} from "./store-model.ts";
 import {
 	type BoardSummaryOptions,
 	createSummaryTask,
@@ -156,18 +162,15 @@ export function createBoard(
 			callerConversationId: ConversationId,
 			threadId: string,
 		): Promise<string> {
-			const thread = threadId.toLowerCase();
-			if (
-				!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(
-					thread,
-				)
-			)
-				throw new Error("board_thread_id must be a UUID");
+			const reference = normalizeThreadReference(threadId);
 			const scope = await boardScope(tx, callerConversationId, "");
 			const catalog = await tx.doc(BoardCatalog);
 			if (!catalog.boards.some((board) => board.board_id === scope.boardId))
 				throw new Error("Thread not found in your current board");
-			findRoot(await tx.doc(BoardIndex, scope.boardId, null), thread);
+			const { thread_id: thread } = resolveRoot(
+				await tx.doc(BoardIndex, scope.boardId, null),
+				reference,
+			);
 			return `Read the assigned board thread before working: board ${JSON.stringify({ action: "read", thread })}`;
 		},
 	};

@@ -70,29 +70,28 @@ export const NOTEBOOK_ACTION_PARAMETERS = Type.Union([
 	),
 ]);
 
-export const NOTEBOOK_PARAMETERS = Type.Object(
-	{
-		input: Type.Optional(
-			Type.String({
-				description:
-					'help or JSON, e.g. {"action":"status"}; not a bare action name',
-			}),
-		),
-	},
-	{ additionalProperties: false },
-);
-
-export const NOTEBOOK_HELP = `Call notebook with {} for help or {"input":"<JSON action object>"}.
-Actions: status {query?}, list {query?}, checkpoint, save {name}, load {name}, pin {names,hook?,checkpoint?}, unpin {names}, release {names}, prune {query}, restart, diagnostics, reset.
-Normal cells retain live closures, classes and imported handles. Only portable values and named function recipes survive restart. Non-portable values remain live and are reported as skipped. A pin with checkpoint:{snapshot:"namedFunction",restore:"namedFunction"} opts a live binding into by-value restoration. Helpers must be portable named functions or imports; restoration runs them, never cell history.
-Pins persist across sessions in the same project and survive prune. pin hook:"startup" awaits a function once per fresh kernel after restoration. pin hook:"tool_result" awaits a function after each settled tool with {type,toolName,input,status,result?,error?}; hook calls do not retrigger hooks. false removes the hook. Startup cannot invoke tools. Unpin removes hooks and checkpoint recipes.
-Run lifecycle changes only after cells finish. Inside exec, tools.notebook({}) returns help; status without query, list and diagnostics are available. Save stores portable state. Profile load adds bindings and rejects collisions. Isolated cells fork committed state, never live-only values; list shows their candidate-* snapshots. Loading a candidate REPLACES live state and loses live-only values and changes since that candidate. Release and prune can restart the kernel and lose live-only handles. restart restores the last durable checkpoint. reset returns to project pins; named profiles survive.
-Stopping a live cell invalidates the live kernel. Use restart; interrupted effects have uncertain outcomes and are never rolled back or replayed. Strict checking rejects the whole cell before its source starts.`;
+export const NOTEBOOK_HELP = `Empty call lists controls. Native {"input":"<JSON action object>"}; nested tools.notebook({action,...})
+status query?:string→live bindings/active cells
+list query?:string→profiles/isolated candidates
+checkpoint→durable snapshot; report live-only values
+save name:string→durable profile
+load name:string→add profile by value; release collisions FIRST. candidate-*→REPLACE live session; live-only values/unsaved changes LOST
+pin names:string[] hook?:"startup"|"tool_result"|false checkpoint?:{snapshot:string,restore:string}→durable bindings, release/prune protected; omit hook→keep, false→remove
+unpin names:string[]→remove protection/hooks/checkpoint registration; keep live bindings
+release names:string[]→remove unpinned bindings
+prune query:string→remove unpinned glob matches
+restart→last durable checkpoint; live-only values/later changes LOST
+diagnostics→state/runtime health
+reset→discard session state; project pins/named profiles survive
+query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells. Inside exec ONLY: status(no query), list, diagnostics. Release/prune rebuild session→reusable names; live-only values LOST
+Hooks=fn(event); dependencies MUST be restorable. startup→once/fresh restored session including isolated cells, NOT on pin; NO tools. tool_result→AFTER nested tools settle: {type,toolName,input,status,result?,error?}; hook tools NEVER retrigger
+checkpoint registration: ONE binding, NO hook; named durable helpers snapshot(value)→portable current data, restore(data)→rebuilt value; either async. Restorers ALSO for profiles/isolated cells; reconnect can cause external effects. Restore failure→block execution, preserve checkpoint; recovery→unpin reported names
+Normal cells share bindings/closures/modules. Snapshots retain supported data/helper definitions, report skipped live-only values. Live errors can leave mutations; external effects including tools/files NEVER roll back. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
 export function parseNotebookRequest(input: unknown): NotebookControlRequest {
 	if (!Check(NOTEBOOK_ACTION_PARAMETERS, input))
 		throw new Error(
-			'Invalid notebook action arguments; call notebook with {"input":"help"}',
+			"Invalid notebook action arguments; call notebook({}) to list controls",
 		);
 	if (input.action === "prune" && !input.query.trim())
 		throw new Error("notebook prune requires query");

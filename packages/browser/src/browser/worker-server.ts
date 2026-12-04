@@ -53,11 +53,7 @@ function parseWorkerRequest(input: string): WorkerRequest {
 		if (!isRecordValue(operation)) {
 			throw new Error(`worker operations[${index}] must be an object`);
 		}
-		const parsed = parseActionRequest(operation);
-		if (parsed.action === "help") {
-			throw new Error("help is not a worker operation");
-		}
-		return parsed;
+		return parseActionRequest(operation);
 	});
 	return { operations, ownerId: value["owner_id"] };
 }

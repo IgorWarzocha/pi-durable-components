@@ -97,7 +97,7 @@ export function compareText(a: string, b: string): number {
 export function comparePosts(a: PostIndex, b: PostIndex): number {
 	return compareText(a.created_at, b.created_at) || a.seq - b.seq;
 }
-export function findPost(index: BoardIndexValue, id: string): PostIndex {
+function findPost(index: BoardIndexValue, id: string): PostIndex {
 	const post = index.posts.find((value) => value.message_id === id);
 	if (post === undefined) throw new Error("Post not found in this board");
 	return post;

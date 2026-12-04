@@ -26,7 +26,7 @@ export function createPulsesTool(
 		parameters: Type.Object(
 			{
 				run: Type.Optional(Type.String({ minLength: 1 })),
-				skill: Type.Optional(Type.Literal(true)),
+				skill: Type.Optional(Type.Literal(true, { type: "boolean" })),
 			},
 			{ additionalProperties: false },
 		),

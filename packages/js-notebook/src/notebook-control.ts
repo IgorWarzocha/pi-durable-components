@@ -69,19 +69,7 @@ const NOTEBOOK_ACTION_PARAMETERS = Type.Union([
 	),
 ]);
 
-export const NOTEBOOK_PARAMETERS = Type.Object(
-	{
-		input: Type.Optional(
-			Type.String({
-				description:
-					'help or JSON, e.g. {"action":"status"}; not a bare action name',
-			}),
-		),
-	},
-	{ additionalProperties: false },
-);
-
-export const NOTEBOOK_HELP = `Call notebook with {} or {"input":"help"}, or put a JSON action object in input.
+export const NOTEBOOK_HELP = `Call notebook({}) or tools.notebook() to list controls; use {"input":"<JSON action object>"} for a direct action.
 {"action":"status","query"?:string}  Inspect binding inventory by glob
 {"action":"diagnostics"}  Runtime and saved-state summary
 {"action":"list","query"?:string}  List profiles and isolated candidates
@@ -103,7 +91,7 @@ Hooks are retained functions awaited in name order. startup receives {type:"star
 export function parseNotebookRequest(input: unknown): NotebookControlRequest {
 	if (!Check(NOTEBOOK_ACTION_PARAMETERS, input))
 		throw new Error(
-			'Invalid notebook action arguments; call notebook with {"input":"help"}',
+			"Invalid notebook action arguments; call notebook({}) to list controls",
 		);
 	if (input.action === "prune" && !input.query.trim())
 		throw new Error("notebook prune requires query");

@@ -31,7 +31,9 @@ export const SITES_PARAMETERS = Type.Object(
 	{
 		resource: Type.Optional(Type.String()),
 		action: Type.Optional(Type.String()),
-		params: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+		params: Type.Optional(
+			Type.Object({}, { additionalProperties: Type.Unknown() }),
+		),
 	},
 	{ additionalProperties: false },
 );
@@ -93,7 +95,7 @@ async function result(run: () => Promise<unknown>) {
 export function createSitesTool(options: SitesOptions) {
 	const tool = defineTool({
 		name: "sites",
-		description: "Manage ChatGPT Sites",
+		description: "Manage ChatGPT Sites. Empty call lists actions.",
 		parameters: SITES_PARAMETERS,
 		replay: "unsafe",
 		outputLimits: { maxBytes: 32_000, maxLines: Number.MAX_SAFE_INTEGER },
@@ -109,7 +111,7 @@ export function createSitesTool(options: SitesOptions) {
 					signal: context.abortSignal,
 					...(options.fetch ? { fetchImpl: options.fetch } : {}),
 				});
-				if (Object.keys(args).length === 0 || args.action === "help")
+				if (Object.keys(args).length === 0)
 					return documentation("index", client);
 				context.abortSignal?.throwIfAborted();
 				if (!api.env)
@@ -136,14 +138,15 @@ export function createSitesDocumentationTool(
 ) {
 	const tool = defineTool({
 		name: "sites_documentation",
-		description: "Sites guide or current resource.action parameter schema",
+		description:
+			"Sites guides and live resource.action parameters. Empty call lists topics.",
 		parameters: SITES_DOCUMENTATION_PARAMETERS,
 		replay: "safe",
 		outputLimits: { maxBytes: 16_000, maxLines: Number.MAX_SAFE_INTEGER },
 		async execute(args, _api, context) {
 			return result(() =>
 				documentation(
-					args.topic === "help" ? "index" : args.topic,
+					args.topic,
 					new SitesClient({
 						authProvider: () =>
 							getSitesAuth(

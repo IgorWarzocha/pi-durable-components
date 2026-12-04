@@ -154,20 +154,23 @@ export function parseBoardRequest(
 		throw new Error(
 			`Closing a thread requires nonblank text. Args: ${boardActionHelp("status", excludeForHelp)}`,
 		);
-	if (request.thread !== undefined) {
-		const normalized = request.thread.trim();
-		const hexCount = normalized.replaceAll("-", "").length;
-		if (!/^[a-f0-9-]{8,36}$/i.test(normalized) || hexCount < 8)
-			throw new Error(
-				"Provide a thread ID (full UUID or 8+ char prefix) from list or search",
-			);
-		request.thread = normalized.toLowerCase();
-	}
+	if (request.thread !== undefined)
+		request.thread = normalizeThreadReference(request.thread);
 	if (request.board !== undefined && !BOARD_ID_PATTERN.test(request.board))
 		throw new Error("Invalid board ID");
 	if (request.action === "subscribe" || request.action === "unsubscribe")
 		exactlyOne(request, ["channel", "thread"]);
 	return request;
+}
+
+export function normalizeThreadReference(value: string): string {
+	const normalized = value.trim().toLowerCase();
+	const hexCount = normalized.replaceAll("-", "").length;
+	if (!/^[a-f0-9-]{8,36}$/.test(normalized) || hexCount < 8)
+		throw new Error(
+			"Provide a thread ID (full UUID or 8+ char prefix) from list or search",
+		);
+	return normalized;
 }
 
 function exactlyOne(value: BoardParams, keys: (keyof BoardParams)[]) {

@@ -22,7 +22,8 @@ const SEND_TASK_TOOL = {
 		properties: {
 			request: {
 				type: "string",
-				description: "Task with all constraints and approval requirements",
+				description:
+					"User's task with its constraints and approval requirements",
 			},
 		},
 		required: ["request"],
@@ -34,7 +35,7 @@ const END_CALL_TOOL = {
 	type: "function",
 	name: "end_the_call",
 	description:
-		"End the call after the caller clearly parts and you have said goodbye aloud",
+		"End the call. The caller MUST clearly intend to leave and you MUST say goodbye aloud first",
 	parameters: {
 		type: "object",
 		properties: {},
@@ -45,8 +46,7 @@ const END_CALL_TOOL = {
 const STAY_QUIET_TOOL = {
 	type: "function",
 	name: "stay_quiet",
-	description:
-		"End this turn without speech when there is nothing useful to add. Keep the call open.",
+	description: "End the turn without speech, keeping the call open",
 	parameters: {
 		type: "object",
 		properties: {},

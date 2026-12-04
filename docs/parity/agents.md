@@ -1,5 +1,9 @@
 # Agents parity
 
+## Tool contract at `9f34278b`
+
+`agents({})` or `tools.agents()` lists the supported actions and profiles. Use `send {target, task, wait?}` in place of `assign` and `watch {target, enabled:false}` in place of `unwatch`. Enabling a watch also takes an explicit boolean. Worker ownership, task-scoped delivery and watch receipts are unchanged. Spawn can resolve an unambiguous thread prefix through the selected Board in the admission transaction. Remote routing, terminal operations and slash commands remain Shepherdr features.
+
 ## December Agent Stuff sync
 
 Shepherdr's supervised-work briefing at `e1730759` now has a native counterpart. The controller's first nonempty snapshot in a Durable head window reads only its own recent dispatch tasks and current explicit watch memberships. It includes short original task excerpts and observed disposition, not worker replies, private notes, transcripts or Herdr pane state. The section is its own durable receipt: preparation reuses it until the native head or controller changes. No Context dependency or side effect is needed to render it.

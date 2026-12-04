@@ -64,19 +64,7 @@ export const NOTEBOOK_ACTION_PARAMETERS = Type.Union([
 	),
 ]);
 
-export const NOTEBOOK_PARAMETERS = Type.Object(
-	{
-		input: Type.Optional(
-			Type.String({
-				description:
-					'help or JSON, e.g. {"action":"status"}; not a bare action name',
-			}),
-		),
-	},
-	{ additionalProperties: false },
-);
-
-export const NOTEBOOK_HELP = `Call notebook with {} or {"input":"help"} for help, or {"input":"<JSON action object>"}.
+export const NOTEBOOK_HELP = `Call notebook({}) or tools.notebook() to list controls; use {"input":"<JSON action object>"} for a direct action.
 Example: {"input":"{\\"action\\":\\"status\\",\\"query\\":\\"*\\"}"}
 Action objects accept only the fields shown below; ? means optional.
 
@@ -104,7 +92,7 @@ Reusable-global examples foo/bar are installed when neither name is occupied; in
 export function parseNotebookRequest(input: unknown): NotebookControlRequest {
 	if (!Check(NOTEBOOK_ACTION_PARAMETERS, input))
 		throw new Error(
-			'Invalid notebook action arguments; call notebook with {"input":"help"}',
+			"Invalid notebook action arguments; call notebook({}) to list controls",
 		);
 	if (input.action === "prune" && !input.query.trim())
 		throw new Error("notebook prune requires query");

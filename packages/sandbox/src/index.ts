@@ -43,7 +43,7 @@ export function createSandbox(options: SandboxOptions) {
 	const record = Type.Object({}, { additionalProperties: true });
 	const registration = defineTool({
 		name: "sandbox",
-		description: "Persistent local virtual machines and app previews",
+		description: "Persistent local sandboxes and app previews",
 		parameters: Type.Object(
 			{
 				input: Type.Optional(

@@ -38,16 +38,14 @@ export {
 	startBrowserVoice,
 } from "./browser/voice-start.ts";
 
-export function prepareBrowserInput(input: unknown): { command: string } {
-	if (input === undefined) return { command: "help" };
+export function prepareBrowserInput(input: unknown): { command?: string } {
+	if (input === undefined) return {};
 	if (typeof input === "string") return { command: input };
 	if (!isRecordValue(input))
 		throw new Error("browser input must be a command envelope or JSON request");
 	if (Object.hasOwn(input, "command")) {
 		if (typeof input["command"] !== "string")
-			throw new Error(
-				'browser command must be "help" or a JSON request string',
-			);
+			throw new Error("browser command must be a JSON request string");
 		return { ...input, command: input["command"] };
 	}
 	parseBrowserRequest(input);
@@ -82,7 +80,7 @@ export function createBrowserTool(
 		parameters: Type.Object(
 			{
 				command: Type.Optional(
-					Type.String({ description: "help or JSON request; omit for help" }),
+					Type.String({ description: "JSON request; omit for usage" }),
 				),
 			},
 			{ additionalProperties: false },
@@ -104,30 +102,27 @@ export function createBrowserTool(
 						context,
 					)
 				: undefined;
-			const result = await runtime.execute(
-				parseBrowserRequest(input.command ?? "help"),
-				{
-					ownerId: String(api.conversationId),
-					signal: context.abortSignal,
-					artifacts,
-					async onOperation(operation, index, total) {
-						api.output(
-							total === 1
-								? `Browser ${operation.action}\n`
-								: `Browser ${operation.action} ${index + 1}/${total}\n`,
-						);
-						await api.details(
-							{
-								action: operation.action,
-								index: index + 1,
-								total,
-								status: "running",
-							},
-							context,
-						);
-					},
+			const result = await runtime.execute(parseBrowserRequest(input.command), {
+				ownerId: String(api.conversationId),
+				signal: context.abortSignal,
+				artifacts,
+				async onOperation(operation, index, total) {
+					api.output(
+						total === 1
+							? `Browser ${operation.action}\n`
+							: `Browser ${operation.action} ${index + 1}/${total}\n`,
+					);
+					await api.details(
+						{
+							action: operation.action,
+							index: index + 1,
+							total,
+							status: "running",
+						},
+						context,
+					);
 				},
-			);
+			});
 			// CDP may contain absent optional fields. Match JSON wire semantics before
 			// crossing Durable's strict JSON document boundary.
 			const text = JSON.stringify(result);

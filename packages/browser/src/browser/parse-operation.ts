@@ -17,12 +17,9 @@ import {
 	type BrowserOperation,
 } from "./operation.ts";
 
-export type ActionRequest = BrowserOperation | { action: "help" };
-
 const fields = (...names: string[]) => new Set(["action", ...names]);
 
 const ACTION_FIELDS: Record<BrowserAction, ReadonlySet<string>> = {
-	help: fields(),
 	start: fields(),
 	tabs: fields("query", "offset", "owned_only"),
 	open: fields("ref_id", "url", "lineno", "response_length"),
@@ -64,7 +61,7 @@ function browserAction(value: unknown): BrowserAction {
 	return value as BrowserAction;
 }
 
-export function parseActionRequest(value: unknown): ActionRequest {
+export function parseActionRequest(value: unknown): BrowserOperation {
 	if (!isRecordValue(value)) throw new Error("input must be a JSON object");
 	const action = browserAction(value["action"]);
 	const unknown = Object.keys(value).filter(
@@ -73,7 +70,7 @@ export function parseActionRequest(value: unknown): ActionRequest {
 	if (unknown.length > 0) {
 		throw new Error(`unknown ${action} field(s): ${unknown.join(", ")}`);
 	}
-	if (action === "help" || action === "start") return { action };
+	if (action === "start") return { action };
 	if (action === "tabs") {
 		const query = optionalString(value["query"], "query");
 		const ownedOnly = value["owned_only"];
