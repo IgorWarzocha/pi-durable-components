@@ -8,7 +8,6 @@ import {
 	type StreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { googleGenerativeAIApi } from "@earendil-works/pi-ai/compat";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import {
 	googleBaseUrl,
@@ -58,7 +57,6 @@ function interactionContext(
 /** Replace stock Google without changing its catalog, credentials or public model IDs. */
 export function createGoogleApiProvider(options: Options = {}) {
 	const stock = googleProvider();
-	const native = googleGenerativeAIApi();
 	const { api, extension, close, signal } = runtime(
 		options,
 		isInteractionsModel,
@@ -74,7 +72,11 @@ export function createGoogleApiProvider(options: Options = {}) {
 		...stock,
 		stream(model, context, input) {
 			if (input?.thinking !== undefined || !isInteractionsModel(model))
-				return native.stream(model, context, request(input));
+				return stock.stream<"google-generative-ai">(
+					model,
+					context,
+					request(input),
+				);
 			return api.stream(
 				interactionsWireModel(model),
 				interactionContext(model, context),
@@ -90,10 +92,9 @@ export function createGoogleApiProvider(options: Options = {}) {
 				);
 			const toolChoice: unknown = input?.toolChoice;
 			if (toolChoice === "any") {
-				const nativeOptions = { ...request(input), toolChoice };
-				return native.stream(model, context, nativeOptions);
+				return stock.stream(model, context, { ...request(input), toolChoice });
 			}
-			return native.streamSimple(model, context, request(input));
+			return stock.streamSimple(model, context, request(input));
 		},
 	};
 	return Object.assign(provider, { extension, close });
