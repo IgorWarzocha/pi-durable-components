@@ -10,17 +10,13 @@ import {
 	type Harness,
 	type TaskId,
 } from "@earendil-works/pi-durable";
-import type { Pcm24Audio } from "@howaboua/pi-durable-components";
-import { setting } from "../../../internal/voice/browser-settings.ts";
+import type { BrowserVoiceAudio } from "../../../internal/voice/browser-provider.ts";
 import { createContextPreparer } from "../../../internal/voice/context.ts";
 import { deferred } from "../../../internal/voice/deferred.ts";
 import type { VoiceHandoffChannel } from "../../../internal/voice/handoff-contract.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
-import {
-	GEMINI_VOICES,
-	type GeminiVoiceSettings,
-	geminiSettings,
-} from "./config.ts";
+import { type GeminiVoiceSettings, geminiSettings } from "./config.ts";
+import { geminiBrowserFields } from "./gemini/browser-settings.ts";
 import type { GeminiArrival } from "./handoff.ts";
 import type {
 	GeminiVoiceControls,
@@ -268,7 +264,7 @@ export function createGeminiVoice(
 		mode: Input["mode"],
 		call?: CallOptions,
 		arrival?: GeminiArrival,
-		browserAudio?: Pcm24Audio,
+		browserAudio?: BrowserVoiceAudio,
 	) {
 		const previous = active;
 		const returning = Boolean(
@@ -285,7 +281,7 @@ export function createGeminiVoice(
 			id: deferred(),
 			ready: deferred(),
 			alternateVoice: call?.alternateVoice === true,
-			muted: call?.muted === true,
+			...(call?.muted === undefined ? {} : { muted: call.muted }),
 			...(arrival ? { arrival } : {}),
 			...(browserAudio ? { browserAudio } : {}),
 			...(returning && previous ? { sourceOwner: previous } : {}),
@@ -389,7 +385,7 @@ export function createGeminiVoice(
 		channel: VoiceHandoffChannel,
 		continuity: string,
 		context: Context,
-		browserAudio?: Pcm24Audio,
+		browserAudio?: BrowserVoiceAudio,
 	) {
 		try {
 			if (Buffer.byteLength(continuity) > 64 * 1024)
@@ -462,19 +458,11 @@ export function createGeminiVoice(
 					const saved = await settings();
 					return {
 						scope: options.settings ? "Application settings" : "This instance",
-						fields: [
-							setting("voice", "Voice", saved.voice, GEMINI_VOICES),
-							...(options.allowContext
-								? [
-										setting(
-											"contextModel",
-											"Context summary",
-											saved.contextModel,
-											["current", "off"],
-										),
-									]
-								: []),
-						],
+						fields: geminiBrowserFields(
+							saved,
+							scope.models,
+							options.allowContext === true,
+						),
 					};
 				},
 				async write(scope, patch) {
@@ -482,11 +470,20 @@ export function createGeminiVoice(
 						throw new Error(
 							"Browser settings and Gemini must share a namespace",
 						);
+					const fields = geminiBrowserFields(
+						await settings(),
+						scope.models,
+						options.allowContext === true,
+					);
 					if (
-						Object.keys(patch).some(
-							(name) =>
-								name !== "voice" &&
-								!(name === "contextModel" && options.allowContext),
+						Object.entries(patch).some(
+							([name, value]) =>
+								!fields.some(
+									(field) =>
+										field.name === name &&
+										(!field.choices ||
+											field.choices.some((choice) => choice.value === value)),
+								),
 						)
 					)
 						throw new Error("Gemini browser setting is not granted");

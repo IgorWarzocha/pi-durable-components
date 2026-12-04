@@ -1,4 +1,4 @@
-export const GEMINI_LIVE_MODEL = "gemini-3.8-live";
+export const GEMINI_LIVE_MODEL = "gemini-4-live";
 export const GEMINI_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live";
 export const GEMINI_VOICES = [
 	"Aoede",
@@ -9,18 +9,61 @@ export const GEMINI_VOICES = [
 	"Zephyr",
 ] as const;
 
-export interface GeminiVoiceSettings {
-	voice: (typeof GEMINI_VOICES)[number];
-	contextModel: "current" | "off";
+export const GEMINI_TURN_CHOICES = {
+	thinkingLevel: ["", "MINIMAL", "LOW", "MEDIUM", "HIGH"],
+	activityDetection: ["automatic", "manual"],
+	startOfSpeechSensitivity: [
+		"",
+		"START_SENSITIVITY_HIGH",
+		"START_SENSITIVITY_LOW",
+	],
+	endOfSpeechSensitivity: ["", "END_SENSITIVITY_HIGH", "END_SENSITIVITY_LOW"],
+	activityHandling: ["", "START_OF_ACTIVITY_INTERRUPTS", "NO_INTERRUPTION"],
+	turnCoverage: [
+		"",
+		"TURN_INCLUDES_ONLY_ACTIVITY",
+		"TURN_INCLUDES_ALL_INPUT",
+		"TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO",
+	],
+} as const;
+
+type TurnChoices = typeof GEMINI_TURN_CHOICES;
+export type GeminiVoiceSettings = {
+	[Key in keyof TurnChoices]: TurnChoices[Key][number];
+} & {
+	voice: string;
+	contextModel: string;
+	languageCode: string;
+	prefixPaddingMs: number | null;
+	silenceDurationMs: number | null;
 	microphone: string;
 	speaker: string;
+};
+
+function choice<Key extends keyof TurnChoices>(
+	key: Key,
+	value: unknown,
+): TurnChoices[Key][number] {
+	const choices: readonly TurnChoices[Key][number][] = GEMINI_TURN_CHOICES[key];
+	const match = choices.find((entry) => entry === value);
+	if (match === undefined) throw new Error(`Invalid Gemini Live ${key}`);
+	return match;
 }
 
 export function geminiSettings(
 	input: unknown,
 	base: GeminiVoiceSettings = {
-		voice: "Kore",
+		voice: "",
 		contextModel: "current",
+		languageCode: "",
+		thinkingLevel: "",
+		activityDetection: "automatic",
+		startOfSpeechSensitivity: "",
+		endOfSpeechSensitivity: "",
+		prefixPaddingMs: null,
+		silenceDurationMs: null,
+		activityHandling: "",
+		turnCoverage: "",
 		microphone: "",
 		speaker: "",
 	},
@@ -31,15 +74,73 @@ export function geminiSettings(
 	for (const [key, value] of Object.entries(input)) {
 		switch (key) {
 			case "voice": {
-				const voice = GEMINI_VOICES.find((name) => name === value);
-				if (!voice) throw new Error("Unknown Gemini Live voice");
-				result.voice = voice;
+				if (
+					typeof value !== "string" ||
+					value.length > 128 ||
+					/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
+				)
+					throw new Error("Invalid Gemini preset voice ID");
+				result.voice = value.trim();
 				break;
 			}
 			case "contextModel":
-				if (value !== "current" && value !== "off")
-					throw new Error("Gemini context model must be current or off");
+				if (
+					typeof value !== "string" ||
+					value.length > 512 ||
+					(value !== "current" &&
+						value !== "off" &&
+						!/^[^/\s\p{Cc}]+\/[^\s\p{Cc}]+$/u.test(value))
+				)
+					throw new Error(
+						"Gemini context model must be current, off, or provider/modelId",
+					);
 				result.contextModel = value;
+				break;
+			case "languageCode": {
+				const code = typeof value === "string" ? value.trim() : undefined;
+				if (
+					code === undefined ||
+					(code &&
+						(code.length > 63 ||
+							!/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(code)))
+				)
+					throw new Error(
+						"Enter one Gemini language code, such as en-GB, or leave it blank",
+					);
+				result.languageCode = code;
+				break;
+			}
+			case "prefixPaddingMs":
+			case "silenceDurationMs":
+				if (
+					value !== null &&
+					(typeof value !== "number" ||
+						!Number.isInteger(value) ||
+						value < 0 ||
+						value > 2_147_483_647)
+				)
+					throw new Error(
+						`Gemini ${key} must be a nonnegative integer or null`,
+					);
+				result[key] = value;
+				break;
+			case "thinkingLevel":
+				result[key] = choice(key, value);
+				break;
+			case "activityDetection":
+				result[key] = choice(key, value);
+				break;
+			case "startOfSpeechSensitivity":
+				result[key] = choice(key, value);
+				break;
+			case "endOfSpeechSensitivity":
+				result[key] = choice(key, value);
+				break;
+			case "activityHandling":
+				result[key] = choice(key, value);
+				break;
+			case "turnCoverage":
+				result[key] = choice(key, value);
 				break;
 			case "microphone":
 			case "speaker":

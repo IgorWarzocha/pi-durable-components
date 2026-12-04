@@ -4,9 +4,11 @@ import type { AudioCallbacks } from "./handoff-contract.ts";
 /** The departure task continues owning the real capture/playout process during transfer. */
 export class SwitchableAudio implements Pcm24Audio {
 	private readonly audio: Pcm24Audio;
+	private readonly drainOutput: () => Promise<void>;
 	private callbacks: AudioCallbacks | undefined;
-	constructor(audio: Pcm24Audio) {
+	constructor(audio: Pcm24Audio, drainOutput = () => audio.drain()) {
 		this.audio = audio;
+		this.drainOutput = drainOutput;
 	}
 	async start(callbacks: AudioCallbacks): Promise<void> {
 		this.callbacks = callbacks;
@@ -25,7 +27,7 @@ export class SwitchableAudio implements Pcm24Audio {
 		this.audio.clear();
 	}
 	drain(): Promise<void> {
-		return this.audio.drain();
+		return this.drainOutput();
 	}
 	setMuted(muted: boolean): void {
 		this.audio.setMuted(muted);

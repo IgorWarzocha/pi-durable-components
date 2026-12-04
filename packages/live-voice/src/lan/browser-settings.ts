@@ -26,17 +26,17 @@ function wireVoiceSettings(remote, showError) {
         input.type = 'checkbox';
         input.checked = field.value;
         read = () => input.checked;
-      } else if (typeof field.value === 'number') {
+      } else if (typeof field.value === 'number' || field.min !== undefined) {
         input.type = 'number';
         input.step = 'any';
-        input.required = true;
+        input.required = !field.optional;
         if (field.min !== undefined) input.min = String(field.min);
-        input.value = String(field.value);
-        read = () => input.valueAsNumber;
+        input.value = field.value === null ? '' : String(field.value);
+        read = () => field.optional && input.value === '' ? null : input.valueAsNumber;
       } else {
         input.value = field.value ?? '';
         input.maxLength = 512;
-        input.required = true;
+        input.required = !field.optional;
         read = () => input.value;
       }
       line.append(label,input);

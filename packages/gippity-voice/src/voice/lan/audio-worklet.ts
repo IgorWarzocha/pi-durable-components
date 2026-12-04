@@ -1,8 +1,8 @@
 export const LAN_VOICE_AUDIO_WORKLET = String.raw`
 const TARGET_RATE = 24000;
 const CAPTURE_FRAME_SAMPLES = 480;
-const PLAYBACK_START_SAMPLES = 1440;
-const PLAYBACK_MAX_SAMPLES = 6000;
+const PLAYBACK_INITIAL_SAMPLES = 6000;
+const PLAYBACK_LIMIT_SAMPLES = TARGET_RATE * 60;
 
 class PiLanVoiceProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -13,7 +13,7 @@ class PiLanVoiceProcessor extends AudioWorkletProcessor {
     this.captureLength = 0;
     this.captureEpoch = 0;
     this.inputMuted = false;
-    this.playback = new Float32Array(PLAYBACK_MAX_SAMPLES);
+    this.playback = new Float32Array(PLAYBACK_INITIAL_SAMPLES);
     this.playbackRead = 0;
     this.playbackLength = 0;
     this.playing = false;
@@ -95,18 +95,28 @@ class PiLanVoiceProcessor extends AudioWorkletProcessor {
     if (this.speakerSuppressed) return;
     if (!(value instanceof ArrayBuffer) || value.byteLength === 0 || value.byteLength % 2 !== 0) return;
     const samples = new Int16Array(value);
+    const required = this.playbackLength + samples.length;
+    if (required > PLAYBACK_LIMIT_SAMPLES) {
+      this.resetPlayback();
+      this.port.postMessage({ type:'playback_overflow' });
+      return;
+    }
+    if (required > this.playback.length) {
+      const capacity = Math.min(PLAYBACK_LIMIT_SAMPLES, Math.max(required, this.playback.length * 2));
+      const next = new Float32Array(capacity);
+      const tail = Math.min(this.playbackLength, this.playback.length - this.playbackRead);
+      next.set(this.playback.subarray(this.playbackRead, this.playbackRead + tail));
+      next.set(this.playback.subarray(0, this.playbackLength - tail), tail);
+      this.playback = next;
+      this.playbackRead = 0;
+    }
     for (const sample of samples) {
-      if (this.playbackLength === PLAYBACK_MAX_SAMPLES) {
-        this.playbackRead = (this.playbackRead + 1) % PLAYBACK_MAX_SAMPLES;
-        this.playbackLength -= 1;
-      }
-      this.playback[(this.playbackRead + this.playbackLength) % PLAYBACK_MAX_SAMPLES] = sample / (sample < 0 ? 32768 : 32767);
+      this.playback[(this.playbackRead + this.playbackLength) % this.playback.length] = sample / (sample < 0 ? 32768 : 32767);
       this.playbackLength += 1;
     }
   }
 
   clearPlayback() {
-    this.playback.fill(0);
     this.playbackRead = 0;
     this.playbackLength = 0;
     this.playing = false;
@@ -121,14 +131,14 @@ class PiLanVoiceProcessor extends AudioWorkletProcessor {
   renderPlayback(output) {
     output.fill(0);
     if (!this.playing) {
-      if (this.playbackLength === 0 || (!this.drain && this.playbackLength < PLAYBACK_START_SAMPLES)) return;
+      if (this.playbackLength === 0) return;
       this.playing = true;
       this.playbackPhase = 0;
     }
     const step = TARGET_RATE / sampleRate;
     for (let index = 0; index < output.length; index++) {
       const current = this.playback[this.playbackRead];
-      const next = this.playbackLength > 1 ? this.playback[(this.playbackRead + 1) % PLAYBACK_MAX_SAMPLES] : current;
+      const next = this.playbackLength > 1 ? this.playback[(this.playbackRead + 1) % this.playback.length] : current;
       output[index] = current + (next - current) * this.playbackPhase;
       this.playbackPhase += step;
       while (this.playbackPhase >= 1) {
@@ -145,7 +155,7 @@ class PiLanVoiceProcessor extends AudioWorkletProcessor {
   shiftPlayback() {
     if (this.playbackLength === 0) return 0;
     const sample = this.playback[this.playbackRead] || 0;
-    this.playbackRead = (this.playbackRead + 1) % PLAYBACK_MAX_SAMPLES;
+    this.playbackRead = (this.playbackRead + 1) % this.playback.length;
     this.playbackLength -= 1;
     return sample;
   }

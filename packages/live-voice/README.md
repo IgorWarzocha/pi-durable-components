@@ -1,6 +1,7 @@
 # Live Voice for Pi Durable
 
-Gemini Live voice and Transcribe Live dictation for a Durable conversation.
+Gemini 4 Live calls and Gemini 3.5 Transcribe Live dictation for a Durable
+conversation.
 The component's host API starts and stops calls, mutes capture, sends typed
 input, and finishes dictation. It can hand off a live call to another Gemini
 or Grok session while keeping capture and playback on the original device.
@@ -17,6 +18,11 @@ Configure a Google AI Studio API key in Models. The audio and network grants
 must match the conversation's execution namespace. A host composing
 `createGeminiVoice` directly can receive live state and insert a finalized
 dictation through the `present` and `draft` callbacks.
+
+To customise Gemini's voice instructions, grant `geminiVoicePrompts` or
+pass `prompts` to `createGeminiVoice`. Return Markdown as `global` and
+optionally `project`. Only supply project text for trusted workspaces.
+The component does not read Pi's prompt files automatically.
 
 Voice can submit tasks to the bound conversation. The optional `tools`
 configuration lists Durable registrations Gemini may invoke directly.
@@ -89,6 +95,16 @@ unscoped HTTP routes directly must handle listener changes themselves.
 Set `allowProviderSettings` in the listener grant to let paired browsers
 edit the selected provider's preferences. Changes apply on the next call.
 Local audio devices and shortcuts are not browser settings.
+
+Gemini supports Google preset voice IDs, language codes, thinking levels and
+turn detection. Leave the voice blank to use Google's default. In manual
+mode, unmute to speak and mute to submit your turn. Routine agent progress
+stays in the background. Gemini can announce the latest result when the
+current turn ends. Interrupting discards the queued announcement, not the
+result itself.
+
+Ask Gemini to end the call and it can say goodbye before hanging up.
+Speak again during the farewell to stay on the call.
 
 Closing the browser disconnects its microphone but leaves the call running.
 Reconnect to the same listener to resume capture, or choose Stop to end the

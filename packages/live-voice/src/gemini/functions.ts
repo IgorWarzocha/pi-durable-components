@@ -6,6 +6,8 @@ export interface VoiceFunction {
 	description: string;
 	parameters: JsonSchema;
 }
+export const RESERVED_VOICE_FUNCTIONS = new Set(["send_task", "end_the_call"]);
+
 export function functionDeclarations(tools: readonly VoiceFunction[]) {
 	return [
 		{
@@ -16,6 +18,17 @@ export function functionDeclarations(tools: readonly VoiceFunction[]) {
 				type: "object",
 				properties: { request: { type: "string" } },
 				required: ["request"],
+				additionalProperties: false,
+			},
+			behavior: "NON_BLOCKING",
+		},
+		{
+			name: "end_the_call",
+			description:
+				"Hang up when the caller clearly wants to end the call. Call before saying goodbye.",
+			parametersJsonSchema: {
+				type: "object",
+				properties: {},
 				additionalProperties: false,
 			},
 			behavior: "NON_BLOCKING",
@@ -46,6 +59,7 @@ export class GeminiFunctions {
 	private socket = 0;
 	private closed = false;
 	private readonly effects: {
+		scheduleResponses: boolean;
 		execute(
 			name: string,
 			args: Record<string, unknown>,
@@ -53,6 +67,7 @@ export class GeminiFunctions {
 			signal: AbortSignal,
 		): Promise<unknown>;
 		onDispatch(): void;
+		onCancel(id: string): void;
 		reply(message: Record<string, unknown>): void;
 		fail(error: unknown): void;
 	};
@@ -78,6 +93,7 @@ export class GeminiFunctions {
 					this.pending--;
 				}
 				this.calls.set(id, { kind: "cancelled" });
+				this.effects.onCancel(id);
 			}
 		}
 		if ("toolCall" in message) {
@@ -176,7 +192,9 @@ export class GeminiFunctions {
 						id,
 						name: call.name,
 						response: call.response,
-						scheduling: "WHEN_IDLE",
+						...(this.effects.scheduleResponses
+							? { scheduling: "WHEN_IDLE" }
+							: {}),
 					},
 				],
 			},

@@ -44,12 +44,18 @@ export function providerSettings(
 				if (!field) throw new Error("Unknown provider setting");
 				const valid = field.choices
 					? field.choices.some((entry) => entry.value === value)
-					: typeof value === typeof field.value &&
-						(typeof value !== "number" ||
-							(Number.isFinite(value) && value >= (field.min ?? -Infinity))) &&
-						(typeof value !== "string" ||
-							(!/[\x00-\x1f\x7f]/.test(value) &&
-								Buffer.byteLength(value) <= 512));
+					: field.min !== undefined
+						? (field.optional === true && value === null) ||
+							(typeof value === "number" &&
+								Number.isFinite(value) &&
+								value >= field.min)
+						: typeof value === typeof field.value &&
+							(typeof value !== "number" ||
+								(Number.isFinite(value) &&
+									value >= (field.min ?? -Infinity))) &&
+							(typeof value !== "string" ||
+								(!/[\x00-\x1f\x7f]/.test(value) &&
+									Buffer.byteLength(value) <= 512));
 				if (!valid) throw new Error(`Invalid value for ${field.label}`);
 				changed[key] = value;
 			}

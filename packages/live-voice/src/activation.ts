@@ -33,6 +33,14 @@ type LiveVoiceLanOptions = Omit<
 	providers?: Omit<VoiceLanOptions["providers"], "gemini">;
 };
 
+export const geminiVoicePrompts = defineCapability<
+	NonNullable<GeminiVoiceOptions["prompts"]>
+>(
+	"howaboua.live-voice.gemini-prompts.v1",
+	(value): value is NonNullable<GeminiVoiceOptions["prompts"]> =>
+		typeof value === "function",
+);
+
 export const liveVoiceLan = defineCapability<LiveVoiceLanOptions>(
 	"howaboua.live-voice.lan.v1",
 	(value): value is LiveVoiceLanOptions =>
@@ -87,6 +95,9 @@ export function createComponent(request: ComponentRequest): ComponentInstance<
 		config,
 		settings: componentSettings(directory, config),
 		allowContext: request.configuration["allowContext"] === true,
+		...(request.capabilities.has(geminiVoicePrompts.id)
+			? { prompts: request.capabilities.get(geminiVoicePrompts) }
+			: {}),
 		...(request.capabilities.has(geminiVoiceHandoff.id)
 			? { authorizeHandoff: request.capabilities.get(geminiVoiceHandoff) }
 			: {}),

@@ -33,6 +33,7 @@ import type {
 	BrowserVoiceSession,
 } from "../../../internal/voice/browser-provider.ts";
 import { deferred } from "../../../internal/voice/deferred.ts";
+import { completedVoiceReasoningSummary } from "../../../internal/voice/reasoning-summary.ts";
 import { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
 import {
@@ -109,7 +110,6 @@ import {
 } from "./voice/prompts.ts";
 import { resolvePublicRealtimeAuth } from "./voice/realtime-auth.ts";
 import { createRealtimeAccess } from "./voice/realtime-tools.ts";
-import { completedVoiceReasoningSummary } from "./voice/reasoning-summary.ts";
 import { SelectedVoiceCall } from "./voice/selected-call.ts";
 import { rewriteTaskDelegation } from "./voice/task-delegation.ts";
 import type { RealtimeVoiceTurn } from "./voice/turns.ts";

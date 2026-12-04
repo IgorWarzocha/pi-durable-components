@@ -1,5 +1,47 @@
 # Functionality parity
 
+## Agent Stuff voice updates through `2408d756`
+
+Live Voice takes global and trusted-project Gemini voice instructions from
+an explicit host grant. Routine progress and verified, committed reasoning
+summaries are background context. The current completed reply updates the
+model's instructions without replacing the base prompt and survives a
+socket reconnect. Only a completed reply can queue an outcome announcement.
+Durable 1.8 exposes committed model messages, not Pi's raw provider stream
+events, so Live Voice does not forward provider-specific live summary
+fragments. The Pi command and registration refactor has no Durable surface.
+
+Gemini can request a natural farewell and hang up after the audio owner
+settles playback. Caller activity cancels it, and a renewed hang-up waits
+behind the old render marker. Browser drains require the paired player's
+receipt; playback failure or timeout is reported before the call closes.
+Pi Live Voice is the bundled page, installed app and discovery name;
+existing `/_gippity/` routes stay stable.
+
+An emitted-package SQLite Harness with a loopback Gemini socket verified
+custom instructions and comment stripping, background progress without
+private thinking, outcome continuity after reconnect, and cancellation
+and renewal during farewell playback through lease release. No Google
+request or physical audio was used. A paired HTTPS and WebSocket client
+verified the app name, playback acknowledgement before lease release,
+and a reported playback failure if the browser disconnects before receipt.
+
+## Agent Stuff updates through `3327215c`
+
+Gemini calls now use Gemini 4 Live. Transcribe Live keeps its separate model
+and manual dictation protocol. Native and paired browser settings support
+preset voice IDs, language, thinking, automatic or manual activity detection,
+interruption, turn coverage and context model selection. The host still owns
+context and credential grants.
+
+An emitted-package SQLite Harness and loopback WebSocket verified the Gemini
+setup fields, initial mute, activity start and end framing, automatic
+stream pause, queued agent replies after an interrupted turn, and function
+response scheduling at High thinking. Both browser worklet processors
+preserved a two-second PCM burst through queue growth, acknowledged after
+rendering the tail, and reported a bounded overflow instead of discarding
+samples silently. No Google call or physical audio was used.
+
 ## Agent Stuff non-voice updates through `3327215c`
 
 Board and Guardian expose opt-in host callbacks for usage from their auxiliary model requests, before validating or discarding the response. Both attribute requests to the originating Durable conversation and task, without creating transcript entries or mutating Durable's own model ledger. Suggestions' existing editor callback now reports the actual returned model when available. Guardian no longer prices the reviewer at its parent model's rates. Imagegen retains raw provider usage in the tool error when an accepted request does not yield a usable artifact. It does not synthesize a price. A disposable SQLite Harness with emitted packages exercised successful and failed Board summaries and confirmed Imagegen's usage metadata survived artifact failure without replay.

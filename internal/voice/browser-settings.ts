@@ -8,6 +8,8 @@ export interface BrowserVoiceSetting {
 	readonly value: Scalar;
 	readonly choices?: readonly { value: Scalar; label: string }[];
 	readonly min?: number;
+	/** Allow blank text, or null for a numeric field with a minimum. */
+	readonly optional?: boolean;
 }
 export interface BrowserVoiceSettings {
 	readonly scope: string;
@@ -29,7 +31,8 @@ export function setting(
 	const choices = list
 		? [...new Set([...list, value])].map((entry) => ({
 				value: entry,
-				label: entry === null ? "Off" : String(entry),
+				label:
+					entry === null ? "Off" : entry === "" ? "Default" : String(entry),
 			}))
 		: undefined;
 	return { name, label, value, ...(choices ? { choices } : {}) };

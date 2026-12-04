@@ -6,6 +6,13 @@ Live Voice and GipPity implementations.
 Source: https://github.com/IgorWarzocha/howaboua-agent-stuff
 Revision: e1730759db35bf454d0c86c34a80e63129dd929f
 
+Gemini 4 settings, turn handling and queued host updates adapt
+pi-live-voice at 3327215cbf74dd8f304777ccf2b60b2a48dc0b6e.
+
+Custom Gemini instructions, background agent updates, farewell playback
+and Pi Live Voice branding adapt pi-live-voice at
+2408d756818f9a72c43167007acceb4ebc2bb1f0.
+
 Shared browser PCM worklet and media endpoint derive from @howaboua/pi-grok-realtime,
 copyright Igor Warzocha, MIT.
 Source: https://github.com/IgorWarzocha/howaboua-pi-stuff

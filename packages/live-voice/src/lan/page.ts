@@ -1,8 +1,9 @@
+export const APP_NAME = "Pi Live Voice";
 export const ICON =
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#191c1b"/><path d="M12 32h6l5-10 6 22 6-24 6 18 5-6h6" fill="none" stroke="#bef7d8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const MANIFEST = JSON.stringify({
-	name: "Pi Live Voice",
-	short_name: "Live Voice",
+	name: APP_NAME,
+	short_name: APP_NAME,
 	start_url: "/",
 	display: "standalone",
 	icons: [
@@ -12,7 +13,7 @@ export const MANIFEST = JSON.stringify({
 
 export const PAGE = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pi Live Voice</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<title>${APP_NAME}</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <meta name="theme-color" content="#191c1b">
 <style>
 :root{font:1rem/1.4 system-ui,sans-serif;color-scheme:light dark;--ink:CanvasText;--bg:Canvas;--accent:light-dark(#196145,#bef7d8);--border:color-mix(in srgb,var(--ink) 22%,var(--bg));color:var(--ink);background:var(--bg)}
@@ -31,7 +32,7 @@ dialog::backdrop{background:#0008}dialog h2{font-size:1.2rem;margin:0}
 #settings-fields{display:grid;gap:.6rem}#settings-fields label{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 #settings-fields input:not([type=checkbox]),#settings-fields select{font:inherit;max-width:55%;min-width:5rem;background:var(--bg);color:var(--ink)}
 #settings form>footer{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem}
-</style><main><h1>Live Voice</h1><p id="status" role="status">Connecting</p>
+</style><main><h1>${APP_NAME}</h1><p id="status" role="status">Connecting</p>
 <fieldset id="surface" disabled><div class="setup">
 <label>Provider<select id="provider"></select></label>
 <label>Microphone<select id="mode"><option value="voice">Call</option><option value="dictation">Dictation</option></select></label></div>

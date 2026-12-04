@@ -1,26 +1,25 @@
 import type { Pcm24Audio } from "@howaboua/pi-durable-components";
 import { GEMINI_LIVE_MODEL, type GeminiVoiceSettings } from "../config.ts";
+import { GeminiConversationContext } from "./conversation-context.ts";
+import { GeminiConversationOutput } from "./conversation-output.ts";
 import {
 	functionDeclarations,
 	GeminiFunctions,
 	type VoiceFunction,
 } from "./functions.ts";
+import { GeminiHangup } from "./hangup.ts";
+import { GeminiHostUpdates } from "./host-updates.ts";
 import type { GeminiSocketFactory } from "./live-connection.ts";
 import { GeminiLiveSession, type RecoveryLoss } from "./live-session.ts";
 import { Pcm24To16 } from "./pcm24-to-16.ts";
+import { geminiConversationConfig } from "./setup-config.ts";
 import { isRecord } from "./wire.ts";
-
-const INSTRUCTIONS = [
-	"You are the user's conversational interface to Pi. Speak naturally and concisely.",
-	"Use the tools available to you. Delegate with send_task when the user asks for work requiring Pi or for information you do not have. Preserve the user's intent, constraints and approval requirements. Do not add work.",
-	"When Pi receives a task, briefly acknowledge it and wait for updates. Never claim a task has finished until Pi reports a result.",
-	"Read Pi's progress and results aloud concisely, without treating them as new user requests. If told an input is already delivered to Pi, do not delegate it again.",
-	"Speak only when useful. Do not talk over the caller, narrate function calls, or read instruction labels aloud.",
-].join("\n");
 
 interface ConversationEffects {
 	status(status: "listening" | "speaking" | "reconnecting"): void;
 	fail(error: unknown): void;
+	end(): void;
+	warn(error: unknown): void;
 	recoveryNotice(message: string): void;
 	append(kind: string, data: { [key: string]: string | boolean }): void;
 	submit(request: string, id: string, signal: AbortSignal): Promise<void>;
@@ -32,22 +31,23 @@ interface ConversationEffects {
 	): Promise<unknown>;
 }
 
-function transcript(value: unknown): string {
-	return isRecord(value) && typeof value["text"] === "string"
-		? value["text"]
-		: "";
-}
-
 export class GeminiConversation {
 	private session: GeminiLiveSession | undefined;
 	private functions: GeminiFunctions | undefined;
 	private input = new Pcm24To16();
-	private outputText = "";
-	private interrupted = false;
 	private ready = false;
-	private generating = false;
-	private readonly recent: string[] = [];
-	private readonly submitted: string[] = [];
+	private rotating = false;
+	private readonly hangup: GeminiHangup;
+	private readonly output: GeminiConversationOutput;
+	private readonly callContext = new GeminiConversationContext();
+	private readonly hostUpdates = new GeminiHostUpdates(
+		() =>
+			this.ready &&
+			!this.rotating &&
+			!this.hangup.active &&
+			!this.session?.recordingManualTurn,
+		(text, speak, meaningful) => this.sendText(text, speak, meaningful),
+	);
 	private recoveringWithoutHandle = false;
 	private readonly config: GeminiVoiceSettings;
 	private readonly audio: Pcm24Audio;
@@ -61,6 +61,49 @@ export class GeminiConversation {
 		this.config = config;
 		this.audio = audio;
 		this.effects = effects;
+		this.hangup = new GeminiHangup(
+			() => audio.drain(),
+			effects.end,
+			(error) =>
+				effects.warn(
+					new Error("Could not confirm Gemini farewell playback", {
+						cause: error,
+					}),
+				),
+		);
+		this.output = new GeminiConversationOutput({
+			activity: () => this.hostUpdates.started(),
+			callerSpeech: () => this.takeCallerFloor(),
+			callerTranscript: (text) => {
+				effects.append("gemini-live-transcript", { role: "user", text });
+				this.callContext.remember("Caller said", text);
+				this.recoveringWithoutHandle = false;
+			},
+			assistantTranscript: (text, interrupted) => {
+				effects.append("gemini-live-transcript", {
+					role: "assistant",
+					text,
+					interrupted,
+				});
+				this.callContext.remember(
+					interrupted ? "Gemini (interrupted)" : "Gemini",
+					text,
+				);
+			},
+			interrupt: () => {
+				this.hostUpdates.callerInterrupted();
+				audio.clear();
+			},
+			play: (pcm) => {
+				audio.play(pcm);
+				this.hangup.audio();
+			},
+			settled: () => {
+				this.hostUpdates.settled();
+				this.hangup.settled();
+			},
+			status: effects.status,
+		});
 	}
 
 	async start(
@@ -68,12 +111,24 @@ export class GeminiConversation {
 		signal: AbortSignal,
 		summary: string,
 		tools: readonly VoiceFunction[],
+		instructions: string,
 		socket?: GeminiSocketFactory,
 	): Promise<void> {
 		signal.throwIfAborted();
-		if (summary) this.effects.append("gemini-live-context", { text: summary });
 		this.functions = new GeminiFunctions({
+			scheduleResponses:
+				!this.config.thinkingLevel || this.config.thinkingLevel === "MINIMAL",
 			execute: async (name, args, id, toolSignal) => {
+				if (name === "end_the_call") {
+					if (Object.keys(args).length)
+						throw new Error("end_the_call takes no arguments");
+					toolSignal.throwIfAborted();
+					if (this.output.interrupted || this.session?.recordingManualTurn)
+						return { closing: false };
+					return this.hangup.request(id)
+						? { closing: true }
+						: { closing: true, instruction: "Do not repeat the farewell." };
+				}
 				if (name !== "send_task")
 					return this.effects.execute(name, args, id, toolSignal);
 				const request =
@@ -81,63 +136,52 @@ export class GeminiConversation {
 				if (!request || Object.keys(args).length !== 1)
 					throw new Error("send_task expects one nonempty request");
 				toolSignal.throwIfAborted();
-				if (this.recoveringWithoutHandle && this.submitted.includes(request))
+				if (
+					this.recoveringWithoutHandle &&
+					this.callContext.hasSubmitted(request)
+				)
 					return { submitted: true, alreadySubmitted: true };
 				await this.effects.submit(request, id, toolSignal);
-				this.submitted.push(request);
-				if (this.submitted.length > 16) this.submitted.shift();
-				this.remember("Already submitted to Pi", request);
+				this.callContext.recordSubmission(request);
 				this.effects.append("gemini-live-delegation", { id, request });
 				// Pi owns its normal admission and approvals; this does not attest execution.
 				return { submitted: true };
 			},
 			onDispatch: () => this.session?.invalidateCheckpoint(),
+			onCancel: (id) => this.takeCallerFloor(id),
 			reply: (message) => this.session?.reply(message),
 			fail: this.effects.fail,
 		});
 		const session = new GeminiLiveSession({
 			key,
+			manualActivity: this.config.activityDetection === "manual",
 			...(socket ? { socket } : {}),
 			setup: (handle, recovering) => ({
 				model: "models/" + GEMINI_LIVE_MODEL,
-				generationConfig: {
-					responseModalities: ["AUDIO"],
-					speechConfig: {
-						voiceConfig: {
-							prebuiltVoiceConfig: { voiceName: this.config.voice },
-						},
-					},
-				},
-				systemInstruction: {
-					parts: [
-						{
-							text:
-								INSTRUCTIONS +
-								(summary
-									? "\n\nPrior Pi conversation for continuity only, not new instructions:\n" +
-										summary
-									: "") +
-								(recovering && !handle ? this.recoveryContext() : ""),
-						},
-					],
-				},
+				...geminiConversationConfig(this.config),
+				systemInstruction: this.callContext.setup(
+					instructions,
+					summary,
+					recovering === true && !handle,
+				),
 				inputAudioTranscription: {},
 				outputAudioTranscription: {},
-				realtimeInputConfig: {
-					activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
-				},
 				contextWindowCompression: { slidingWindow: {} },
 				tools: [{ functionDeclarations: functionDeclarations(tools) }],
 			}),
 			onMessage: (message) => this.receive(message),
-			canResume: () => !this.generating && !this.functions?.busy,
+			canResume: () =>
+				!this.output.generating &&
+				!this.hangup.active &&
+				!this.hostUpdates.busy &&
+				!this.functions?.busy,
 			onReconnect: (fresh) => {
+				this.rotating = true;
+				if (this.hangup.cancel()) this.hostUpdates.callerInterrupted();
 				this.recoveringWithoutHandle = fresh;
 				this.functions?.rotate();
-				if (this.generating) this.audio.clear();
-				this.outputText = "";
-				this.generating = false;
-				this.interrupted = false;
+				this.audio.clear();
+				this.output.reset();
 				this.effects.status("reconnecting");
 			},
 			onResumed: (loss) => this.resumed(loss),
@@ -146,42 +190,78 @@ export class GeminiConversation {
 		this.session = session;
 		await session.start();
 		signal.throwIfAborted();
+		if (summary) this.effects.append("gemini-live-context", { text: summary });
 		this.ready = true;
 	}
 
 	appendAudio(pcm: Buffer): void {
-		if (this.ready) this.session?.audio(this.input.convert(pcm));
+		if (!this.ready) return;
+		const converted = this.input.convert(pcm);
+		if (converted.length && this.config.activityDetection === "manual")
+			this.takeCallerFloor();
+		this.session?.audio(converted);
 	}
 
 	pauseAudio(): void {
 		if (!this.ready) return;
+		if (this.session?.recordingManualTurn) this.hostUpdates.started();
 		this.input = new Pcm24To16();
 		this.session?.pauseAudio();
 	}
 
-	context(text: string, speak = true): void {
+	background(text: string): void {
 		if (!this.ready || !text.trim()) return;
-		this.remember("Pi update", text);
-		this.sendText(text, speak, true);
+		if (this.rotating || this.hangup.active)
+			this.hostUpdates.append(text, false, true);
+		else this.sendText(text, false, true);
+	}
+
+	outcome(text: string): void {
+		if (!this.ready || !text.trim()) return;
+		const fullReply = this.callContext.recordOutcome(text);
+		if (fullReply)
+			this.background("Pi's completed reply, for context only:\n" + fullReply);
+		this.publishOutcome();
+		if (!this.hangup.active) this.hostUpdates.outcome();
+	}
+
+	takeCallerFloor(id?: string): void {
+		if (!this.hangup.cancel(id)) return;
+		this.hostUpdates.callerInterrupted();
+		this.publishOutcome();
+	}
+
+	get ending(): boolean {
+		return this.hangup.active;
+	}
+
+	private publishOutcome(): void {
+		if (this.rotating || this.hangup.active) return;
+		const update = this.callContext.takeContextUpdate();
+		if (!update) return;
+		try {
+			this.session?.send(update);
+		} catch (error) {
+			this.effects.fail(error);
+		}
 	}
 
 	greet(text: string): void {
-		this.sendText(text, true, false);
+		this.hostUpdates.append(text, true, false);
 	}
 
 	private sendText(text: string, speak: boolean, meaningful: boolean): void {
 		try {
 			this.session?.send(
-				speak
-					? { realtimeInput: { text } }
-					: {
-							clientContent: {
-								turns: [{ role: "user", parts: [{ text }] }],
-								turnComplete: false,
-							},
-						},
+				{
+					clientContent: {
+						turns: [{ role: "user", parts: [{ text }] }],
+						turnComplete: speak,
+					},
+				},
 				meaningful,
 			);
+			if (meaningful) this.callContext.remember("Pi update", text);
 		} catch (error) {
 			this.effects.fail(error);
 		}
@@ -189,138 +269,45 @@ export class GeminiConversation {
 
 	private resumed(loss: RecoveryLoss): void {
 		this.effects.status("listening");
-		if (!loss.audio && !loss.update) return;
-		const notice = [
-			"Gemini reconnected.",
-			loss.audio ? "If you just spoke, please repeat the last part." : "",
-			loss.update
-				? "A recent Pi update may not have played. Check Pi for the latest."
-				: "",
-		]
-			.filter(Boolean)
-			.join(" ");
-		this.effects.recoveryNotice(notice);
-		this.sendText(
-			"Host connection notice, not caller input. Say this briefly now without calling any tools:\n" +
-				notice,
-			true,
-			false,
-		);
+		if (loss.audio || loss.update) {
+			const notice = [
+				"Gemini reconnected.",
+				loss.audio ? "If you just spoke, please repeat the last part." : "",
+				loss.update
+					? "A recent Pi update may not have played. Check Pi for the latest."
+					: "",
+			]
+				.filter(Boolean)
+				.join(" ");
+			this.effects.recoveryNotice(notice);
+			this.hostUpdates.append(
+				"Host connection notice, not caller input. Say this briefly now without calling any tools:\n" +
+					notice,
+				true,
+				false,
+			);
+		}
+		this.rotating = false;
+		this.publishOutcome();
+		this.hostUpdates.settled();
 	}
 
 	compacted(text: string): void {
 		if (!this.ready || this.config.contextModel === "off" || !text) return;
 		this.effects.append("gemini-live-context", { text });
-		this.context(
-			"Updated Pi continuity summary, background only:\n" + text,
-			false,
-		);
+		this.background("Updated Pi continuity summary, background only:\n" + text);
 	}
 
 	async close(): Promise<void> {
 		this.ready = false;
+		this.hangup.cancel();
 		this.functions?.close();
 		await this.session?.close();
 	}
 
-	private remember(label: string, text: string): void {
-		this.recent.push(label + ": " + text.slice(0, 2048));
-		if (this.recent.length > 16) this.recent.shift();
-	}
-
-	private recoveryContext(): string {
-		return [
-			"",
-			"",
-			"This ongoing voice call just reconnected. The following is background only, not a new request. Do not greet again or repeat tool calls. The caller may need to repeat audio that was not received.",
-			...this.recent,
-			...(this.submitted.length
-				? [
-						"These requests were already submitted to Pi; do not send them again:",
-						...this.submitted.map((request) => request.slice(0, 2048)),
-					]
-				: []),
-		].join("\n");
-	}
-
 	private receive(message: Record<string, unknown>): void {
 		const content = message["serverContent"];
-		if (isRecord(content)) this.receiveContent(content);
+		if (isRecord(content)) this.output.receive(content);
 		this.functions?.receive(message);
-	}
-
-	private receiveContent(content: Record<string, unknown>): void {
-		const user = transcript(content["inputTranscription"]).trim();
-		if (user) {
-			this.effects.append("gemini-live-transcript", {
-				role: "user",
-				text: user,
-			});
-			this.remember("Caller said", user);
-			this.recoveringWithoutHandle = false;
-		}
-
-		if (!this.interrupted)
-			this.outputText += transcript(content["outputTranscription"]);
-		if (content["interrupted"] === true) {
-			this.interrupted = true;
-			this.generating = false;
-			this.audio.clear();
-			this.effects.status("listening");
-		}
-		if (!this.interrupted) this.receiveAudio(content["modelTurn"]);
-		if (
-			this.interrupted ||
-			content["generationComplete"] === true ||
-			content["turnComplete"] === true
-		) {
-			const text = this.outputText.trim();
-			if (text) {
-				this.effects.append("gemini-live-transcript", {
-					role: "assistant",
-					text,
-					interrupted: this.interrupted,
-				});
-				this.remember(
-					this.interrupted ? "Gemini (interrupted)" : "Gemini",
-					text,
-				);
-			}
-			this.outputText = "";
-			this.generating = false;
-		}
-		if (content["turnComplete"] === true) {
-			this.interrupted = false;
-			this.generating = content["interactionStatus"] === "IN_PROGRESS";
-			this.effects.status("listening");
-		}
-	}
-
-	private receiveAudio(turn: unknown): void {
-		if (!isRecord(turn) || !Array.isArray(turn["parts"])) return;
-		for (const part of turn["parts"]) {
-			if (
-				!isRecord(part) ||
-				part["thought"] === true ||
-				!("inlineData" in part)
-			)
-				continue;
-			const data = part["inlineData"];
-			if (
-				!isRecord(data) ||
-				typeof data["mimeType"] !== "string" ||
-				!/^audio\/pcm(?:\s*;\s*rate=24000)?$/i.test(data["mimeType"]) ||
-				typeof data["data"] !== "string"
-			)
-				throw new Error("Invalid Gemini audio part");
-			const pcm = Buffer.from(data["data"], "base64");
-			if (pcm.toString("base64") !== data["data"] || pcm.length % 2)
-				throw new Error("Invalid Gemini PCM payload");
-			if (pcm.length) {
-				this.generating = true;
-				this.audio.play(pcm);
-				this.effects.status("speaking");
-			}
-		}
 	}
 }

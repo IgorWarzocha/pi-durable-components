@@ -14,6 +14,7 @@ import { remoteJsonValue } from "../../../../internal/voice/remote-json.ts";
 import type { createCallSelection } from "./calls.ts";
 import type { VoiceLanRemote } from "./contract.ts";
 import { body, json } from "./http.ts";
+import { APP_NAME } from "./page.ts";
 
 const APP_PREFIX = "/_gippity/apps/";
 const MAX_ASSET = 16 * 1024 * 1024;
@@ -317,7 +318,7 @@ export function createRemoteControl(input: {
 		) {
 			if (request.method === "GET" && path === "/api/discovery") {
 				json(response, 200, {
-					name: "Durable Live Voice",
+					name: APP_NAME,
 					protocolVersion: 1,
 					webApp: { mode: main ? "custom" : "bundled" },
 					apps: [...apps.keys()].map((id) => ({

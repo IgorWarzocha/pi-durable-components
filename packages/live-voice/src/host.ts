@@ -47,6 +47,11 @@ export interface GeminiVoiceOptions {
 		save(settings: GeminiVoiceSettings): Promise<void>;
 	};
 	allowContext?: boolean;
+	/** Read voice Markdown from host-owned sources. Include project text only for trusted projects. */
+	prompts?(
+		request: { conversationId: ConversationId },
+		context: Context,
+	): Promise<{ global?: string; project?: string }>;
 	projectContext?(
 		request: { conversationId: ConversationId; view: ContextView },
 		context: Context,

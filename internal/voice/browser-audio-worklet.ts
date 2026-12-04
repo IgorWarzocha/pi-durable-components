@@ -1,6 +1,8 @@
 export const PCM_AUDIO_WORKLET = String.raw`
 const TARGET_RATE = 24000;
 const CAPTURE_FRAME_SAMPLES = 480;
+const PLAYBACK_LIMIT_SAMPLES = TARGET_RATE * 60;
+const PLAYBACK_LIMIT_CHUNKS = 4096;
 
 class GrokAudioProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -123,6 +125,12 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
       return;
     }
     if (value.byteLength === 0) return;
+    if (this.playbackLength + value.byteLength / 2 > PLAYBACK_LIMIT_SAMPLES ||
+        this.playback.length - this.playbackChunk >= PLAYBACK_LIMIT_CHUNKS) {
+      this.resetPlayback();
+      this.port.postMessage({type:'playback_error',message:'Browser playback fell too far behind'});
+      return;
+    }
     try {
       const samples = new DataView(value);
       const chunk = new Float32Array(samples.byteLength / 2);
@@ -147,7 +155,6 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
     this.playbackCurrent = 0;
     this.playbackNext = 0;
     this.playbackHasNext = false;
-    for (const id of this.drains) this.port.postMessage({type:'drained',id,time:currentTime});
     this.drains = [];
   }
 

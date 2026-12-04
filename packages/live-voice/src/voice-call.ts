@@ -14,11 +14,14 @@ import type { Pcm24Audio } from "@howaboua/pi-durable-components";
 import { observeVoiceAgent } from "../../../internal/voice/agent-observation.ts";
 import type { VoiceRuntime } from "../../../internal/voice/context.ts";
 import type { AudioCallbacks } from "../../../internal/voice/handoff-contract.ts";
+import { completedVoiceReasoningSummary } from "../../../internal/voice/reasoning-summary.ts";
 import type { SwitchableAudio } from "../../../internal/voice/switchable-audio.ts";
 import type { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
 import type { GeminiVoiceSettings } from "./config.ts";
 import { GeminiConversation } from "./gemini/conversation.ts";
+import { geminiInstructions } from "./gemini/conversation-context.ts";
+import { RESERVED_VOICE_FUNCTIONS } from "./gemini/functions.ts";
 import type { GeminiVoiceOptions, GeminiVoiceState } from "./host.ts";
 
 export function createVoiceCall(input: {
@@ -37,6 +40,7 @@ export function createVoiceCall(input: {
 	update(patch: Partial<GeminiVoiceState>): void;
 	append(kind: string, data: { [key: string]: string | boolean }): void;
 	fail(error: unknown): void;
+	end(): void;
 }) {
 	const {
 		runtime,
@@ -53,8 +57,6 @@ export function createVoiceCall(input: {
 	let closed = false;
 	let cleanup: Promise<void> | undefined;
 	let muted = input.initialMuted;
-	let progress = "";
-	let spoken = "";
 	const pending = new Set<Promise<unknown>>();
 	const callId = crypto.randomUUID();
 
@@ -118,16 +120,14 @@ export function createVoiceCall(input: {
 	const call = new GeminiConversation(config, audio, {
 		status: (status) => input.update({ status }),
 		fail: input.fail,
+		end: input.end,
+		warn: (error) => runtime.report(error),
 		recoveryNotice: (recoveryNotice) => input.update({ recoveryNotice }),
 		append: input.append,
 		submit: (text, id, signal) =>
 			own(submit(text, `delegate:${callId}:${id}`, signal)),
 		execute: (name, args, _id, signal) => own(executeTool(name, args, signal)),
 	});
-
-	function forward(text: string, label: string) {
-		if (text.trim() && !closed) call.context(`Agent ${label}:\n${text.trim()}`);
-	}
 
 	function close(keepAudio: boolean) {
 		closed = true;
@@ -165,11 +165,18 @@ export function createVoiceCall(input: {
 					agent.callable.some((candidate) => candidate.name === tool.name)
 				);
 			});
-			if (tools.some((tool) => tool.name === "send_task"))
-				throw new Error("Reserved voice function: send_task");
-			const summary = await input.summarize();
+			const reserved = tools.find((tool) =>
+				RESERVED_VOICE_FUNCTIONS.has(tool.name),
+			);
+			if (reserved)
+				throw new Error(`Reserved voice function: ${reserved.name}`);
+			const [summary, prompts] = await Promise.all([
+				input.summarize(),
+				options.prompts?.({ conversationId: runtime.conversationId }, context),
+			]);
 			return {
 				tools,
+				instructions: geminiInstructions(prompts),
 				summary: input.continuity
 					? [
 							summary,
@@ -184,6 +191,7 @@ export function createVoiceCall(input: {
 		async activate(
 			prepared: {
 				summary: string;
+				instructions: string;
 				tools: Parameters<GeminiConversation["start"]>[3];
 			},
 			activation: { inputMuted: boolean; alternateVoice: boolean },
@@ -198,6 +206,7 @@ export function createVoiceCall(input: {
 				signal,
 				prepared.summary,
 				prepared.tools,
+				prepared.instructions,
 				options.network.socket,
 			);
 			signal.throwIfAborted();
@@ -217,28 +226,32 @@ export function createVoiceCall(input: {
 						});
 					}
 					for (const message of entry.model ?? []) {
-						if (message.role !== "assistant") continue;
+						if (
+							message.role !== "assistant" ||
+							message.stopReason === "aborted" ||
+							message.stopReason === "error"
+						)
+							continue;
+						const summary = completedVoiceReasoningSummary(message);
+						if (summary)
+							call.background(
+								"Pi reasoning summary, background only:\n" + summary,
+							);
 						const text = message.content
 							.flatMap((part) => (part.type === "text" ? [part.text] : []))
-							.join("\n");
-						forward(
-							text.startsWith(spoken) ? text.slice(spoken.length) : text,
-							message.stopReason === "toolUse" ? "progress" : "reply",
-						);
-						progress = "";
-						spoken = "";
+							.join("\n")
+							.trim();
+						if (!text) continue;
+						if (message.stopReason === "stop") call.outcome(text);
+						else
+							call.background(
+								(message.stopReason === "toolUse"
+									? "Pi progress, background only:\n"
+									: "Incomplete Pi reply, background only:\n") + text,
+							);
 					}
 				},
-				partial(delta) {
-					progress += delta;
-					const end = /\n\s*\n/.exec(progress);
-					if (end) {
-						const boundary = end.index + end[0].length;
-						forward(progress.slice(0, boundary), "reply continuing");
-						spoken += progress.slice(0, boundary);
-						progress = progress.slice(boundary);
-					}
-				},
+				partial: () => {},
 				compacting: () => {},
 				failed: input.fail,
 			});
@@ -247,6 +260,7 @@ export function createVoiceCall(input: {
 				throw new Error("Gemini Live call closed while starting");
 			}
 			signal.throwIfAborted();
+			audio.setMuted(muted);
 			await audio.start({
 				onAudio(pcm) {
 					if (muted || closed) return;
@@ -259,7 +273,6 @@ export function createVoiceCall(input: {
 				onError: input.fail,
 			});
 			signal.throwIfAborted();
-			audio.setMuted(muted);
 			input.update({ status: "listening", muted });
 			input.append("gemini-live-lifecycle", { state: "started" });
 			call.greet(
@@ -275,17 +288,17 @@ export function createVoiceCall(input: {
 			input.update({ muted });
 		},
 		async send(text: string, id: string) {
+			call.takeCallerFloor();
 			await submit(text, `typed:${id}`);
-			call.context(
+			call.background(
 				"Already delivered to the agent, do not call send_task for this:\n" +
 					text,
-				false,
 			);
 		},
 		waitForWork: () => Promise.allSettled([...pending]),
 		isActive: () => !closed && !signal.aborted,
 		async detachAudio(endpoint: SwitchableAudio, callbacks: AudioCallbacks) {
-			if (closed || signal.aborted || pending.size)
+			if (closed || signal.aborted || pending.size || call.ending)
 				throw new Error("Gemini Live is not ready to transfer");
 			await close(true);
 			signal.throwIfAborted();

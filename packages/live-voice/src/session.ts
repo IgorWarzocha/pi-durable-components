@@ -5,6 +5,7 @@ import {
 } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Pcm24Audio } from "@howaboua/pi-durable-components";
+import type { BrowserVoiceAudio } from "../../../internal/voice/browser-provider.ts";
 import type { VoiceRuntime } from "../../../internal/voice/context.ts";
 import { deferred } from "../../../internal/voice/deferred.ts";
 import { SwitchableAudio } from "../../../internal/voice/switchable-audio.ts";
@@ -26,8 +27,8 @@ export interface SessionRequest {
 	harness: Harness;
 	ready: ReturnType<typeof deferred<void>>;
 	alternateVoice: boolean;
-	muted: boolean;
-	browserAudio?: Pcm24Audio;
+	muted?: boolean;
+	browserAudio?: BrowserVoiceAudio;
 	arrival?: GeminiArrival;
 	started?: boolean;
 	controls?: LiveControls;
@@ -94,7 +95,15 @@ export async function runSession(input: {
 			});
 			callSignal.throwIfAborted();
 			const key = auth?.auth.apiKey?.trim();
-			if (!key || auth?.source === "OAuth")
+			if (
+				!key ||
+				auth?.source === "OAuth" ||
+				Object.entries(auth?.auth.headers ?? {}).some(
+					([name, value]) =>
+						name.toLowerCase() === "authorization" &&
+						/^bearer\s/i.test(value?.trim() ?? ""),
+				)
+			)
 				throw new Error(
 					"Gemini Live requires a Google AI Studio API key in Models",
 				);
@@ -120,14 +129,26 @@ export async function runSession(input: {
 		audio = endpoint;
 		signal.throwIfAborted();
 		if (mode === "voice") {
-			const bindingAudio = new SwitchableAudio(endpoint);
+			const inputMuted = request.muted ?? config.activityDetection === "manual";
+			const confirmBrowserPlayback =
+				request.browserAudio === endpoint
+					? request.browserAudio.finishPlayback?.bind(endpoint)
+					: undefined;
+			const bindingAudio = new SwitchableAudio(
+				endpoint,
+				// A lost browser is not a rendered farewell. The provider has settled
+				// its turn already, so there is nothing left to seal.
+				confirmBrowserPlayback
+					? () => confirmBrowserPlayback(signal, async () => {})
+					: undefined,
+			);
 			const binding = new GeminiCallBinding({
 				harness: request.harness,
 				conversationId: runtime.conversationId,
 				signal,
 				audio: bindingAudio,
 				activation: {
-					inputMuted: request.muted,
+					inputMuted,
 					alternateVoice: request.alternateVoice,
 				},
 				update(patch) {
@@ -150,7 +171,7 @@ export async function runSession(input: {
 						config,
 						options,
 						harness: request.harness,
-						initialMuted: request.muted,
+						initialMuted: inputMuted,
 						...(request.arrival
 							? { continuity: request.arrival.continuity }
 							: {}),
@@ -161,6 +182,7 @@ export async function runSession(input: {
 						},
 						append,
 						fail,
+						end: () => ended.resolve(),
 						summarize: () => input.summarize(config, scoped, callSignal),
 					});
 				},
