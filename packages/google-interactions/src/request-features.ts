@@ -1,11 +1,12 @@
 import {
+	AgentDoc,
 	type ConversationId,
 	defineExtension,
 	GenerationTask,
 	hook,
 } from "@earendil-works/pi-durable";
 import type { GroundingLinks } from "./grounding.ts";
-import { createMediaCache, object } from "./media.ts";
+import { createMediaCache, object, viewMediaToolName } from "./media.ts";
 import type { MediaTarget } from "./transcript.ts";
 
 export interface GoogleSearchGrounding {
@@ -33,6 +34,38 @@ export function createRequestFeatures(
 		tools: [cache.tool],
 		hooks: [
 			hook(GenerationTask, {
+				async beforeRequest({ messages }, api, context) {
+					const selected = (
+						await api.snapshot(AgentDoc, api.conversationId, context)
+					)?.model;
+					const model =
+						selected &&
+						api.models.getModel(selected.provider, selected.modelId);
+					if (supportsModel(model)) return;
+					return {
+						messages: messages.map((message) =>
+							message.role !== "system"
+								? message
+								: {
+										...message,
+										...(message.toolsAdded === undefined
+											? {}
+											: {
+													toolsAdded: message.toolsAdded.filter(
+														(tool) => tool.name !== viewMediaToolName,
+													),
+												}),
+										...(message.toolsRemoved === undefined
+											? {}
+											: {
+													toolsRemoved: message.toolsRemoved.filter(
+														(tool) => tool.name !== viewMediaToolName,
+													),
+												}),
+									},
+						),
+					};
+				},
 				beforeProviderRequest({ payload }, { conversationId }) {
 					const body = object(payload);
 					if (!body) return;

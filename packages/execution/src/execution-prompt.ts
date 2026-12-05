@@ -6,6 +6,7 @@ const priority = [
 	"write_stdin",
 	"apply_patch",
 	"view_image",
+	"view_media",
 	"change_reasoning",
 	"get_context_remaining",
 ];

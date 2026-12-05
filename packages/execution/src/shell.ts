@@ -98,124 +98,138 @@ export function createShellRuntime(
 			);
 		return env;
 	};
-	const exec = defineTool<typeof execSchema, UnifiedExecResult>({
-		name: "exec_command",
-		description: "Run shell commands",
-		parameters: execSchema,
-		replay: "unsafe",
-		prepareArguments: prepareExecArguments,
-		outputLimits,
-		async execute(args, api, context) {
-			context.abortSignal?.throwIfAborted();
-			const env = ensureEnvironment(api.env);
-			const lease = borrowConversation?.(api.conversationId);
-			if (lease) context = withAbortSignal(lease.signal, context);
-			const updates = createUpdates(
-				(partial) => api.details(partial, context),
-				context,
-			);
-			try {
-				// Path interpretation belongs to the environment, including remote and sandbox namespaces.
-				const cwd = args.workdir
-					? getOrThrow(await env.absolutePath(args.workdir, context))
-					: env.cwd;
-				const input = {
-					...args,
-					owner: String(api.conversationId),
-					workdir: cwd,
-					...(!args.tty
-						? {
-								max_yield_time_ms: MAX_EXEC_YIELD_TIME_MS,
-								wait_until_exit: options.waitForNonInteractiveExit ?? false,
-							}
-						: {}),
-				};
-				const result = await sessions.exec(
-					input,
-					cwd,
-					context.abortSignal,
-					updates.emit,
+	const exec = {
+		...defineTool<typeof execSchema, UnifiedExecResult>({
+			name: "exec_command",
+			description: "Run shell commands",
+			parameters: execSchema,
+			replay: "unsafe",
+			prepareArguments: prepareExecArguments,
+			outputLimits,
+			async execute(args, api, context) {
+				context.abortSignal?.throwIfAborted();
+				const env = ensureEnvironment(api.env);
+				const lease = borrowConversation?.(api.conversationId);
+				if (lease) context = withAbortSignal(lease.signal, context);
+				const updates = createUpdates(
+					(partial) => api.details(partial, context),
+					context,
 				);
-				return toToolResult(result);
-			} finally {
 				try {
-					await updates.flush();
-				} finally {
-					lease?.done();
-				}
-			}
-		},
-	});
-	const write = defineTool<
-		typeof writeSchema,
-		| UnifiedExecResult
-		| {
-				termination: "requested" | "exited";
-		  }
-	>({
-		name: "write_stdin",
-		description: "Send input, read output or stop a shell process",
-		parameters: writeSchema,
-		replay: "unsafe",
-		outputLimits,
-		async execute(args, api, context) {
-			ensureEnvironment(api.env);
-			const lease = borrowConversation?.(api.conversationId);
-			if (lease) context = withAbortSignal(lease.signal, context);
-			const updates = createUpdates(
-				(partial) => api.details(partial, context),
-				context,
-			);
-			try {
-				if (args.terminate) {
-					if (
-						Object.keys(args).some(
-							(key) => key !== "session_id" && key !== "terminate",
-						)
-					)
-						throw new Error(
-							"Pass only session_id and terminate: true to stop a process",
-						);
-					context.abortSignal?.throwIfAborted();
-					const id = args.session_id;
-					const status = sessions.terminateSession(
-						id,
-						String(api.conversationId),
-					);
-					return {
-						output: [
-							{
-								type: "text",
-								text:
-									status === "requested"
-										? `Termination requested for process session ${id}. Use write_stdin to read the exit status.`
-										: `Process session ${id} already exited.`,
-							},
-						],
-						details: { termination: status },
+					// Path interpretation belongs to the environment, including remote and sandbox namespaces.
+					const cwd = args.workdir
+						? getOrThrow(await env.absolutePath(args.workdir, context))
+						: env.cwd;
+					const input = {
+						...args,
+						owner: String(api.conversationId),
+						workdir: cwd,
+						...(!args.tty
+							? {
+									max_yield_time_ms: MAX_EXEC_YIELD_TIME_MS,
+									wait_until_exit: options.waitForNonInteractiveExit ?? false,
+								}
+							: {}),
 					};
-				}
-				const result = await sessions.write(
-					{ ...args, owner: String(api.conversationId) },
-					context.abortSignal,
-					updates.emit,
-				);
-				await updates.flush();
-				return toToolResult(result);
-			} catch (error) {
-				throw new Error(
-					`write_stdin failed: ${error instanceof Error ? error.message : String(error)}`,
-					{ cause: error },
-				);
-			} finally {
-				try {
-					await updates.flush();
+					const result = await sessions.exec(
+						input,
+						cwd,
+						context.abortSignal,
+						updates.emit,
+					);
+					return toToolResult(result);
 				} finally {
-					lease?.done();
+					try {
+						await updates.flush();
+					} finally {
+						lease?.done();
+					}
 				}
-			}
+			},
+		}),
+		executionHints: {
+			deferLoading: false,
+			usage:
+				"await tools.exec_command({ cmd, workdir?, tty?, yield_time_ms? })",
 		},
-	});
+	};
+	const write = {
+		...defineTool<
+			typeof writeSchema,
+			| UnifiedExecResult
+			| {
+					termination: "requested" | "exited";
+			  }
+		>({
+			name: "write_stdin",
+			description: "Send input, read output or stop a shell process",
+			parameters: writeSchema,
+			replay: "unsafe",
+			outputLimits,
+			async execute(args, api, context) {
+				ensureEnvironment(api.env);
+				const lease = borrowConversation?.(api.conversationId);
+				if (lease) context = withAbortSignal(lease.signal, context);
+				const updates = createUpdates(
+					(partial) => api.details(partial, context),
+					context,
+				);
+				try {
+					if (args.terminate) {
+						if (
+							Object.keys(args).some(
+								(key) => key !== "session_id" && key !== "terminate",
+							)
+						)
+							throw new Error(
+								"Pass only session_id and terminate: true to stop a process",
+							);
+						context.abortSignal?.throwIfAborted();
+						const id = args.session_id;
+						const status = sessions.terminateSession(
+							id,
+							String(api.conversationId),
+						);
+						return {
+							output: [
+								{
+									type: "text",
+									text:
+										status === "requested"
+											? `Termination requested for process session ${id}. Use write_stdin to read the exit status.`
+											: `Process session ${id} already exited.`,
+								},
+							],
+							details: { termination: status },
+						};
+					}
+					const result = await sessions.write(
+						{ ...args, owner: String(api.conversationId) },
+						context.abortSignal,
+						updates.emit,
+					);
+					await updates.flush();
+					return toToolResult(result);
+				} catch (error) {
+					throw new Error(
+						`write_stdin failed: ${error instanceof Error ? error.message : String(error)}`,
+						{ cause: error },
+					);
+				} finally {
+					try {
+						await updates.flush();
+					} finally {
+						lease?.done();
+					}
+				}
+			},
+		}),
+		executionHints: {
+			deferLoading: false,
+			usage:
+				"await tools.write_stdin({ session_id, chars?, yield_time_ms?, terminate? })",
+		},
+	};
 	return {
 		tools: Object.freeze([exec, write]),
 		releaseConversation: (id) => sessions.releaseOwner(String(id)),

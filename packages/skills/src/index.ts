@@ -86,6 +86,7 @@ export function createSkillsTool(options: SkillsOptions = {}) {
 	return {
 		...tool,
 		executionHints: {
+			deferLoading: false,
 			discovery: "help" as const,
 			usage: "tools.skills() // discover skills and calling syntax",
 			inputSchema: {
