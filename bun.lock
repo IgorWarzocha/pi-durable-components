@@ -554,6 +554,23 @@
         "@modelcontextprotocol/sdk": ">=1.32.2 <2",
       },
     },
+    "packages/vm-code": {
+      "name": "@howaboua/pi-durable-vm-code",
+      "version": "0.13.0",
+      "dependencies": {
+        "@earendil-works/pi-schema": "1.8.0",
+        "@howaboua/pi-durable-components": "0.13.0",
+        "acorn": "8.19.0",
+        "node-pty": "1.1.0",
+        "typebox": "1.4.7",
+      },
+      "peerDependencies": {
+        "@earendil-works/chord": "1.8.0",
+        "@earendil-works/pi-ai": "1.8.0",
+        "@earendil-works/pi-durable": "1.8.0",
+        "@modelcontextprotocol/sdk": ">=1.32.2 <2",
+      },
+    },
     "packages/web": {
       "name": "@howaboua/pi-durable-web",
       "version": "0.13.0",
@@ -828,6 +845,8 @@
     "@howaboua/pi-durable-ui": ["@howaboua/pi-durable-ui@workspace:packages/ui"],
 
     "@howaboua/pi-durable-view-image": ["@howaboua/pi-durable-view-image@workspace:packages/view-image"],
+
+    "@howaboua/pi-durable-vm-code": ["@howaboua/pi-durable-vm-code@workspace:packages/vm-code"],
 
     "@howaboua/pi-durable-web": ["@howaboua/pi-durable-web@workspace:packages/web"],
 

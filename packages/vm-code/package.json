@@ -1,0 +1,74 @@
+{
+	"name": "@howaboua/pi-durable-vm-code",
+	"version": "0.13.0",
+	"description": "VM-backed code execution and shell tools for Pi Durable",
+	"type": "module",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/IgorWarzocha/pi-durable-components.git",
+		"directory": "packages/vm-code"
+	},
+	"author": "Igor Warzocha",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/vm-code/src/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/vm-code/src/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./history": {
+			"types": "./dist/vm-code/src/history.d.ts",
+			"import": "./dist/history.js"
+		},
+		"./presentation": {
+			"types": "./dist/vm-code/src/presentation.d.ts",
+			"import": "./dist/presentation.js"
+		},
+		"./component": {
+			"types": "./dist/vm-code/src/activation.d.ts",
+			"import": "./dist/activation.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"dependencies": {
+		"acorn": "8.19.0",
+		"node-pty": "1.1.0",
+		"typebox": "1.4.7",
+		"@howaboua/pi-durable-components": "0.13.0",
+		"@earendil-works/pi-schema": "1.8.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/chord": "1.8.0",
+		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-durable": "1.8.0",
+		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"durable": {
+		"schemaVersion": 1,
+		"kind": "extension",
+		"entry": "./component",
+		"runtimes": [
+			"node"
+		],
+		"requires": [
+			"durable.node-execution.v1"
+		],
+		"permissions": [
+			"filesystem",
+			"process"
+		],
+		"selectionGroup": "execution"
+	}
+}

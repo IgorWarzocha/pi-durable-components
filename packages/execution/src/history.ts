@@ -45,7 +45,9 @@ function taskId(value: string): TaskId {
 /** Verified retained direct calls only, not a reconstructed native descendant graph.
  * Current fork-visible history excludes later results from the parent conversation.
  */
-export function executionHistory(mode: "notebook" | "code" | "worker-code") {
+export function executionHistory(
+	mode: "notebook" | "code" | "worker-code" | "vm-code",
+) {
 	return async function readForwardedToolCalls(
 		harness: HistoryHarness,
 		request: ExecutionHistoryRequest,

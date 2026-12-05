@@ -15,7 +15,7 @@ Update this pin only after resolving the whole diff in scope. Keep earlier sync 
 
 Skills follows the official Agent Skills format, not Agent Stuff's Pi-specific hidden-skill policy.
 
-**Last check:** Compared `6e908bf5..9f34278b` for implementation changes. Gemini routes through the usual Google provider. Live Hydrogen passed a native developer update and signed tool continuation. The Grok fixture verified automatic web search and image generation on subscription requests, without X search. The portable tool-contract pass also checked empty-call discovery, native schemas and four execution runtimes. `bun run check` passed 28 tests and 37 package checks.
+**Last check:** Verified the separate persistent VM Code mode against the pin above. Through Durable it retained closures, dispatched selected tools and isolated concurrent conversations. Killing the host during a nested call and reopening SQLite preserved the partial output and receipt without repeating the side effect. The extracted package started on Node and Bun/Linux. TS Notebook separately rejected a type error through `tsrs` and ran valid emitted JavaScript in its live Node context. `bun run check` passed 28 tests and 38 package checks.
 
 ## Durable 1.8 alignment
 

@@ -95,6 +95,7 @@ Each component's guide includes its install command and host configuration.
 | [Google API Provider](packages/google-interactions) | Use Gemini 4 through the usual Google provider with native mid-session developer instructions |
 | [Grok Tools](packages/grok-tools) | Browse the web and generate images inside Grok subscription turns |
 | [Code Mode](packages/code) | Run JavaScript that calls tools, with a fresh context for each cell |
+| [VM Code Mode](packages/vm-code) | Keep JavaScript bindings and closures between tool calls in a conversation |
 | [Notebook Mode](packages/notebook) | Run persistent TypeScript with imports, checkpoints and profiles |
 | [TS Notebook](packages/ts-notebook) | Run strictly checked TypeScript with persistent closures and class instances |
 | [JS Notebook](packages/js-notebook) | Run persistent JavaScript with complete QuickJS VM checkpoints |
@@ -113,7 +114,7 @@ The UI SDK works with component-defined state and interactions, without importin
 
 The tool packages also expose [headless summary and detail contracts](docs/presentations.md). Build native controls around the same bound state without importing a component's execution runtime into the browser. Hosts decide when to acquire detail and where to display it.
 
-Code and all three Notebook packages include shell tools. Select one execution mode per conversation. Each discovers the conversation's ordinary tools, including tools from other Durable extensions.
+Code, VM Code and all three Notebook packages include shell tools. Select one execution mode per conversation. Each discovers the conversation's ordinary tools, including tools from other Durable extensions.
 
 Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without shell, native imports or ambient network access. It is not a replacement for native Code or Notebook.
 

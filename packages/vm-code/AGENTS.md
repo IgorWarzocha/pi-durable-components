@@ -1,0 +1,4 @@
+- Keep the worker and its bindings private to one conversation and execution environment. An observation deadline returns control to the caller. It must not reset the worker.
+- Keep guest functions, accessors and thrown errors in the guest realm. Pass primitives across the private bridge. Never use the Node REPL or its module loader here.
+- Idle pressure resets and explicit resets retain the bounded JSON store. Fatal worker failure, cancellation and shutdown drop it. Don't reconstruct a VM by replaying cells.
+- Preserve Node's heap ceiling and Bun's separate process budget. On Linux, verify the Bun cgroup before guest evaluation. An unavailable limit is not permission to start the worker without it.

@@ -178,6 +178,11 @@
 			"description": "Image inspection and description for Pi Durable"
 		},
 		{
+			"package": "@howaboua/pi-durable-vm-code",
+			"version": "0.13.0",
+			"description": "VM-backed code execution and shell tools for Pi Durable"
+		},
+		{
 			"package": "@howaboua/pi-durable-web",
 			"version": "0.13.0",
 			"description": "Codex web search and navigation for Pi Durable"

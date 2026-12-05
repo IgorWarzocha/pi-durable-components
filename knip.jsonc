@@ -116,6 +116,12 @@
 				"@earendil-works/pi-schema"
 			]
 		},
+		"packages/vm-code": {
+			"entry": ["src/kernel/worker.ts", "src/kernel/bun-runner.ts"],
+			"project": ["src/**/*.ts"],
+			// execution/src is internal source compiled into this public package.
+			"ignoreDependencies": ["node-pty", "@earendil-works/pi-schema"]
+		},
 		"packages/notebook": {
 			"entry": ["test/**/*.test.ts"],
 			"project": ["src/**/*.ts", "test/**/*.ts"],

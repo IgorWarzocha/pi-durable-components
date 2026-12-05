@@ -1,6 +1,6 @@
 # TypeScript Notebook
 
-Strict TypeScript execution for Pi Durable, with a persistent live Node kernel. Keep closures, classes and imported handles between cells. The Rust-backed TS7 compiler checks the whole cell before its source runs, including calls to ordinary selected Durable tools.
+Run strictly checked TypeScript and keep closures, classes and imported handles between cells. The Rust-backed TS7 compiler (`tsrs`) checks the whole cell, including calls to selected Durable tools. Node then evaluates the emitted JavaScript in a persistent REPL context. For persistent JavaScript without TypeScript checking or notebook profiles, choose [VM Code](../vm-code).
 
 The package supplies `exec`, `wait`, `notebook`, `exec_command` and `write_stdin`. It runs independently of Howcode. Select one execution component per agent because Code, Deno Notebook and JavaScript Notebook use the same tool names.
 

@@ -6,7 +6,7 @@ Import from `@howaboua/pi-durable-<component>/presentation`. Git retains its exi
 
 | Component | Snapshot owned by the host |
 |---|---|
-| Code, Worker Code | Observed cell identity and status, with an optional execution receipt |
+| Code, VM Code, Worker Code | Observed cell identity and status, with an optional execution receipt |
 | Agents | Agent roster and an optional selected reply |
 | Board | Board thread pages and optional selected-thread detail |
 | Context | Notes inventory and an optional note body |

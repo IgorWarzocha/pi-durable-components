@@ -90,6 +90,10 @@ const selected = [...workspaces.values()].filter(
 	({ manifest }) =>
 		selectedNames.length === 0 || selectedNames.includes(manifest.name),
 );
+// The bundled VM constructor resolves these private files beside its own bundle.
+const vmCode = "@howaboua/pi-durable-vm-code";
+const vmCodeWorkers = ["worker.js", "bun-runner.js"];
+const vmCodeConfig = "bunfig.toml";
 
 if (command === "test") {
 	const tests = await filesBelow(join(root, "packages"), (name) =>
@@ -285,6 +289,24 @@ if (command === "test") {
 				"bun",
 			);
 		}
+		if (manifest.name === vmCode) {
+			for (const worker of vmCodeWorkers)
+				await run(
+					[
+						"build",
+						join(directory, "src/kernel", worker.replace(/\.js$/, ".ts")),
+						"--target=node",
+						"--format=esm",
+						"--packages=external",
+						`--outfile=${join(directory, "dist", worker)}`,
+					],
+					"bun",
+				);
+			await copyFile(
+				join(directory, "src/kernel", vmCodeConfig),
+				join(directory, "dist", vmCodeConfig),
+			);
+		}
 	}
 	if (selectedNames.length === 0)
 		await run([join(root, "scripts/component-catalogue.mjs"), "--check"]);
@@ -363,6 +385,9 @@ if (command === "test") {
 			...(manifest.name === "@howaboua/pi-durable-ts-notebook"
 				? ["dist/worker.js"]
 				: []),
+			...(manifest.name === vmCode
+				? [...vmCodeWorkers, vmCodeConfig].map((asset) => `dist/${asset}`)
+				: []),
 		]) {
 			if (!paths.has(required.replace(/^\.\//, "")))
 				throw new Error(`${manifest.name} tarball is missing ${required}`);
@@ -420,6 +445,9 @@ if (command === "test") {
 		}
 		if (manifest.name === "@howaboua/pi-durable-ts-notebook")
 			expectedJavaScript.add("dist/worker.js");
+		if (manifest.name === vmCode)
+			for (const worker of vmCodeWorkers)
+				expectedJavaScript.add(`dist/${worker}`);
 		const actualJavaScript = [...paths].filter((path) => path.endsWith(".js"));
 		if (
 			actualJavaScript.length !== expectedJavaScript.size ||
