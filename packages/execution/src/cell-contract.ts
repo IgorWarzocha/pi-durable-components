@@ -70,6 +70,8 @@ export type CellCoordinatorOptions = {
 	readonly normalQueueLimit?: number;
 	/** Combined live and isolated admission bound where the runtime shares worker slots. */
 	readonly activeCellLimit?: number;
+	/** Process-local cancellation for a host-managed conversation lifetime. */
+	readonly conversationSignal?: (id: ConversationId) => AbortSignal | undefined;
 	/** Notebook admits independent checkpoint-copy cells alongside its single live cell. */
 	readonly isolatedConcurrency?: number;
 	/** Individual task cancellation is a host operation, not part of the tool invocation API. */

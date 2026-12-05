@@ -1,6 +1,8 @@
+import { awaitWithContext, type Context } from "@earendil-works/chord/context";
 import {
 	type ConversationId,
 	defineTool,
+	type Harness,
 	section,
 	type TaskId,
 	type ToolExecutionResult,
@@ -29,6 +31,7 @@ import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
+import { VmConversations } from "./conversations.ts";
 import { VmEngine } from "./engine.ts";
 import { VM_RESET_EXEC } from "./kernel/binding-inventory.ts";
 import { observeVmCell } from "./run-output.ts";
@@ -59,6 +62,8 @@ export interface VmCodeOptions {
 	cancelTask: CellCoordinatorOptions["cancelTask"];
 }
 
+type VmCodeOwner = Pick<Harness, "conversation" | "commit" | "waitForTask">;
+
 const RESET = /^\/\/\s*@exec:\s*\{\s*"reset"\s*:\s*true\s*\}$/;
 const VM_GRAMMAR = String.raw`
 start: reset | pragma_source | plain_source
@@ -83,34 +88,41 @@ export function createVmCode(options: VmCodeOptions) {
 			"VM Code and shell must use the same execution environment",
 		);
 	const engine = new VmEngine(options.native.environmentId, options.maxHeapMiB);
-	const shell = createShellRuntime(options.shell);
+	const conversations = new VmConversations();
+	const shell = createShellRuntime(options.shell, conversations.borrowForShell);
 	const coordinator = createCellCoordinator({
 		name: "vm-code",
 		engine,
 		surfaceTools: ["exec", "wait"],
 		cancelTask: options.cancelTask,
+		conversationSignal: conversations.signal,
 	});
-	// Keep the cursor for each conversation's latest observed cell. Durable
-	// retains terminal receipts; inspecting an older one is not a new invocation.
-	const delivered = new Map<ConversationId, { cellId: number; end: number }>();
+	let harness: VmCodeOwner | undefined;
 	const observe = (
 		id: ConversationId,
-		observation: CellObservation,
-		maxTokens: number,
-	) => {
-		if (observation.recoveredSession) return observation.result;
-		const previous = delivered.get(id);
-		const cellId = observation.cellId;
-		const view = observeVmCell(
-			observation,
-			maxTokens,
-			previous?.cellId === cellId ? previous.end : 0,
-		);
-		if (!previous || previous.cellId <= cellId)
-			delivered.set(id, { cellId, end: view.deliveredThrough });
-		engine.acknowledge(id, cellId, view.deliveredThrough);
-		return view.result;
-	};
+		context: Context,
+		run: (context: Context) => Promise<{
+			observation: CellObservation;
+			maxTokens: number;
+		}>,
+	) =>
+		conversations.observe(id, context, async (generation, scoped) => {
+			const { observation, maxTokens } = await run(scoped);
+			scoped.abortSignal?.throwIfAborted();
+			if (observation.recoveredSession) return observation.result;
+			// Durable retains terminal receipts. Inspecting an older one does not advance the cursor.
+			const previous = generation.delivered;
+			const cellId = observation.cellId;
+			const view = observeVmCell(
+				observation,
+				maxTokens,
+				previous?.cellId === cellId ? previous.end : 0,
+			);
+			if (!previous || previous.cellId <= cellId)
+				generation.delivered = { cellId, end: view.deliveredThrough };
+			engine.acknowledge(id, cellId, view.deliveredThrough);
+			return view.result;
+		});
 	const exec = defineTool({
 		name: "exec",
 		description: VM_EXEC_DESCRIPTION,
@@ -132,31 +144,41 @@ export function createVmCode(options: VmCodeOptions) {
 				return { code: args.code };
 			throw new Error("exec requires JavaScript source");
 		},
-		async execute({ code }, api, context) {
-			const run = RESET.test(code.trim()) ? { reset: true } : undefined;
-			const parsed = run ? undefined : parseExecSource(code);
-			const contracts = (await api.agent(context)).callable
-				.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
-				.map(readToolContract)
-				.filter((tool) => !tool.nativeOnly);
-			const maxTokens = parsed?.maxOutputTokens ?? 10_000;
-			const yieldMs =
-				(parsed
-					? (directToolYieldTime(parsed.code, contracts) ?? parsed.yieldTimeMs)
-					: null) ?? DEFAULT_CODE_MODE_EXEC_YIELD_MS;
-			const id = await coordinator.start(
-				{
-					...(run ?? { code: parsed?.code ?? code }),
-					max_output_tokens: maxTokens,
-				},
-				api,
-				context,
-			);
-			return observe(
-				api.conversationId,
-				await coordinator.wait(id, api, context, yieldMs, maxTokens),
-				maxTokens,
-			);
+		execute({ code }, api, context) {
+			return observe(api.conversationId, context, async (context) => {
+				const run = RESET.test(code.trim()) ? { reset: true } : undefined;
+				const parsed = run ? undefined : parseExecSource(code);
+				const contracts = (
+					await awaitWithContext(api.agent(context), context)
+				).callable
+					.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
+					.map(readToolContract)
+					.filter((tool) => !tool.nativeOnly);
+				const maxTokens = parsed?.maxOutputTokens ?? 10_000;
+				const yieldMs =
+					(parsed
+						? (directToolYieldTime(parsed.code, contracts) ??
+							parsed.yieldTimeMs)
+						: null) ?? DEFAULT_CODE_MODE_EXEC_YIELD_MS;
+				const id = await coordinator.start(
+					{
+						...(run ?? { code: parsed?.code ?? code }),
+						max_output_tokens: maxTokens,
+					},
+					api,
+					context,
+				);
+				return {
+					observation: await coordinator.wait(
+						id,
+						api,
+						context,
+						yieldMs,
+						maxTokens,
+					),
+					maxTokens,
+				};
+			});
 		},
 	});
 	const wait = defineTool({
@@ -165,26 +187,46 @@ export function createVmCode(options: VmCodeOptions) {
 		parameters: waitSchema,
 		replay: "unsafe",
 		outputLimits: OUTPUT_LIMITS,
-		async execute(args, api, context) {
-			const value = Number(args.cell_id);
-			if (!Number.isSafeInteger(value) || !/^[1-9][0-9]*$/.test(args.cell_id))
-				throw new Error("cell_id must be a valid yielded cell ID");
-			const id = value as TaskId<ToolExecutionResult>;
-			const maxTokens = args.max_tokens ?? 10_000;
-			const observation = args.terminate
-				? await coordinator.cancel(id, api, context, maxTokens)
-				: await coordinator.wait(
-						id,
-						api,
-						context,
-						args.yield_time_ms ?? 10_000,
-						maxTokens,
-					);
-			return observe(api.conversationId, observation, maxTokens);
+		execute(args, api, context) {
+			return observe(api.conversationId, context, async (context) => {
+				const value = Number(args.cell_id);
+				if (!Number.isSafeInteger(value) || !/^[1-9][0-9]*$/.test(args.cell_id))
+					throw new Error("cell_id must be a valid yielded cell ID");
+				const id = value as TaskId<ToolExecutionResult>;
+				const maxTokens = args.max_tokens ?? 10_000;
+				const observation = args.terminate
+					? await coordinator.cancel(id, api, context, maxTokens)
+					: await coordinator.wait(
+							id,
+							api,
+							context,
+							args.yield_time_ms ?? 10_000,
+							maxTokens,
+						);
+				return { observation, maxTokens };
+			});
 		},
 	});
 	return {
-		bind: coordinator.bind,
+		bind(owner: VmCodeOwner): void {
+			coordinator.bind(owner);
+			harness = owner;
+		},
+		/** Admit a conversation before a host-managed run; cannot reopen during release. */
+		beginConversation(id: ConversationId): void {
+			conversations.begin(id);
+		},
+		/** Stop host submissions first; release joins the current generation only. */
+		releaseConversation(id: ConversationId): Promise<void> {
+			return conversations.release(id, () => [
+				shell.releaseConversation(id),
+				harness
+					? coordinator
+							.drainConversation(id, harness)
+							.finally(() => engine.releaseConversation(id))
+					: engine.releaseConversation(id),
+			]);
+		},
 		bindingInventory: engine.bindingInventory.bind(engine),
 		extension: {
 			...coordinator.extension,
@@ -202,12 +244,8 @@ export function createVmCode(options: VmCodeOptions) {
 				),
 			],
 		},
-		async close(): Promise<void> {
-			try {
-				await Promise.all([coordinator.close(), shell.close()]);
-			} finally {
-				delivered.clear();
-			}
+		close(): Promise<void> {
+			return conversations.close(() => [coordinator.close(), shell.close()]);
 		},
 	};
 }

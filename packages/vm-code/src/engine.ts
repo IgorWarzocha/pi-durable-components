@@ -91,6 +91,15 @@ export class VmEngine implements CellEngine {
 		this.sessions.get(id)?.acknowledge(taskId, end);
 	}
 
+	async releaseConversation(id: ConversationId): Promise<void> {
+		const session = this.sessions.get(id);
+		try {
+			await session?.close();
+		} finally {
+			if (this.sessions.get(id) === session) this.sessions.delete(id);
+		}
+	}
+
 	close(): Promise<void> {
 		if (this.closing) return this.closing;
 		this.closing = Promise.all(

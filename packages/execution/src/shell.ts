@@ -1,5 +1,9 @@
-import type { Context } from "@earendil-works/chord/context";
-import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
+import { type Context, withAbortSignal } from "@earendil-works/chord/context";
+import {
+	type ConversationId,
+	defineTool,
+	type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import { type Static, Type } from "typebox";
@@ -29,6 +33,7 @@ export interface ShellRuntimeOptions extends ExecSessionManagerOptions {
 
 export interface ShellRuntime {
 	readonly tools: readonly ToolRegistration[];
+	releaseConversation(id: ConversationId): Promise<void>;
 	/** Idempotently terminate owned sessions. The Code or Notebook connection owns this call. */
 	close(): Promise<void>;
 }
@@ -73,7 +78,13 @@ const outputLimits = {
 };
 
 /** Ordinary Durable registrations shared internally by both public execution modes. */
-export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
+export function createShellRuntime(
+	options: ShellRuntimeOptions,
+	borrowConversation?: (id: ConversationId) => {
+		signal: AbortSignal;
+		done(): void;
+	},
+): ShellRuntime {
 	if (!options.backend?.environmentId)
 		throw new Error(
 			"Shell runtime requires an explicitly namespace-bound process backend",
@@ -97,36 +108,41 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 		async execute(args, api, context) {
 			context.abortSignal?.throwIfAborted();
 			const env = ensureEnvironment(api.env);
-			// Path interpretation belongs to the environment, including remote and sandbox namespaces.
-			const cwd = args.workdir
-				? getOrThrow(await env.absolutePath(args.workdir, context))
-				: env.cwd;
-			const input = {
-				...args,
-				owner: String(api.conversationId),
-				workdir: cwd,
-				...(!args.tty
-					? {
-							max_yield_time_ms: MAX_EXEC_YIELD_TIME_MS,
-							wait_until_exit: options.waitForNonInteractiveExit ?? false,
-						}
-					: {}),
-			};
+			const lease = borrowConversation?.(api.conversationId);
+			if (lease) context = withAbortSignal(lease.signal, context);
 			const updates = createUpdates(
 				(partial) => api.details(partial, context),
 				context,
 			);
 			try {
+				// Path interpretation belongs to the environment, including remote and sandbox namespaces.
+				const cwd = args.workdir
+					? getOrThrow(await env.absolutePath(args.workdir, context))
+					: env.cwd;
+				const input = {
+					...args,
+					owner: String(api.conversationId),
+					workdir: cwd,
+					...(!args.tty
+						? {
+								max_yield_time_ms: MAX_EXEC_YIELD_TIME_MS,
+								wait_until_exit: options.waitForNonInteractiveExit ?? false,
+							}
+						: {}),
+				};
 				const result = await sessions.exec(
 					input,
 					cwd,
 					context.abortSignal,
 					updates.emit,
 				);
-				await updates.flush();
 				return toToolResult(result);
 			} finally {
-				await updates.flush();
+				try {
+					await updates.flush();
+				} finally {
+					lease?.done();
+				}
 			}
 		},
 	});
@@ -144,6 +160,8 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 		outputLimits,
 		async execute(args, api, context) {
 			ensureEnvironment(api.env);
+			const lease = borrowConversation?.(api.conversationId);
+			if (lease) context = withAbortSignal(lease.signal, context);
 			const updates = createUpdates(
 				(partial) => api.details(partial, context),
 				context,
@@ -190,12 +208,17 @@ export function createShellRuntime(options: ShellRuntimeOptions): ShellRuntime {
 					{ cause: error },
 				);
 			} finally {
-				await updates.flush();
+				try {
+					await updates.flush();
+				} finally {
+					lease?.done();
+				}
 			}
 		},
 	});
 	return {
 		tools: Object.freeze([exec, write]),
+		releaseConversation: (id) => sessions.releaseOwner(String(id)),
 		close: () => sessions.shutdown(),
 	};
 }

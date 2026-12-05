@@ -60,12 +60,14 @@ export function cellTools(
 				},
 				cellContext,
 			);
-			let cancelling:
-				| ReturnType<CellCoordinatorOptions["cancelTask"]>
-				| undefined;
+			let cancelling: Promise<void> | undefined;
 			const cancel = () => {
 				// Cancellation is mandatory cleanup. The execution context is already aborted here.
-				cancelling ??= cancelTask(id, withoutAbortSignal(cellContext));
+				cancelling ??= (async () => {
+					const cleanup = withoutAbortSignal(cellContext);
+					await cancelTask(id, cleanup);
+					await runtime.waitForTask(id, cleanup);
+				})();
 				cancelling.catch((error) => {
 					if (!runtime.signal.aborted) runtime.report(error);
 				});

@@ -65,6 +65,9 @@ export function createCellTask(
 		initial: () => ({ phase: "start" }),
 		phases: {
 			start: async (record, runtime, context) => {
+				const conversation = options.conversationSignal?.(
+					runtime.conversationId,
+				);
 				await runtime.commit(async (tx) => {
 					await tx.doc(InvocationDoc, runtime.taskId);
 					return { status: "running", checkpoint: { phase: "execute" } };
@@ -73,7 +76,11 @@ export function createCellTask(
 				const running: ActiveCell = { controller, done: yieldSignal() };
 				const yielding = yieldState(runtime.taskId);
 				active.set(runtime.taskId, running);
-				const signal = AbortSignal.any([runtime.signal, controller.signal]);
+				const signal = AbortSignal.any([
+					runtime.signal,
+					controller.signal,
+					...(conversation ? [conversation] : []),
+				]);
 				const cellContext = withAbortSignal(signal, context);
 				let invocation:
 					| Awaited<ReturnType<typeof createInvocation>>
@@ -83,6 +90,7 @@ export function createCellTask(
 				const controls: (ToolControl | undefined)[] = [];
 				try {
 					if (closed) throw new Error("Execution host is closed");
+					signal.throwIfAborted();
 					invocation = createInvocation(runtime, {}, cellContext);
 					const registrations = (
 						await runtime.agent(cellContext)

@@ -31,6 +31,8 @@ vm.bind(harness);
 
 Here `env` is the host's authorised local execution environment. Call `await vm.close()` before closing the Harness. For a host UI, the package's `/presentation` entry exports `vmCodeCapability`, `vmCodeSummary` and `vmCodeDetail`. Its `/history` entry reads retained forwarded tool calls.
 
+If one Harness serves short-lived threads, call `vm.beginConversation(id)` before the thread's first run. After its last run settles, stop new submissions and call `await vm.releaseConversation(id)`. This discards the thread's bindings and store and waits for its cells and shell processes to stop. An observer disconnecting does not mean the run has settled. To reuse the ID, wait for release to finish and call `beginConversation(id)` again. Other conversations keep running and need no lifecycle calls. Reserve `vm.close()` for shutdown of the whole component.
+
 The `maxHeapMiB` setting defaults to 256. On Node it limits the worker's V8 heap, not total process memory. ArrayBuffer backing stores, for example, can exceed that budget. Run untrusted code in a separate, resource-limited environment, not in this component.
 
 On Linux, Bun requires `systemd-run` and a working systemd user manager to start the VM in a memory-limited scope. If the host cannot create that scope, use Node.js 22.19 or newer. Use Node for the bundled local PTY backend as well.

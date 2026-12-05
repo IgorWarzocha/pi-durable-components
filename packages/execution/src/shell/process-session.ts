@@ -6,7 +6,6 @@ export interface ProcessExecSession {
 	id: number;
 	owner: string | undefined;
 	startup: Promise<void>;
-	started: boolean;
 	tty: boolean;
 	command: string;
 	buffer: string;
@@ -65,7 +64,6 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 			id,
 			owner,
 			startup: Promise.resolve(),
-			started: false,
 			tty: Boolean(input.tty),
 			command: input.command,
 			buffer: "",
@@ -91,7 +89,7 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 			for (const decoder of Object.values(decoders))
 				hooks.onOutput(session, decoder.end());
 			session.exitCode = session.terminating && code === 0 ? 143 : code;
-			active.delete(session);
+			if (session.process) active.delete(session);
 			hooks.onExit(session);
 		};
 		active.add(session);
@@ -129,13 +127,14 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 						closed: close,
 					},
 				);
-				session.started = true;
 			} catch (error) {
 				hooks.onOutput(
 					session,
 					`${error instanceof Error ? error.message : String(error)}\n`,
 				);
 				close(1);
+			} finally {
+				if (session.exitCode !== undefined) active.delete(session);
 			}
 		});
 		return session;
@@ -147,6 +146,20 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 		await session.process?.terminate();
 	}
 
+	async function terminateAll(
+		sessions: readonly ProcessExecSession[],
+	): Promise<void> {
+		const results = await Promise.allSettled(sessions.map(terminate));
+		const failures = results.flatMap((result) =>
+			result.status === "rejected" ? [result.reason] : [],
+		);
+		if (failures.length)
+			throw new AggregateError(
+				failures,
+				"Shell process cleanup failed; process outcomes may be uncertain",
+			);
+	}
+
 	return {
 		create,
 		waitForStartup: async (
@@ -156,8 +169,13 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 			await session.startup;
 			signal?.throwIfAborted();
 		},
-		write: async (session: ProcessExecSession, chars: string) => {
+		write: async (
+			session: ProcessExecSession,
+			chars: string,
+			signal?: AbortSignal,
+		) => {
 			await session.startup;
+			signal?.throwIfAborted();
 			if (!session.process || session.exitCode !== undefined)
 				throw new Error(
 					`Process id ${session.id} already exited; cannot write stdin`,
@@ -165,17 +183,11 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 			await session.process.write(chars);
 		},
 		terminate,
+		releaseOwner: (owner: string) =>
+			terminateAll([...active].filter((session) => session.owner === owner)),
 		shutdown: async () => {
 			shuttingDown = true;
-			const results = await Promise.allSettled([...active].map(terminate));
-			const failures = results.flatMap((result) =>
-				result.status === "rejected" ? [result.reason] : [],
-			);
-			if (failures.length)
-				throw new AggregateError(
-					failures,
-					"Shell process cleanup failed; process outcomes may be uncertain",
-				);
+			await terminateAll([...active]);
 		},
 	};
 }

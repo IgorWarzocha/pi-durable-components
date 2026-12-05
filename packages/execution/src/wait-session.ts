@@ -47,9 +47,13 @@ export async function recoverWaitSession(
 		},
 		context,
 	);
-	let cancelling: ReturnType<typeof cancelTask> | undefined;
+	let cancelling: Promise<void> | undefined;
 	const abort = () => {
-		cancelling ??= cancelTask(id, withoutAbortSignal(context));
+		cancelling ??= (async () => {
+			const cleanup = withoutAbortSignal(context);
+			await cancelTask(id, cleanup);
+			await api.waitForTask(id, cleanup);
+		})();
 		// Joined below. Avoid an unhandled rejection while the interrupted wait unwinds.
 		void cancelling.catch(() => {});
 	};

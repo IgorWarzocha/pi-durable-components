@@ -73,6 +73,7 @@ export interface ExecSessionManager {
 	onSessionExit(
 		listener: (sessionId: number, command: string) => void,
 	): () => void;
+	releaseOwner(owner: string): Promise<void>;
 	shutdown(): Promise<void>;
 }
 
@@ -260,7 +261,7 @@ export function createExecSessionManager(
 						"stdin is closed for this session; rerun exec_command with tty=true to keep stdin open",
 					);
 				}
-				await processSessions.write(session, chars);
+				await processSessions.write(session, chars, signal);
 				session.nextEmptyPollYieldMs = undefined;
 			}
 			onUpdate?.(
@@ -325,6 +326,13 @@ export function createExecSessionManager(
 			store.terminateSession(id, owner, processSessions.terminate),
 		onSessionChange: (listener) => store.onSessionChange(listener),
 		onSessionExit: (listener) => store.onSessionExit(listener),
+		async releaseOwner(owner) {
+			try {
+				await processSessions.releaseOwner(owner);
+			} finally {
+				store.removeOwner(owner);
+			}
+		},
 		shutdown: () =>
 			(shutdownPromise ??= (async () => {
 				shuttingDown = true;

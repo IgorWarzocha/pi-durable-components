@@ -44,7 +44,10 @@ const DEFAULT_MAX_PIPE_SESSION_BUFFER_CHARS = 256 * 1024 * 1024;
 /** Own live visibility, bounded output, termination visibility and process-local completed history. */
 export class ExecSessionStore {
 	private readonly sessions = new Map<number, ExecSession>();
-	private readonly commandHistory = new Map<number, string>();
+	private readonly commandHistory = new Map<
+		number,
+		{ owner: string | undefined; command: string }
+	>();
 	private readonly completedResults = new Map<
 		number,
 		{ owner: string | undefined; result: UnifiedExecResult }
@@ -61,13 +64,22 @@ export class ExecSessionStore {
 	}
 	add(session: ExecSession): void {
 		this.sessions.set(session.id, session);
-		this.rememberCommand(session.id, session.command);
+		this.rememberCommand(session);
 	}
 	get(id: number): ExecSession | undefined {
 		return this.sessions.get(id);
 	}
 	remove(id: number): void {
 		this.sessions.delete(id);
+	}
+	removeOwner(owner: string): void {
+		for (const entries of [
+			this.sessions,
+			this.commandHistory,
+			this.completedResults,
+		])
+			for (const [id, entry] of entries)
+				if (entry.owner === owner) entries.delete(id);
 	}
 	clear(): void {
 		this.sessions.clear();
@@ -88,8 +100,11 @@ export class ExecSessionStore {
 			);
 		return this.replayCompletedResult(completed.result, maxOutputTokens);
 	}
-	private rememberCommand(sessionId: number, command: string): void {
-		this.commandHistory.set(sessionId, command);
+	private rememberCommand(session: ExecSession): void {
+		this.commandHistory.set(session.id, {
+			owner: session.owner,
+			command: session.command,
+		});
 		if (this.commandHistory.size <= MAX_COMMAND_HISTORY) {
 			return;
 		}
@@ -231,7 +246,7 @@ export class ExecSessionStore {
 	getSessionCommand(sessionId: number): string | undefined {
 		return (
 			this.sessions.get(sessionId)?.command ??
-			this.commandHistory.get(sessionId)
+			this.commandHistory.get(sessionId)?.command
 		);
 	}
 	listSessions(maxOutputChars?: number): ExecSessionSnapshot[] {

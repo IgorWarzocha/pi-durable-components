@@ -1,8 +1,9 @@
 import type { Context } from "@earendil-works/chord/context";
-import { withCancel } from "@earendil-works/chord/context";
+import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/chord/context";
 import { copyJson } from "@earendil-works/chord/json";
 import {
 	type Agent,
+	type ConversationId,
 	defineExtension,
 	type Harness,
 	type JsonObject,
@@ -25,6 +26,14 @@ import { ToolOriginDoc } from "./tool-origin.ts";
 import { recoverWaitSession } from "./wait-session.ts";
 
 export type { CellCoordinatorOptions } from "./cell-contract.ts";
+
+const LIVE_STATUSES = [
+	"pending",
+	"running",
+	"waiting",
+	"sleeping",
+	"completing",
+] as const;
 
 function assertSingleExecutionMode(agent: Agent): void {
 	const modes = agent.extensions.filter((extension) =>
@@ -75,13 +84,7 @@ export function createCellCoordinator(options: CellCoordinatorOptions) {
 				let isolatedCount = 0;
 				let normalCount = 0;
 				let activeCount = 0;
-				for (const status of [
-					"pending",
-					"running",
-					"waiting",
-					"sleeping",
-					"completing",
-				] as const) {
+				for (const status of LIVE_STATUSES) {
 					const live = await tx.scanTasks(
 						{
 							conversationId: api.conversationId,
@@ -117,6 +120,7 @@ export function createCellCoordinator(options: CellCoordinatorOptions) {
 					throw new Error(
 						`Notebook allows ${options.isolatedConcurrency} isolated cells at a time; wait for or terminate an isolated cell first`,
 					);
+				context.abortSignal?.throwIfAborted();
 				const id = await tx.createTask(task, copied, {
 					ownership: { kind: "conversation" },
 				});
@@ -255,6 +259,39 @@ export function createCellCoordinator(options: CellCoordinatorOptions) {
 			}
 		},
 
+		/** Called after the host seals admission for this conversation. */
+		async drainConversation(
+			conversationId: ConversationId,
+			harness: Pick<Harness, "commit" | "waitForTask">,
+		): Promise<void> {
+			const ids = await harness.commit(async (tx) => {
+				const ids: TaskId[] = [];
+				for (const status of LIVE_STATUSES) {
+					let cursor: Parameters<typeof tx.scanTasks>[2];
+					do {
+						const page = await tx.scanTasks(
+							{ conversationId, kind: task.definition.name, status },
+							64,
+							cursor,
+						);
+						for (const cell of page.items) ids.push(cell.id);
+						cursor = page.next;
+					} while (cursor !== undefined);
+				}
+				return ids;
+			}, BACKGROUND_CONTEXT);
+			const settled = await Promise.allSettled(
+				ids.map(async (id) => {
+					await options.cancelTask(id, BACKGROUND_CONTEXT);
+					await harness.waitForTask(id, BACKGROUND_CONTEXT);
+				}),
+			);
+			const errors = settled.flatMap((item) =>
+				item.status === "rejected" ? [item.reason] : [],
+			);
+			if (errors.length)
+				throw new AggregateError(errors, "Cell cleanup failed");
+		},
 		close: driver.close,
 	};
 }
