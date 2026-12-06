@@ -56,7 +56,9 @@ export function providerProjection(surfaceTools: readonly string[]) {
 						);
 					for (const tool of (await conversation.agent(context)).tools) {
 						const contract = readToolContract(tool);
-						if (contract.nativeOnly || contract.nestedHidden)
+						const modelOnly =
+							Array.isArray(tool.callers) && !tool.callers.includes("tools");
+						if (contract.nativeOnly || contract.nestedHidden || modelOnly)
 							visible.add(tool.name);
 					}
 				}
