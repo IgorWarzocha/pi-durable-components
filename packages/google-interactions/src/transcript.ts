@@ -80,6 +80,7 @@ function assistantSteps(
 		message.provider !== model.provider ||
 		message.model !== model.id;
 	let hasCall = false;
+	let hasSignature = false;
 	for (const block of message.content) {
 		if (block.type === "text") {
 			const content = toContent(block.text);
@@ -88,12 +89,18 @@ function assistantSteps(
 				if (last?.type === "model_output") last.content.push(...content);
 				else steps.push({ type: "model_output", content });
 			}
-		} else if (block.type === "thinking" && block.thinkingSignature) {
+		} else if (
+			!foreign &&
+			block.type === "thinking" &&
+			block.thinkingSignature
+		) {
 			// Interactions signatures are opaque. Never re-encode them or replay summaries.
+			hasSignature = true;
 			steps.push({ type: "thought", signature: block.thinkingSignature });
 		} else if (block.type === "toolCall") {
-			// A migration marker is valid for foreign calls only, never a replacement for our own signature.
-			if (foreign && !hasCall)
+			// Foreign calls lack native signatures, and Interactions can occasionally omit a
+			// thought step on a tool call. Never replace a real signature when one exists.
+			if (!hasCall && !hasSignature)
 				steps.push({
 					type: "thought",
 					signature: "skip_thought_signature_validator",
@@ -177,11 +184,18 @@ export function convertTranscript(
 			? convertUpdate(pending, activeTools)
 			: undefined;
 		pending = [];
-		if (toolContinuation && update) throw invalidPlacement();
+		if (toolContinuation && update) {
+			if (!userContent?.length) throw invalidPlacement();
+			// Close an abandoned tool-result continuation (e.g. after an errored turn) before
+			// starting a new user turn; Interactions forbids system_input right after function_result.
+			input.push({ type: "model_output", content: [] });
+		}
 		if (update) input.push(update);
 		// A system-only turn following an assistant can use a contentless user_input.
-		if (update || userContent)
+		if (update || userContent) {
 			input.push({ type: "user_input", content: userContent ?? [] });
+			toolContinuation = false;
+		}
 		if (userContent?.length) hasUserPrefix = true;
 		userContent = undefined;
 	}

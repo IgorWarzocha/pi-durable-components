@@ -160,7 +160,12 @@ function interactionEvents(
 							grounding?.addSuggestions(step["result"]);
 						return;
 					case "thought":
-						block = { type: "thinking", thinking: "" };
+						block = {
+							type: "thinking",
+							thinking: "",
+							...(typeof step["signature"] === "string" &&
+								step["signature"] && { thinkingSignature: step["signature"] }),
+						};
 						break;
 					case "model_output":
 						block = { type: "text", text: "" };
@@ -233,7 +238,31 @@ function interactionEvents(
 					throw new Error(
 						"Gemini Interactions completed with unfinished steps",
 					);
-				if (status === "requires_action" && callIds.size) return "toolUse";
+				if (status === "requires_action" && callIds.size) {
+					if (
+						!partial.content.some(
+							(block) => block.type === "thinking" && block.thinkingSignature,
+						) &&
+						Array.isArray(interaction["outputs"])
+					) {
+						const signature = findOutputThoughtSignature(
+							interaction["outputs"],
+						);
+						if (signature) {
+							const callIndex = partial.content.findIndex(
+								(block) => block.type === "toolCall",
+							);
+							const thinking: ThinkingContent = {
+								type: "thinking",
+								thinking: "",
+								thinkingSignature: signature,
+							};
+							if (callIndex === -1) partial.content.push(thinking);
+							else partial.content.splice(callIndex, 0, thinking);
+						}
+					}
+					return "toolUse";
+				}
 				// Never publish an executable turn with incomplete or inconsistent tool calls.
 				if (!callIds.size && status === "completed") return "stop";
 				if (
@@ -253,6 +282,24 @@ function interactionEvents(
 				);
 		}
 	};
+}
+
+function findOutputThoughtSignature(outputs: unknown[]): string | undefined {
+	for (const item of outputs) {
+		if (typeof item !== "object" || item === null || Array.isArray(item))
+			continue;
+		const step = item as WireRecord;
+		if (step["type"] !== "thought") continue;
+		const signature =
+			typeof step["signature"] === "string" && step["signature"]
+				? step["signature"]
+				: typeof step["thought_signature"] === "string" &&
+						step["thought_signature"]
+					? step["thought_signature"]
+					: undefined;
+		if (signature) return signature;
+	}
+	return undefined;
 }
 
 function stepIndex(event: WireRecord) {
