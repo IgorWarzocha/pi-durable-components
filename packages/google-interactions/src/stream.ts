@@ -62,6 +62,9 @@ export function createInteractionsApi(
 			api: "google-interactions",
 			provider: model.provider,
 			model: model.id,
+			...(options.thinkingLevel !== undefined && {
+				providerThinkingLevel: options.thinkingLevel,
+			}),
 			usage: {
 				input: 0,
 				output: 0,

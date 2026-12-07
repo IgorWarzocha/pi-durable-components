@@ -2,7 +2,6 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
 	calculateCost,
-	type JsonValue,
 	type Model,
 	type StreamOptions,
 	type TextContent,
@@ -11,6 +10,14 @@ import {
 } from "@earendil-works/pi-ai";
 import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
 import type { collectGroundingLinks } from "./grounding.ts";
+import {
+	attachReplaySteps,
+	cloneJsonValue,
+	isJsonValue,
+	isPlainRecord,
+	type ReplayStep,
+	sanitizeJsonStep,
+} from "./replay.ts";
 
 type WireRecord = Record<string, unknown>;
 type Block = TextContent | ThinkingContent | ToolCall;
@@ -21,6 +28,13 @@ type ActiveStep = {
 	contentIndex: number;
 	argumentsText: string;
 };
+type ActiveSearchStep = {
+	searchType: SearchStep;
+	step: ReplayStep;
+};
+type StreamedEntry =
+	| { kind: "block"; block: Block }
+	| { kind: "search"; step: ReplayStep };
 
 export function record(value: unknown): WireRecord {
 	if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -43,14 +57,6 @@ function toolArguments(value: unknown): ToolCall["arguments"] {
 		});
 	}
 	return result;
-}
-
-function isJsonValue(value: unknown): value is JsonValue {
-	if (value === null || typeof value === "boolean" || typeof value === "string")
-		return true;
-	if (typeof value === "number") return Number.isFinite(value);
-	if (Array.isArray(value)) return value.every(isJsonValue);
-	return typeof value === "object" && Object.values(value).every(isJsonValue);
 }
 
 function text(value: unknown, field: string) {
@@ -133,7 +139,8 @@ function interactionEvents(
 	model: Model<"google-interactions">,
 	grounding?: Grounding,
 ) {
-	const active = new Map<number, ActiveStep | SearchStep>();
+	const active = new Map<number, ActiveStep | ActiveSearchStep>();
+	const stepsByIndex = new Map<number, StreamedEntry>();
 	const seen = new Set<number>();
 	const callIds = new Set<string>();
 	return (event: WireRecord): "stop" | "length" | "toolUse" | undefined => {
@@ -154,19 +161,26 @@ function interactionEvents(
 				let block: Block;
 				switch (step["type"]) {
 					case "google_search_call":
-					case "google_search_result":
-						active.set(index, step["type"]);
-						if (step["type"] === "google_search_result")
+					case "google_search_result": {
+						const searchType = step["type"];
+						const recorded = sanitizeJsonStep(step, searchType);
+						if (!recorded)
+							throw new Error(`Invalid Gemini Interactions ${searchType}`);
+						active.set(index, { searchType, step: recorded });
+						stepsByIndex.set(index, { kind: "search", step: recorded });
+						if (searchType === "google_search_result")
 							grounding?.addSuggestions(step["result"]);
 						return;
-					case "thought":
+					}
+					case "thought": {
+						const signature = stepSignature(step);
 						block = {
 							type: "thinking",
 							thinking: "",
-							...(typeof step["signature"] === "string" &&
-								step["signature"] && { thinkingSignature: step["signature"] }),
+							...(signature && { thinkingSignature: signature }),
 						};
 						break;
+					}
 					case "model_output":
 						block = { type: "text", text: "" };
 						break;
@@ -193,6 +207,7 @@ function interactionEvents(
 				}
 				const contentIndex = partial.content.push(block) - 1;
 				active.set(index, { block, contentIndex, argumentsText: "" });
+				stepsByIndex.set(index, { kind: "block", block });
 				const type =
 					block.type === "toolCall"
 						? "toolcall_start"
@@ -209,10 +224,11 @@ function interactionEvents(
 				if (!step) throw new Error("Gemini Interactions step was not started");
 				if (event["event_type"] === "step.delta") {
 					const payload = record(event["delta"]);
-					if (typeof step === "string") {
-						if (payload["type"] !== step)
+					if ("searchType" in step) {
+						if (payload["type"] !== step.searchType)
 							throw new Error("Mismatched Gemini Interactions search delta");
-						if (step === "google_search_result")
+						mergeSearchDelta(step.step, payload);
+						if (step.searchType === "google_search_result")
 							grounding?.addSuggestions(payload["result"]);
 					} else if (
 						step.block.type === "text" &&
@@ -224,7 +240,7 @@ function interactionEvents(
 					}
 				} else {
 					active.delete(index);
-					if (typeof step !== "string") finish(step, stream, partial);
+					if (!("searchType" in step)) finish(step, stream, partial);
 				}
 				return;
 			}
@@ -238,39 +254,50 @@ function interactionEvents(
 					throw new Error(
 						"Gemini Interactions completed with unfinished steps",
 					);
-				if (status === "requires_action" && callIds.size) {
-					if (
-						!partial.content.some(
-							(block) => block.type === "thinking" && block.thinkingSignature,
-						) &&
-						Array.isArray(interaction["outputs"])
-					) {
-						const signature = findOutputThoughtSignature(
-							interaction["outputs"],
-						);
-						if (signature) {
-							const callIndex = partial.content.findIndex(
-								(block) => block.type === "toolCall",
-							);
-							const thinking: ThinkingContent = {
-								type: "thinking",
-								thinking: "",
-								thinkingSignature: signature,
-							};
-							if (callIndex === -1) partial.content.push(thinking);
-							else partial.content.splice(callIndex, 0, thinking);
-						}
-					}
-					return "toolUse";
-				}
-				// Never publish an executable turn with incomplete or inconsistent tool calls.
-				if (!callIds.size && status === "completed") return "stop";
-				if (
+				const completedSteps = Array.isArray(interaction["steps"])
+					? interaction["steps"]
+					: Array.isArray(interaction["outputs"])
+						? interaction["outputs"]
+						: undefined;
+				let terminal: "stop" | "length" | "toolUse" | undefined;
+				if (status === "requires_action" && callIds.size) terminal = "toolUse";
+				else if (!callIds.size && status === "completed") terminal = "stop";
+				else if (
 					!callIds.size &&
 					(status === "incomplete" || status === "budget_exceeded")
 				)
-					return "length";
-				throw new Error(`Gemini Interactions stopped with: ${status}`);
+					terminal = "length";
+				if (!terminal)
+					throw new Error(`Gemini Interactions stopped with: ${status}`);
+
+				if (
+					completedSteps &&
+					!partial.content.some(
+						(block) => block.type === "thinking" && block.thinkingSignature,
+					)
+				) {
+					const signature = findOutputThoughtSignature(completedSteps);
+					if (signature) {
+						const thinking: ThinkingContent = {
+							type: "thinking",
+							thinking: "",
+							thinkingSignature: signature,
+						};
+						if (terminal === "toolUse") {
+							const callIndex = partial.content.findIndex(
+								(block) => block.type === "toolCall",
+							);
+							if (callIndex === -1) partial.content.push(thinking);
+							else partial.content.splice(callIndex, 0, thinking);
+						} else {
+							partial.content.unshift(thinking);
+						}
+					}
+				}
+
+				const replaySteps = buildReplaySteps(stepsByIndex, completedSteps);
+				if (replaySteps) attachReplaySteps(partial, replaySteps);
+				return terminal;
 			}
 			case "error":
 				throw new Error(
@@ -284,19 +311,180 @@ function interactionEvents(
 	};
 }
 
+function stepSignature(step: WireRecord): string | undefined {
+	if (typeof step["signature"] === "string" && step["signature"])
+		return step["signature"];
+	if (
+		typeof step["thought_signature"] === "string" &&
+		step["thought_signature"]
+	)
+		return step["thought_signature"];
+	return undefined;
+}
+
+function mergeSearchDelta(target: ReplayStep, payload: WireRecord): void {
+	for (const [key, value] of Object.entries(payload)) {
+		if (key === "type" || value === undefined || !isJsonValue(value)) continue;
+		const existing = target[key];
+		if (key === "result" && Array.isArray(existing) && Array.isArray(value)) {
+			existing.push(...value.map((item) => cloneJsonValue(item)));
+		} else if (
+			key === "arguments" &&
+			isPlainRecord(existing) &&
+			isPlainRecord(value)
+		) {
+			for (const [argKey, argVal] of Object.entries(value)) {
+				if (argVal !== undefined && isJsonValue(argVal))
+					existing[argKey] = cloneJsonValue(argVal);
+			}
+		} else {
+			target[key] = cloneJsonValue(value);
+		}
+	}
+}
+
+function isSearchStepType(type: unknown): type is SearchStep {
+	return type === "google_search_call" || type === "google_search_result";
+}
+
+function streamEntryToReplayStep(entry: StreamedEntry): ReplayStep | undefined {
+	if (entry.kind === "search") return cloneJsonValue(entry.step);
+	const block = entry.block;
+	if (block.type === "thinking") {
+		return block.thinkingSignature
+			? { type: "thought", signature: block.thinkingSignature }
+			: undefined;
+	}
+	if (block.type === "text") {
+		return block.text
+			? {
+					type: "model_output",
+					content: [{ type: "text", text: block.text }],
+				}
+			: undefined;
+	}
+	return {
+		type: "function_call",
+		id: block.id,
+		name: block.name,
+		arguments: cloneJsonValue(block.arguments),
+	};
+}
+
+function buildReplaySteps(
+	stepsByIndex: ReadonlyMap<number, StreamedEntry>,
+	completedSteps: readonly unknown[] | undefined,
+): ReplayStep[] | undefined {
+	const streamedEntries = [...stepsByIndex.entries()]
+		.sort((left, right) => left[0] - right[0])
+		.map(([, entry]) => entry);
+	const hasStreamedSearch = streamedEntries.some(
+		(entry) => entry.kind === "search",
+	);
+	const hasCompletedSearch =
+		completedSteps?.some(
+			(item) => isPlainRecord(item) && isSearchStepType(item["type"]),
+		) ?? false;
+	if (!hasStreamedSearch && !hasCompletedSearch) return undefined;
+
+	const streamedSteps = streamedEntries
+		.map(streamEntryToReplayStep)
+		.filter((step): step is ReplayStep => step !== undefined);
+	if (!completedSteps?.length)
+		return streamedSteps.length ? streamedSteps : undefined;
+
+	const streamedSearch = streamedEntries
+		.filter(
+			(entry): entry is Extract<StreamedEntry, { kind: "search" }> =>
+				entry.kind === "search",
+		)
+		.map((entry) => entry.step);
+	const streamedCalls = new Map<string, ToolCall>();
+	for (const entry of streamedEntries) {
+		if (entry.kind === "block" && entry.block.type === "toolCall")
+			streamedCalls.set(entry.block.id, entry.block);
+	}
+	let searchCursor = 0;
+	const normalized: ReplayStep[] = [];
+	for (const item of completedSteps) {
+		if (!isPlainRecord(item) || typeof item["type"] !== "string") continue;
+		const type = item["type"];
+		if (type === "thought") {
+			const signature = stepSignature(item);
+			if (signature) normalized.push({ type: "thought", signature });
+		} else if (type === "model_output") {
+			if (Array.isArray(item["content"])) {
+				const content = item["content"].filter(isJsonValue);
+				if (content.length)
+					normalized.push({
+						type: "model_output",
+						content: content.map((part) => cloneJsonValue(part)),
+					});
+			} else if (typeof item["text"] === "string" && item["text"]) {
+				normalized.push({
+					type: "model_output",
+					content: [{ type: "text", text: item["text"] }],
+				});
+			}
+		} else if (type === "function_call") {
+			if (typeof item["id"] !== "string" || typeof item["name"] !== "string")
+				continue;
+			const streamed = streamedCalls.get(item["id"]);
+			const args = isPlainRecord(item["arguments"])
+				? toolArguments(item["arguments"])
+				: (streamed?.arguments ?? {});
+			normalized.push({
+				type: "function_call",
+				id: item["id"],
+				name: item["name"],
+				arguments: cloneJsonValue(args),
+			});
+		} else {
+			const step = sanitizeJsonStep(item, type);
+			if (!step) continue;
+			if (isSearchStepType(type)) {
+				const fallback =
+					findMatchingSearchStep(streamedSearch, step, searchCursor) ??
+					streamedSearch[searchCursor];
+				if (fallback) {
+					for (const [key, value] of Object.entries(fallback)) {
+						if (key !== "type" && step[key] === undefined)
+							step[key] = cloneJsonValue(value);
+					}
+				}
+				searchCursor++;
+			}
+			normalized.push(step);
+		}
+	}
+	return normalized.length
+		? normalized
+		: streamedSteps.length
+			? streamedSteps
+			: undefined;
+}
+
+function findMatchingSearchStep(
+	streamed: readonly ReplayStep[],
+	target: ReplayStep,
+	startIndex: number,
+): ReplayStep | undefined {
+	const id = typeof target["id"] === "string" ? target["id"] : undefined;
+	const callId =
+		typeof target["call_id"] === "string" ? target["call_id"] : undefined;
+	for (let index = startIndex; index < streamed.length; index++) {
+		const candidate = streamed[index];
+		if (!candidate || candidate.type !== target.type) continue;
+		if (id && candidate["id"] === id) return candidate;
+		if (callId && candidate["call_id"] === callId) return candidate;
+	}
+	return undefined;
+}
+
 function findOutputThoughtSignature(outputs: unknown[]): string | undefined {
 	for (const item of outputs) {
-		if (typeof item !== "object" || item === null || Array.isArray(item))
-			continue;
-		const step = item as WireRecord;
-		if (step["type"] !== "thought") continue;
-		const signature =
-			typeof step["signature"] === "string" && step["signature"]
-				? step["signature"]
-				: typeof step["thought_signature"] === "string" &&
-						step["thought_signature"]
-					? step["thought_signature"]
-					: undefined;
+		if (!isPlainRecord(item) || item["type"] !== "thought") continue;
+		const signature = stepSignature(item);
 		if (signature) return signature;
 	}
 	return undefined;

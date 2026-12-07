@@ -490,3 +490,296 @@ test("open tool round with system update and no user message still throws invali
 		},
 	);
 });
+
+test("google_search steps replay verbatim for same model and are omitted for foreign models", async () => {
+	const withOutputs = emptyAssistantOutput();
+	const reason = await consumeInteraction(
+		sseBody([
+			{
+				event_type: "interaction.created",
+				interaction: { id: "int_search_1" },
+			},
+			{
+				event_type: "step.start",
+				index: 0,
+				step: { type: "thought", signature: "sig-pre-search" },
+			},
+			{ event_type: "step.stop", index: 0 },
+			{
+				event_type: "step.start",
+				index: 1,
+				step: {
+					type: "google_search_call",
+					id: "gsc_1",
+					arguments: { queries: ["latest gemini caching"] },
+					search_type: "web_search",
+					signature: "sig-search-call",
+				},
+			},
+			{ event_type: "step.stop", index: 1 },
+			{
+				event_type: "step.start",
+				index: 2,
+				step: {
+					type: "google_search_result",
+					call_id: "gsc_1",
+					result: [
+						{
+							search_suggestions:
+								'<a href="https://www.google.com/search?q=gemini">gemini</a>',
+						},
+					],
+				},
+			},
+			{ event_type: "step.stop", index: 2 },
+			{
+				event_type: "step.start",
+				index: 3,
+				step: { type: "thought", signature: "sig-post-search" },
+			},
+			{ event_type: "step.stop", index: 3 },
+			{
+				event_type: "step.start",
+				index: 4,
+				step: { type: "model_output" },
+			},
+			{
+				event_type: "step.delta",
+				index: 4,
+				delta: { type: "text", text: "Answer after search" },
+			},
+			{ event_type: "step.stop", index: 4 },
+			{
+				event_type: "interaction.completed",
+				interaction: {
+					status: "completed",
+					outputs: [
+						{ type: "thought", signature: "sig-pre-search" },
+						{
+							type: "google_search_call",
+							id: "gsc_1",
+							arguments: { queries: ["latest gemini caching"] },
+							search_type: "web_search",
+							signature: "sig-search-call",
+						},
+						{
+							type: "google_search_result",
+							call_id: "gsc_1",
+							result: [
+								{
+									search_suggestions:
+										'<a href="https://www.google.com/search?q=gemini">gemini</a>',
+								},
+							],
+						},
+						{ type: "thought", signature: "sig-post-search" },
+						{
+							type: "model_output",
+							content: [{ type: "text", text: "Answer after search" }],
+						},
+					],
+				},
+			},
+		]),
+		createAssistantMessageEventStream(),
+		withOutputs,
+		wireModel,
+		{},
+		new AbortController().signal,
+	);
+	assert.equal(reason, "stop");
+	withOutputs.stopReason = reason;
+
+	const sameModel = convertTranscript(
+		wireModel,
+		normalizeContext({
+			messages: [
+				userMessage("search something"),
+				withOutputs,
+				userMessage("follow up"),
+			],
+		}),
+	);
+	assert.deepEqual(sameModel.transcript.input, [
+		{
+			type: "user_input",
+			content: [{ type: "text", text: "search something" }],
+		},
+		{ type: "thought", signature: "sig-pre-search" },
+		{
+			type: "google_search_call",
+			id: "gsc_1",
+			arguments: { queries: ["latest gemini caching"] },
+			search_type: "web_search",
+			signature: "sig-search-call",
+		},
+		{
+			type: "google_search_result",
+			call_id: "gsc_1",
+			result: [
+				{
+					search_suggestions:
+						'<a href="https://www.google.com/search?q=gemini">gemini</a>',
+				},
+			],
+		},
+		{ type: "thought", signature: "sig-post-search" },
+		{
+			type: "model_output",
+			content: [{ type: "text", text: "Answer after search" }],
+		},
+		{ type: "user_input", content: [{ type: "text", text: "follow up" }] },
+	]);
+
+	const streamedOnly = emptyAssistantOutput();
+	const streamedReason = await consumeInteraction(
+		sseBody([
+			{
+				event_type: "interaction.created",
+				interaction: { id: "int_search_2" },
+			},
+			{
+				event_type: "step.start",
+				index: 0,
+				step: { type: "thought", signature: "sig-stream-1" },
+			},
+			{ event_type: "step.stop", index: 0 },
+			{
+				event_type: "step.start",
+				index: 1,
+				step: { type: "google_search_call", id: "gsc_2" },
+			},
+			{
+				event_type: "step.delta",
+				index: 1,
+				delta: {
+					type: "google_search_call",
+					arguments: { queries: ["streamed query"] },
+				},
+			},
+			{ event_type: "step.stop", index: 1 },
+			{
+				event_type: "step.start",
+				index: 2,
+				step: { type: "google_search_result", call_id: "gsc_2", result: [] },
+			},
+			{
+				event_type: "step.delta",
+				index: 2,
+				delta: {
+					type: "google_search_result",
+					result: [{ title: "Result 1" }],
+				},
+			},
+			{ event_type: "step.stop", index: 2 },
+			{
+				event_type: "step.start",
+				index: 3,
+				step: { type: "model_output" },
+			},
+			{
+				event_type: "step.delta",
+				index: 3,
+				delta: { type: "text", text: "Streamed search reply" },
+			},
+			{ event_type: "step.stop", index: 3 },
+			{
+				event_type: "interaction.completed",
+				interaction: { status: "completed" },
+			},
+		]),
+		createAssistantMessageEventStream(),
+		streamedOnly,
+		wireModel,
+		{},
+		new AbortController().signal,
+	);
+	assert.equal(streamedReason, "stop");
+	streamedOnly.stopReason = streamedReason;
+
+	const sameModelStreamed = convertTranscript(
+		wireModel,
+		normalizeContext({
+			messages: [userMessage("q"), streamedOnly, userMessage("next")],
+		}),
+	);
+	assert.deepEqual(sameModelStreamed.transcript.input, [
+		{ type: "user_input", content: [{ type: "text", text: "q" }] },
+		{ type: "thought", signature: "sig-stream-1" },
+		{
+			type: "google_search_call",
+			id: "gsc_2",
+			arguments: { queries: ["streamed query"] },
+		},
+		{
+			type: "google_search_result",
+			call_id: "gsc_2",
+			result: [{ title: "Result 1" }],
+		},
+		{
+			type: "model_output",
+			content: [{ type: "text", text: "Streamed search reply" }],
+		},
+		{ type: "user_input", content: [{ type: "text", text: "next" }] },
+	]);
+
+	const otherModel: Model<"google-interactions"> = {
+		...wireModel,
+		id: "gemini-4-neon",
+	};
+	const foreignReplay = convertTranscript(
+		otherModel,
+		normalizeContext({
+			messages: [userMessage("q"), withOutputs, userMessage("next")],
+		}),
+	);
+	assert.deepEqual(foreignReplay.transcript.input, [
+		{ type: "user_input", content: [{ type: "text", text: "q" }] },
+		{
+			type: "model_output",
+			content: [{ type: "text", text: "Answer after search" }],
+		},
+		{ type: "user_input", content: [{ type: "text", text: "next" }] },
+	]);
+});
+
+test("completed text turn recovers thought signature from interaction outputs and normal turns omit replay steps", async () => {
+	const output = emptyAssistantOutput();
+	const reason = await consumeInteraction(
+		sseBody([
+			{ event_type: "interaction.created", interaction: { id: "int_done_1" } },
+			{
+				event_type: "step.start",
+				index: 0,
+				step: { type: "model_output" },
+			},
+			{
+				event_type: "step.delta",
+				index: 0,
+				delta: { type: "text", text: "hello" },
+			},
+			{ event_type: "step.stop", index: 0 },
+			{
+				event_type: "interaction.completed",
+				interaction: {
+					status: "completed",
+					outputs: [
+						{ type: "thought", signature: "completed-sig-99" },
+						{ type: "model_output", text: "hello" },
+					],
+				},
+			},
+		]),
+		createAssistantMessageEventStream(),
+		output,
+		wireModel,
+		{},
+		new AbortController().signal,
+	);
+	assert.equal(reason, "stop");
+	assert.equal("googleInteractionsSteps" in output, false);
+	assert.deepEqual(output.content, [
+		{ type: "thinking", thinking: "", thinkingSignature: "completed-sig-99" },
+		{ type: "text", text: "hello" },
+	]);
+});

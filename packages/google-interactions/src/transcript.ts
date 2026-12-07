@@ -4,6 +4,7 @@ import {
 	getInitialSystemMessage,
 	getSystemMessageText,
 	type ImageContent,
+	type JsonValue,
 	type Message,
 	type Model,
 	renderSystemMessageUpdate,
@@ -19,6 +20,12 @@ import {
 import { transformMessages } from "@earendil-works/pi-ai/api/transform-messages";
 import { sanitizeSurrogates } from "@earendil-works/pi-ai/utils/sanitize-unicode";
 import { mediaReferences, type NativeMedia } from "./media.ts";
+import {
+	isJsonValue,
+	isPlainRecord,
+	type ReplayStep,
+	readReplaySteps,
+} from "./replay.ts";
 
 type InteractionContent = { type: "text"; text: string } | NativeMedia;
 
@@ -38,7 +45,7 @@ type SystemInput = {
 	removed_tools?: { type: "function"; name: string }[];
 };
 
-type InputStep =
+type StandardInputStep =
 	| SystemInput
 	| { type: "user_input" | "model_output"; content: InteractionContent[] }
 	| { type: "thought"; signature: string }
@@ -56,6 +63,8 @@ type InputStep =
 			result: InteractionContent[];
 	  };
 
+type InputStep = StandardInputStep | ReplayStep;
+
 function toContent(
 	items: string | readonly (TextContent | ImageContent)[],
 ): InteractionContent[] {
@@ -70,15 +79,72 @@ function toContent(
 	);
 }
 
+function sanitizeReplayContent(value: unknown): JsonValue[] {
+	if (!Array.isArray(value)) return [];
+	const result: JsonValue[] = [];
+	for (const item of value) {
+		if (!isPlainRecord(item)) continue;
+		if (item["type"] === "text") {
+			if (typeof item["text"] === "string" && item["text"]) {
+				result.push({
+					...(isJsonValue(item) ? item : {}),
+					type: "text",
+					text: sanitizeSurrogates(item["text"]),
+				});
+			}
+		} else if (isJsonValue(item)) {
+			result.push(item);
+		}
+	}
+	return result;
+}
+
+function replayToInputSteps(replay: readonly ReplayStep[]): InputStep[] {
+	const steps: InputStep[] = [];
+	let hasCall = false;
+	let hasSignature = false;
+	for (const step of replay) {
+		if (step.type === "thought") {
+			const signature = step["signature"];
+			if (typeof signature === "string" && signature) {
+				hasSignature = true;
+				steps.push({ type: "thought", signature });
+			}
+		} else if (step.type === "model_output") {
+			const content = sanitizeReplayContent(step["content"]);
+			if (content.length)
+				steps.push({ ...step, type: "model_output", content });
+		} else if (step.type === "function_call") {
+			if (!hasCall && !hasSignature)
+				steps.push({
+					type: "thought",
+					signature: "skip_thought_signature_validator",
+				});
+			hasCall = true;
+			steps.push({
+				type: "function_call",
+				id: typeof step["id"] === "string" ? step["id"] : "",
+				name: typeof step["name"] === "string" ? step["name"] : "",
+				arguments: isPlainRecord(step["arguments"]) ? step["arguments"] : {},
+			});
+		} else {
+			steps.push(step);
+		}
+	}
+	return steps;
+}
+
 function assistantSteps(
 	message: Extract<Message, { role: "assistant" }>,
 	model: Model<"google-interactions">,
 ): InputStep[] {
-	const steps: InputStep[] = [];
 	const foreign =
 		message.api !== model.api ||
 		message.provider !== model.provider ||
 		message.model !== model.id;
+	const replay = !foreign ? readReplaySteps(message) : undefined;
+	if (replay) return replayToInputSteps(replay);
+	const steps: StandardInputStep[] = [];
 	let hasCall = false;
 	let hasSignature = false;
 	for (const block of message.content) {
