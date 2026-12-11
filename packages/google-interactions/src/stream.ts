@@ -20,9 +20,9 @@ import {
 	providerHeadersToRecord,
 } from "@earendil-works/pi-ai/utils/headers";
 import { getIdentityHeaders } from "@earendil-works/pi-ai/utils/identity";
-import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry";
 import { collectGroundingLinks } from "./grounding.ts";
-import { googleBaseUrl } from "./model.ts";
+import { ultraProviderId } from "./model.ts";
+import { postInteraction } from "./post-interaction.ts";
 import type { createRequestFeatures } from "./request-features.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
 import { convertTranscript } from "./transcript.ts";
@@ -79,26 +79,34 @@ export function createInteractionsApi(
 
 		const signals = [lifetime];
 		if (options.signal) signals.push(options.signal);
-		let signal = AbortSignal.any(signals);
+		const signal = AbortSignal.any(signals);
 		let response: Response | undefined;
 		try {
-			if (options.timeoutMs !== undefined)
-				signal = AbortSignal.any([
-					signal,
-					AbortSignal.timeout(options.timeoutMs),
-				]);
 			signal.throwIfAborted();
-			if (!options.apiKey)
-				throw new Error(`No API key for provider: ${model.provider}`);
+			const headers = new Headers(
+				providerHeadersToRecord(
+					getIdentityHeaders(model, options.identity),
+					model.headers,
+					options.headers,
+				),
+			);
+			if (model.provider === ultraProviderId) {
+				if (!headers.has("authorization"))
+					throw new Error(`No credentials for provider: ${model.provider}`);
+			} else {
+				if (!options.apiKey)
+					throw new Error(`No API key for provider: ${model.provider}`);
+				headers.set("x-goog-api-key", options.apiKey);
+			}
 			if (options.deferred)
 				throw new Error(
 					"Gemini Interactions does not support deferred generation",
 				);
 			const { mediaTargets, transcript } = convertTranscript(model, context);
-			const offerSearch =
-				options.toolChoice === undefined || options.toolChoice === "auto";
-			const request = buildParams(model, transcript, options, offerSearch);
-			const scoped = features.track(request.input, mediaTargets, offerSearch);
+			// Offering google_search injects dynamic context ahead of each user turn.
+			// Keep previous search steps replayable without advertising new searches.
+			const request = buildParams(model, transcript, options);
+			const scoped = features.track(request.input, mediaTargets);
 			const payload = await options.onPayload?.(request, model);
 			const body = record(payload === undefined ? request : payload);
 			if (
@@ -111,45 +119,16 @@ export function createInteractionsApi(
 				throw new Error(
 					"Gemini Interactions payload must keep the selected model and stateless streaming",
 				);
-			const headers = new Headers(
-				providerHeadersToRecord(
-					getIdentityHeaders(model, options.identity),
-					model.headers,
-					options.headers,
-				),
-			);
-			headers.set("x-goog-api-key", options.apiKey);
 			headers.set("content-type", "application/json");
 			headers.set("accept", "text/event-stream");
-			const serialized = JSON.stringify(body);
-			const send = fetch ?? options.fetch ?? globalThis.fetch;
-			response = await retryProviderRequest(
-				async () => {
-					signal.throwIfAborted();
-					const result = await send(`${googleBaseUrl}/interactions`, {
-						method: "POST",
-						headers,
-						body: serialized,
-						signal,
-						redirect: "error",
-					});
-					if (result.ok) return result;
-					const errorBody = await readError(result);
-					throw Object.assign(new Error(errorBody), {
-						status: result.status,
-						headers: result.headers,
-					});
-				},
-				{
-					...(options.maxRetries === undefined
-						? {}
-						: { maxRetries: options.maxRetries }),
-					...(options.maxRetryDelayMs === undefined
-						? {}
-						: { maxRetryDelayMs: options.maxRetryDelayMs }),
-					signal,
-					onErrorResponse: (response) => options.onResponse?.(response, model),
-				},
+			response = await postInteraction(
+				model,
+				body,
+				headers,
+				options,
+				fetch ?? options.fetch ?? globalThis.fetch,
+				signal,
+				features.blockImages,
 			);
 			await options.onResponse?.(
 				{ status: response.status, headers: headersToRecord(response.headers) },
@@ -185,10 +164,7 @@ export function createInteractionsApi(
 		} catch (error) {
 			output.stopReason =
 				lifetime.aborted || options.signal?.aborted ? "aborted" : "error";
-			output.errorMessage =
-				signal.aborted && output.stopReason !== "aborted"
-					? "Gemini Interactions request timed out"
-					: formatProviderError(normalizeProviderError(error));
+			output.errorMessage = formatProviderError(normalizeProviderError(error));
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 		} finally {
 			stream.end();
@@ -209,7 +185,7 @@ export function createInteractionsApi(
 			...buildBaseOptions(model, context, options),
 			...(options?.toolChoice && { toolChoice: options.toolChoice }),
 			...(thinkingLevel !== "off" && { thinkingLevel }),
-			includeThoughts: Boolean(options?.reasoning),
+			includeThoughts: Boolean(options?.reasoning) || thinkingLevel !== "off",
 			deferred: options?.deferred,
 		});
 	};
@@ -220,7 +196,6 @@ function buildParams(
 	model: InteractionModel,
 	transcript: ReturnType<typeof convertTranscript>["transcript"],
 	options: GoogleOptions,
-	offerSearch: boolean,
 ) {
 	const toolChoice = options.toolChoice;
 	if (
@@ -235,9 +210,6 @@ function buildParams(
 	return {
 		model: model.id,
 		...transcript,
-		...(offerSearch && {
-			tools: [...(transcript.tools ?? []), { type: "google_search" }],
-		}),
 		stream: true,
 		store: false,
 		generation_config: {
@@ -248,22 +220,4 @@ function buildParams(
 			tool_choice: toolChoice,
 		},
 	};
-}
-
-async function readError(response: Response) {
-	const reader = response.body?.getReader();
-	if (!reader) return `Gemini Interactions HTTP ${response.status}`;
-	const decoder = new TextDecoder();
-	let text = "";
-	try {
-		while (text.length < 4000) {
-			const part = await reader.read();
-			if (part.done) break;
-			text += decoder.decode(part.value, { stream: true });
-		}
-	} finally {
-		await reader.cancel().catch(() => {});
-		reader.releaseLock();
-	}
-	return `Gemini Interactions HTTP ${response.status}: ${(text + decoder.decode()).slice(0, 4000)}`;
 }

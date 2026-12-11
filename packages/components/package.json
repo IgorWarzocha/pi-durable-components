@@ -39,9 +39,9 @@
 		"typebox": "1.4.7"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.8.0",
-		"@earendil-works/pi-ai": "1.8.0",
-		"@earendil-works/pi-durable": "1.8.0",
+		"@earendil-works/chord": "1.9.1",
+		"@earendil-works/pi-ai": "1.9.1",
+		"@earendil-works/pi-durable": "1.9.1",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

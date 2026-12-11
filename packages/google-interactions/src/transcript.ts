@@ -8,6 +8,7 @@ import {
 	type Message,
 	type Model,
 	renderSystemMessageUpdate,
+	resolveTranscript,
 	type SystemMessage,
 	type TextContent,
 	type Tool,
@@ -20,6 +21,7 @@ import {
 import { transformMessages } from "@earendil-works/pi-ai/api/transform-messages";
 import { sanitizeSurrogates } from "@earendil-works/pi-ai/utils/sanitize-unicode";
 import { mediaReferences, type NativeMedia } from "./media.ts";
+import { supportsSystemUpdates } from "./model.ts";
 import {
 	isJsonValue,
 	isPlainRecord,
@@ -188,7 +190,11 @@ export function convertTranscript(
 	model: Model<"google-interactions">,
 	context: TranscriptContext,
 ) {
-	const messages = transformMessages(context.messages, model, (id) =>
+	const supportsUpdates = supportsSystemUpdates(model);
+	const trailingSystemAfterAssistant =
+		!supportsUpdates && hasTrailingSystemAfterAssistant(context.messages);
+	const resolved = resolveTranscript(context, supportsUpdates);
+	const messages = transformMessages(resolved.messages, model, (id) =>
 		id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64),
 	);
 	const initial = getInitialSystemMessage(messages);
@@ -221,7 +227,10 @@ export function convertTranscript(
 			toolContinuation = false;
 		} else {
 			// transformMessages keeps system messages out of the tool-call/result sequence.
-			if (pending.length || userContent) throw invalidPlacement();
+			if (userContent) throw invalidPlacement();
+			// Keep mid-batch system deltas buffered until the tool-result batch ends;
+			// folding them into leading system_instruction would bust the prompt cache.
+			if (pending.length && !supportsUpdates) throw invalidPlacement();
 			const result = toContent(message.content);
 			const refs = Array.from(mediaReferences(message));
 			if (refs.length) mediaTargets.push({ content: result, refs });
@@ -236,6 +245,15 @@ export function convertTranscript(
 		}
 	}
 	flushUser();
+	if (
+		trailingSystemAfterAssistant &&
+		(input.length === 0 || input.at(-1)?.type === "model_output")
+	) {
+		input.push({
+			type: "user_input",
+			content: [{ type: "text", text: "Continue." }],
+		});
+	}
 	return {
 		mediaTargets,
 		transcript: {
@@ -251,9 +269,10 @@ export function convertTranscript(
 			: undefined;
 		pending = [];
 		if (toolContinuation && update) {
-			if (!userContent?.length) throw invalidPlacement();
-			// Close an abandoned tool-result continuation (e.g. after an errored turn) before
-			// starting a new user turn; Interactions forbids system_input right after function_result.
+			if (!supportsUpdates) throw invalidPlacement();
+			// Interactions forbids system_input right after function_result. Close the
+			// tool continuation with an empty model_output so the update stays append-only
+			// in input instead of mutating leading system_instruction and busting KV cache.
 			input.push({ type: "model_output", content: [] });
 		}
 		if (update) input.push(update);
@@ -261,10 +280,27 @@ export function convertTranscript(
 		if (update || userContent) {
 			input.push({ type: "user_input", content: userContent ?? [] });
 			toolContinuation = false;
+			// Empty user_input after system_input is a real turn prefix.
+			// Leading system_instruction is not, so an orphan tool call still fails.
+			hasUserPrefix = true;
 		}
-		if (userContent?.length) hasUserPrefix = true;
 		userContent = undefined;
 	}
+}
+
+function hasTrailingSystemAfterAssistant(
+	messages: readonly Message[],
+): boolean {
+	let sawSystem = false;
+	for (let i = messages.length - 1; i >= 0; i -= 1) {
+		const role = messages[i]?.role;
+		if (role === "system") {
+			sawSystem = true;
+			continue;
+		}
+		return sawSystem && role === "assistant";
+	}
+	return false;
 }
 
 function invalidPlacement() {

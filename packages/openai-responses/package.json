@@ -39,7 +39,7 @@
 		"@howaboua/pi-durable-components": "0.13.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-ai": "1.9.1",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

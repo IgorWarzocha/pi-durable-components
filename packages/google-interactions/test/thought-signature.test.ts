@@ -452,7 +452,7 @@ test("abandoned tool round closes with empty model_output before system_input an
 	]);
 });
 
-test("open tool round with system update and no user message still throws invalid placement", () => {
+test("open tool round with system update closes append-only without busting leading system_instruction", () => {
 	const assistant: AssistantMessage = {
 		role: "assistant",
 		content: [
@@ -470,25 +470,41 @@ test("open tool round with system update and no user message still throws invali
 		stopReason: "toolUse",
 		timestamp: 2,
 	};
-	assert.throws(
-		() =>
-			convertTranscript(
-				wireModel,
-				normalizeContext({
-					messages: [
-						{ role: "system", content: "base prompt", timestamp: 0 },
-						userMessage("hi"),
-						assistant,
-						toolResult("call_1", "read"),
-						{ role: "system", content: "stray update", timestamp: 4 },
-					],
-				}),
-			),
-		{
-			message:
-				"Gemini Interactions cannot insert user input or developer updates into a tool-result continuation",
-		},
+	const converted = convertTranscript(
+		wireModel,
+		normalizeContext({
+			messages: [
+				{ role: "system", content: "base prompt", timestamp: 0 },
+				userMessage("hi"),
+				assistant,
+				toolResult("call_1", "read"),
+				{ role: "system", content: "mid-loop update", timestamp: 4 },
+			],
+		}),
 	);
+	assert.equal(converted.transcript.system_instruction, "base prompt");
+	assert.deepEqual(converted.transcript.input, [
+		{ type: "user_input", content: [{ type: "text", text: "hi" }] },
+		{ type: "thought", signature: "skip_thought_signature_validator" },
+		{
+			type: "function_call",
+			id: "call_1",
+			name: "read",
+			arguments: { path: "a" },
+		},
+		{
+			type: "function_result",
+			call_id: "call_1",
+			name: "read",
+			result: [{ type: "text", text: "ok" }],
+		},
+		{ type: "model_output", content: [] },
+		{
+			type: "system_input",
+			content: [{ type: "text", text: "mid-loop update" }],
+		},
+		{ type: "user_input", content: [] },
+	]);
 });
 
 test("google_search steps replay verbatim for same model and are omitted for foreign models", async () => {

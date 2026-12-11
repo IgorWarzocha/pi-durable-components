@@ -43,12 +43,12 @@
 		"quickjs-wasi": "3.6.3",
 		"@earendil-works/pi-codemode": "1.8.0",
 		"@howaboua/pi-durable-components": "0.13.0",
-		"@earendil-works/pi-schema": "1.8.0"
+		"@earendil-works/pi-schema": "1.9.1"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.8.0",
-		"@earendil-works/pi-ai": "1.8.0",
-		"@earendil-works/pi-durable": "1.8.0",
+		"@earendil-works/chord": "1.9.1",
+		"@earendil-works/pi-ai": "1.9.1",
+		"@earendil-works/pi-durable": "1.9.1",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

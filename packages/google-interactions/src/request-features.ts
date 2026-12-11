@@ -1,3 +1,4 @@
+import { getCurrentTools } from "@earendil-works/pi-ai";
 import {
 	AgentDoc,
 	type ConversationId,
@@ -18,16 +19,16 @@ export interface GoogleSearchGrounding {
 
 type Features = {
 	media: readonly MediaTarget[];
-	offerSearch: boolean;
 	publish?: (links: GroundingLinks) => void;
 };
 
 export function createRequestFeatures(
-	supportsModel: Parameters<typeof createMediaCache>[0],
+	selection: Parameters<typeof createMediaCache>[0],
 	lifetime: AbortSignal,
 	search?: GoogleSearchGrounding,
+	blockImages: () => boolean = () => false,
 ) {
-	const cache = createMediaCache(supportsModel, lifetime);
+	const cache = createMediaCache(selection, lifetime, blockImages);
 	const requests = new WeakMap<object, Features>();
 	const extension = defineExtension({
 		name: "google-interactions",
@@ -41,7 +42,15 @@ export function createRequestFeatures(
 					const model =
 						selected &&
 						api.models.getModel(selected.provider, selected.modelId);
-					if (supportsModel(model)) return;
+					const active = selection.supportsModel(model);
+					if (
+						active &&
+						!getCurrentTools(messages).some(
+							(tool) => tool.name === viewMediaToolName,
+						)
+					)
+						return;
+					const hidden = active ? "view_image" : viewMediaToolName;
 					return {
 						messages: messages.map((message) =>
 							message.role !== "system"
@@ -52,14 +61,14 @@ export function createRequestFeatures(
 											? {}
 											: {
 													toolsAdded: message.toolsAdded.filter(
-														(tool) => tool.name !== viewMediaToolName,
+														(tool) => tool.name !== hidden,
 													),
 												}),
 										...(message.toolsRemoved === undefined
 											? {}
 											: {
 													toolsRemoved: message.toolsRemoved.filter(
-														(tool) => tool.name !== viewMediaToolName,
+														(tool) => tool.name !== hidden,
 													),
 												}),
 									},
@@ -89,12 +98,7 @@ export function createRequestFeatures(
 							);
 						}
 					}
-					if (
-						!features.offerSearch ||
-						!search ||
-						search.enabled?.(conversationId) === false
-					)
-						return;
+					if (!search || search.enabled?.(conversationId) === false) return;
 					features.publish = (links) => search.publish(conversationId, links);
 				},
 			}),
@@ -102,12 +106,9 @@ export function createRequestFeatures(
 	});
 	return {
 		extension,
-		track(
-			input: readonly unknown[],
-			media: readonly MediaTarget[],
-			offerSearch: boolean,
-		): Features {
-			const features = { media, offerSearch };
+		blockImages,
+		track(input: readonly unknown[], media: readonly MediaTarget[]): Features {
+			const features = { media };
 			requests.set(input, features);
 			return features;
 		},

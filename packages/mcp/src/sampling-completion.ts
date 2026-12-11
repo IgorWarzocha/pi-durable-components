@@ -20,6 +20,7 @@ const requiredChoice = new Map(
 		"azure-openai-responses": "required",
 		"bedrock-converse-stream": "any",
 		"google-generative-ai": "any",
+		"google-interactions": "any",
 		"google-vertex": "any",
 		"mistral-conversations": "any",
 		"openai-codex-responses": "required",

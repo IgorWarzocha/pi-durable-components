@@ -10,11 +10,15 @@ import {
 } from "@earendil-works/pi-ai";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import {
+	type GoogleAiUltraClient,
+	googleAiUltraProvider,
+} from "@earendil-works/pi-ai/providers/google-ai-ultra";
+import {
 	googleBaseUrl,
 	interactionsApi,
 	interactionsWireModel,
-	isInteractionsModel,
-	isLegacyInteractionsModel,
+	isStudioModel,
+	mediaSelection,
 } from "./model.ts";
 import {
 	createRequestFeatures,
@@ -25,14 +29,19 @@ import { createInteractionsApi } from "./stream.ts";
 export type { GroundingLinks } from "./grounding.ts";
 export type { GoogleSearchGrounding } from "./request-features.ts";
 
-type Options = { fetch?: FetchFunction; search?: GoogleSearchGrounding };
+type Options = {
+	fetch?: FetchFunction;
+	search?: GoogleSearchGrounding;
+	blockImages?: () => boolean;
+};
 
-function runtime(options: Options, supportsModel: typeof isInteractionsModel) {
+function runtime(options: Options, providers: readonly string[]) {
 	const lifetime = new AbortController();
 	const features = createRequestFeatures(
-		supportsModel,
+		mediaSelection(providers),
 		lifetime.signal,
 		options.search,
+		options.blockImages,
 	);
 	return {
 		api: createInteractionsApi(lifetime.signal, features, options.fetch),
@@ -55,11 +64,15 @@ function interactionContext(
 }
 
 /** Replace stock Google without changing its catalog, credentials or public model IDs. */
-export function createGoogleApiProvider(options: Options = {}) {
+export function createGoogleApiProvider(
+	options: Options & { ultraClient?: GoogleAiUltraClient } = {},
+) {
 	const stock = googleProvider();
+	const ultra =
+		options.ultraClient && googleAiUltraProvider(options.ultraClient);
 	const { api, extension, close, signal } = runtime(
 		options,
-		isInteractionsModel,
+		ultra ? [stock.id, ultra.id] : [stock.id],
 	);
 	function request<T extends StreamOptions>(input: T | undefined) {
 		return {
@@ -71,7 +84,7 @@ export function createGoogleApiProvider(options: Options = {}) {
 	const provider: Provider<"google-generative-ai"> = {
 		...stock,
 		stream(model, context, input) {
-			if (input?.thinking !== undefined || !isInteractionsModel(model))
+			if (input?.thinking !== undefined || !isStudioModel(model))
 				return stock.stream<"google-generative-ai">(
 					model,
 					context,
@@ -84,7 +97,7 @@ export function createGoogleApiProvider(options: Options = {}) {
 			);
 		},
 		streamSimple(model, context, input) {
-			if (isInteractionsModel(model))
+			if (isStudioModel(model))
 				return api.streamSimple(
 					interactionsWireModel(model),
 					interactionContext(model, context),
@@ -97,12 +110,16 @@ export function createGoogleApiProvider(options: Options = {}) {
 			return stock.streamSimple(model, context, request(input));
 		},
 	};
-	return Object.assign(provider, { extension, close });
+	const ultraProvider: Provider<"google-interactions"> | undefined = ultra && {
+		...ultra,
+		...api,
+	};
+	return Object.assign(provider, { extension, close, ultraProvider });
 }
 
 /** Preserve old stored model references while a host migrates them to Google. */
 export function createGoogleInteractionsProvider(options: Options = {}) {
-	const { api, extension, close } = runtime(options, isLegacyInteractionsModel);
+	const { api, extension, close } = runtime(options, [interactionsApi]);
 	const provider = createProvider({
 		id: interactionsApi,
 		name: "Gemini Interactions",
@@ -110,7 +127,7 @@ export function createGoogleInteractionsProvider(options: Options = {}) {
 		auth: { apiKey: envApiKeyAuth("Gemini API key", ["GEMINI_API_KEY"]) },
 		models: googleProvider()
 			.getModels()
-			.filter(isInteractionsModel)
+			.filter(isStudioModel)
 			.map(({ compat: _compat, ...model }) => ({
 				...model,
 				provider: interactionsApi,

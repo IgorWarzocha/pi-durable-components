@@ -524,7 +524,9 @@ function delta(
 		block.type === "thinking" &&
 		delta["type"] === "thought_signature"
 	) {
-		block.thinkingSignature = text(delta["signature"], "thought signature");
+		block.thinkingSignature =
+			(block.thinkingSignature ?? "") +
+			text(delta["signature"], "thought signature");
 	} else if (block.type === "toolCall" && delta["type"] === "arguments_delta") {
 		const chunk = text(delta["arguments"], "tool arguments");
 		step.argumentsText += chunk;
