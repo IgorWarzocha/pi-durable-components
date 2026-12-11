@@ -7,6 +7,10 @@ import type {
 } from "@earendil-works/pi-durable";
 import { caseFold } from "unicode-case-folding";
 import {
+	checkMutationBudget,
+	serializeBoardResult,
+} from "../../../internal/comms-board-result.ts";
+import {
 	agentPath,
 	type BoardParams,
 	MUTATIONS,
@@ -14,7 +18,6 @@ import {
 } from "./contract.ts";
 import { metadata, type PostRecord, preview } from "./paging.ts";
 import { queryBoard } from "./queries.ts";
-import { checkMutationBudget, serializeBoardResult } from "./response.ts";
 import {
 	BoardCatalog,
 	BoardIndex,
@@ -61,7 +64,7 @@ export async function executeBoard(
 			value: detached(await queryBoard(tx, scope, params)),
 			recipients: [],
 		};
-	checkMutationBudget(scope.agentName, params);
+	checkMutationBudget(scope.agentName, params.agent);
 	const receipt =
 		taskId === undefined ? undefined : await tx.doc(MutationReceipt, taskId);
 	const request = JSON.stringify({

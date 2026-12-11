@@ -1,6 +1,6 @@
 import type { JsonObject } from "@earendil-works/pi-durable";
-import { MAX_READ_BYTES } from "../../../internal/comms-paging.ts";
-import type { BoardAction, BoardParams } from "./contract.ts";
+import { MAX_READ_BYTES } from "./comms-paging.ts";
+import type { BOARD_ACTIONS } from "./comms-tools.ts";
 
 const MAX_MUTATION_BYTES = 8_000;
 
@@ -32,7 +32,7 @@ export function serializeBoardResult(
 
 export function boardToolValue(
 	value: JsonObject,
-	action: BoardAction | undefined,
+	action: (typeof BOARD_ACTIONS)[number] | undefined,
 ): JsonObject {
 	const result = { ...value };
 	if (action === "post" || action === "reply" || action === "status") {
@@ -43,9 +43,9 @@ export function boardToolValue(
 	return JSON.parse(serializeBoardResult(result)) as JsonObject;
 }
 
-export function checkMutationBudget(caller: string, params: BoardParams) {
+export function checkMutationBudget(caller: string, target = "") {
 	if (
-		2048 + Buffer.byteLength(caller) + Buffer.byteLength(params.agent ?? "") >
+		2048 + Buffer.byteLength(caller) + Buffer.byteLength(target) >
 		MAX_MUTATION_BYTES
 	)
 		throw new Error("Board acknowledgement exceeds budget. No change.");

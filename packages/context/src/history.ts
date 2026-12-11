@@ -52,7 +52,7 @@ export function createHistoryTool(options: {
 }) {
 	const tool = defineTool({
 		name: "history",
-		description: "Search or read past conversation. {}→actions+args",
+		description: "Search or read past conversation",
 		parameters: historyParameters,
 		structuredOutputSchema: Type.Object({}, { additionalProperties: true }),
 		prepareArguments: prepareHistoryArguments,
@@ -143,7 +143,10 @@ export function createHistoryTool(options: {
 			return contextToolResult(result);
 		},
 	});
-	return { ...tool, executionHints: { discovery: "help" as const } };
+	return {
+		...tool,
+		executionHints: { discovery: "empty" as const, deferLoading: true },
+	};
 }
 
 async function readHistory(

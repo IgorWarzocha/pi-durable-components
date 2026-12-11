@@ -77,22 +77,17 @@ export function normalizeQueryInput(
 	return params;
 }
 
-/** Failed mutations invalidate freshness; deletion never creates a new checkpoint. */
-export function isNoteWrite(input: unknown): boolean {
+/** Only writes and appends participate in checkpoint admission. */
+export function isNoteSave(input: unknown): boolean {
 	try {
 		if (typeof input === "string") input = JSON.parse(input);
 		return (
 			!!input &&
 			typeof input === "object" &&
 			"action" in input &&
-			[
-				"write",
-				"append",
-				"delete",
-				"write_file",
-				"append_to_file",
-				"delete_file",
-			].includes(String(input.action))
+			["write", "append", "write_file", "append_to_file"].includes(
+				String(input.action),
+			)
 		);
 	} catch {
 		return false;

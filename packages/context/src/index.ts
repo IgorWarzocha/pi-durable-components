@@ -27,6 +27,7 @@ import type { ContextRemoteCatalog } from "./remote.ts";
 import { createRollover, scheduleRollover } from "./rollover.ts";
 import type { BeforeRollover } from "./rollover-preparation.ts";
 import type { RolloverTailMode } from "./rollover-tail.ts";
+import { serverNotesBranch } from "./server-notes.ts";
 import { createToolRollover } from "./tool-rollover.ts";
 import { WindowState } from "./window-state.ts";
 
@@ -192,6 +193,7 @@ export function createContextManagement(options: {
 	});
 	const extension = defineExtension({
 		name: "howaboua.context",
+		wraps: options.localNotes === false ? [serverNotesBranch(now)] : [],
 		tools: [
 			...(options.localNotes === false ? [] : [notes]),
 			history,

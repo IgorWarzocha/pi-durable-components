@@ -26,7 +26,7 @@ import {
 	notesAreFresh,
 	renderNotesThreadHint,
 } from "./note-store.ts";
-import { isNoteWrite } from "./query-input.ts";
+import { isNoteSave } from "./query-input.ts";
 import { contextUsage } from "./usage.ts";
 import { WindowState } from "./window-state.ts";
 
@@ -168,7 +168,10 @@ export function createContextPolicy(options: {
 			usage.usedTokens >= options.taskBoundaryReminderTokens;
 		if (level === 0 && !boundary) return;
 		const remaining = Math.max(0, 100 - Math.round(usage.percentage ?? 0));
-		const boundaryText = `Suggested context budget reached; ${remaining}% remains. For a sequence of tasks, finish the current task, save notes and call new_context before the next. Otherwise, continue here.`;
+		const resume = options.taskCompletionRollover
+			? " (resume:true→continue multi-part work; resume:false→all requested work done)"
+			: " before the next task";
+		const boundaryText = `Context budget reached (~${Math.round((usage.usedTokens ?? 0) / 1000)}k/${Math.round(options.taskBoundaryReminderTokens / 1000)}k); tokens compound per turn→rollover between tasks is cheaper. Finish current task→save notes→new_context${resume}.`;
 		const text = `${level === 90 ? "Urgent: " : ""}${remaining}% context remaining${usage.estimated ? " (estimated tail included)" : " (last reported usage)"}. Save the task state in notes, then call new_context ${level === 90 ? "now, before other work" : "before continuing work"}.`;
 		return current.commit(async (tx) => {
 			const receipt = answer
@@ -251,7 +254,7 @@ export function createContextPolicy(options: {
 				if (
 					call.name === "notes" &&
 					result.isError &&
-					isNoteWrite(call.arguments)
+					isNoteSave(call.arguments)
 				)
 					await (await conversation(api.conversationId, context)).commit(
 						(tx) => beginNoteWrite(tx, api.conversationId, api.taskId),

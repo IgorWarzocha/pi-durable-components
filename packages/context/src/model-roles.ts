@@ -85,7 +85,7 @@ export async function renderModelRoles(
 		return "No model roles are available. Call new_context without role.";
 	return [
 		`Current role: ${selected ?? "none"}`,
-		'Roles set focus, not permissions. Switch before a substantial phase that fits another role better. Keep the current role for a brief detour or when no role fits better. Save decisions, evidence paths and the next step in notes immediately before new_context({role: "name"}); omit role to keep the current role.',
+		'Roles set focus and clean cross-model handoffs, not permissions. No approval needed to switch or continue in-scope work. Substantial next phase fits another role better→SHOULD switch via new_context({role:"name"}) before starting; subagents MAY also switch roles in place on request. Small remainder/brief detour→MAY stay. MUST save decisions, evidence paths and next step before new_context({role:"name"}). Omit role→keep role.',
 		...roles.map((role) => `- ${role.id}: ${role.description}`),
 	].join("\n");
 }

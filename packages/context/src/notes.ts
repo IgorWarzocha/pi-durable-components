@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { defineTool, type Storage, type Tx } from "@earendil-works/pi-durable";
+import {
+	defineTool,
+	type Storage,
+	type TaskId,
+	type Tx,
+} from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import { caseFold } from "unicode-case-folding";
 import {
@@ -65,7 +70,7 @@ export function createNotesTool(options: {
 				args.action === "write" ||
 				args.action === "append" ||
 				args.action === "delete";
-			if (writing)
+			if (args.action === "write" || args.action === "append")
 				await api.commit(
 					(tx) => beginNoteWrite(tx, api.conversationId, api.taskId),
 					context,
@@ -101,30 +106,20 @@ export function createNotesTool(options: {
 				);
 			if (writing) {
 				if (!address) throw new Error("Note file path is required");
-				return api.commit(async (tx) => {
-					const path = current.name + address.path;
-					if (args.action === "delete") {
-						const deleted = await deleteNote(
-							tx,
-							current.id,
-							api.taskId,
-							address.path,
-						);
-						return contextToolResult({ path, deleted });
-					}
-					const { file, created } = await mutateNote(tx, {
-						conversationId: current.id,
-						taskId: api.taskId,
-						path: address.path,
-						text: args.content ?? "",
-						append: args.action === "append",
-						now: options.now,
-					});
-					return contextToolResult({
-						...describeNote(current, file),
-						...(created ? { created: true } : {}),
-					});
-				}, context);
+				return contextToolResult(
+					await api.commit(
+						(tx) =>
+							commitNoteMutation(
+								tx,
+								current,
+								api.taskId,
+								address.path,
+								args,
+								options.now,
+							),
+						context,
+					),
+				);
 			}
 			if (
 				args.action === "read" &&
@@ -158,7 +153,36 @@ export function createNotesTool(options: {
 			);
 		},
 	});
-	return { ...tool, executionHints: { discovery: "help" as const } };
+	return {
+		...tool,
+		executionHints: { discovery: "empty" as const, deferLoading: false },
+	};
+}
+
+export async function commitNoteMutation(
+	tx: Tx,
+	current: ContextAgent,
+	taskId: TaskId,
+	path: string,
+	args: NotesArguments,
+	now: () => number,
+) {
+	if (args.action === "delete") {
+		const deleted = await deleteNote(tx, current.id, taskId, path);
+		return { path: current.name + path, deleted };
+	}
+	const { file, created } = await mutateNote(tx, {
+		conversationId: current.id,
+		taskId,
+		path,
+		text: args.content ?? "",
+		append: args.action === "append",
+		now,
+	});
+	return {
+		...describeNote(current, file),
+		...(created ? { created: true } : {}),
+	};
 }
 
 function describeNote(agent: ContextAgent, file: NoteMetadata) {
@@ -170,7 +194,7 @@ function describeNote(agent: ContextAgent, file: NoteMetadata) {
 	};
 }
 
-async function readNotes(
+export async function readNotes(
 	tx: Tx,
 	caller: ContextAgent,
 	agents: readonly ContextAgent[],

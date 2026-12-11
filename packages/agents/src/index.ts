@@ -32,7 +32,7 @@ export function createAgents(options: AgentsOptions) {
 	const monitor = options.extensionMessages ? QuestionMonitor : undefined;
 	const registration = defineTool({
 		name: "agents",
-		description: "Delegate to persistent agents; {} lists action fields",
+		description: "Delegate to persistent agents",
 		parameters: AgentsParameters,
 		prepareArguments: parseAgentsRequest,
 		replay: "safe",
@@ -79,7 +79,7 @@ export function createAgents(options: AgentsOptions) {
 	});
 	const tool = {
 		...registration,
-		executionHints: { discovery: "help" as const },
+		executionHints: { discovery: "empty" as const, deferLoading: false },
 	};
 	const extension = defineExtension({
 		name: "howaboua.agents",

@@ -36,7 +36,11 @@ const Delivery = defineDoc<{ receipt: Receipt | null }>({
 const Entry = defineEntry("howaboua.agent-comms.delivery");
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
-function readPage(value: JsonObject, route: CommsRoute, includeNotes: boolean) {
+async function readPage(
+	value: JsonObject,
+	route: CommsRoute,
+	includeNotes: () => Promise<boolean>,
+) {
 	const results = value["results"];
 	const announcement = value["announcement_pending"];
 	if (
@@ -66,7 +70,10 @@ function readPage(value: JsonObject, route: CommsRoute, includeNotes: boolean) {
 	}
 	const recent = value["recent_notes"];
 	const notes =
-		includeNotes && announcement && Array.isArray(recent)
+		announcement &&
+		Array.isArray(recent) &&
+		recent.length &&
+		(await includeNotes())
 			? recent
 					.filter((path) => typeof path === "string" && path.length <= 1024)
 					.slice(0, 5)
@@ -175,7 +182,22 @@ export function createDeliveryHook(
 					const delivery = {
 						scope,
 						input: frame.input,
-						...readPage(page, route, includeNotes),
+						...(await readPage(page, route, async () => {
+							if (!includeNotes) return false;
+							// Context supplies its own paths. The archive may describe a different branch.
+							const conversation = await harness.conversation(
+								api.conversationId,
+								context,
+							);
+							const agent = await conversation?.agent(context);
+							const selected = agent?.callable.find(
+								(tool) => tool.name === "notes",
+							);
+							return (
+								!!selected &&
+								!("branchNotes" in selected && selected.branchNotes === true)
+							);
+						})),
 					};
 					const committed = await harness.commit(async (tx) => {
 						if ((await liveInput(tx, api)) !== delivery.input) return false;

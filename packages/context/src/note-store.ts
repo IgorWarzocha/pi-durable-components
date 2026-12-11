@@ -19,7 +19,7 @@ import {
 	admittedExecutionCall,
 	admittedToolRound,
 } from "../../execution/src/tool-origin.ts";
-import { isNoteWrite } from "./query-input.ts";
+import { isNoteSave } from "./query-input.ts";
 import { latestUserEntry, WindowState } from "./window-state.ts";
 
 export type NoteMetadata = {
@@ -30,6 +30,7 @@ export type NoteMetadata = {
 	updatedAt: number;
 };
 type NoteFreshness = {
+	path?: string;
 	windowId: string;
 	userEntry: EntryId | null;
 	assistantEntry?: EntryId;
@@ -257,7 +258,7 @@ export async function notesAreFresh(
 								.find((item) => item.id === input.callId)
 						: undefined;
 			}
-			if (call?.name === "notes" && isNoteWrite(call.arguments)) return false;
+			if (call?.name === "notes" && isNoteSave(call.arguments)) return false;
 		}
 		cursor = page.next;
 	} while (cursor !== undefined);
@@ -329,7 +330,7 @@ export async function notesPrecedeRequest(
 							(call) =>
 								completed.has(call.id) &&
 								(call.name !== "notes" ||
-									!isNoteWrite(call.arguments) ||
+									!isNoteSave(call.arguments) ||
 									completed.get(call.id) === true),
 						)
 					);
@@ -354,6 +355,14 @@ export async function beginNoteWrite(
 	(await tx.doc(NotesState, id)).lastAttempt = taskId;
 }
 
+export function appendNoteText(previous: string, chunk: string) {
+	const separator =
+		previous && chunk && !previous.endsWith("\n") && !chunk.startsWith("\n")
+			? "\n"
+			: "";
+	return previous + separator + chunk;
+}
+
 /** Receipt, body, catalog and freshness commit together under the original task identity. */
 export async function mutateNote(
 	tx: Tx,
@@ -375,17 +384,10 @@ export async function mutateNote(
 	const index = catalog.files.findIndex((file) => file.path === input.path);
 	const previous = catalog.files[index];
 	const file = await tx.doc(NoteFile, input.conversationId, input.path, null);
-	const separator =
-		file.text &&
-		input.text &&
-		!file.text.endsWith("\n") &&
-		!input.text.startsWith("\n")
-			? "\n"
-			: "";
-	const text = input.append ? file.text + separator + input.text : input.text;
+	const text = input.append
+		? appendNoteText(file.text, input.text)
+		: input.text;
 	const bytes = Buffer.byteLength(text, "utf8");
-	if (bytes > 1_000_000)
-		throw new Error("Note file exceeds the 1,000,000-byte limit");
 	const totalBytes = catalog.totalBytes - (previous?.bytes ?? 0) + bytes;
 	const updatedAt = input.now();
 	const metadata = {
@@ -409,6 +411,7 @@ export async function mutateNote(
 		input.taskId,
 	);
 	const freshness: NoteFreshness = {
+		path: input.path,
 		windowId,
 		userEntry,
 		...(assistantEntry === undefined ? {} : { assistantEntry }),
@@ -441,7 +444,8 @@ export async function deleteNote(
 		body.text = "";
 		state.files = state.files.filter((file) => file.path !== path);
 		state.totalBytes -= present.bytes;
-		delete state.lastWrite;
+		if (!state.lastWrite?.path || state.lastWrite.path === path)
+			delete state.lastWrite;
 	}
 	receipt.deleted = present !== undefined;
 	return receipt.deleted;

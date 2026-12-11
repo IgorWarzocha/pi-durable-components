@@ -5,7 +5,8 @@ import { BOARD_ACTIONS, NOTES_ACTIONS } from "../../../internal/comms-tools.ts";
 export interface CommsRoute {
 	readonly url: string;
 	readonly token?: string;
-	readonly boardId: string;
+	/** Omit to grant the server's configured default board. */
+	readonly boardId?: string;
 	/** Stable across reopen, unique on this server, never supplied by the model. */
 	readonly sessionId: string;
 	readonly readableBoards?: readonly string[];
@@ -56,8 +57,9 @@ export async function resolveRoute(
 		endpoint.password ||
 		endpoint.search ||
 		endpoint.hash ||
-		typeof route.boardId !== "string" ||
-		!boardIdPattern.test(route.boardId) ||
+		(route.boardId !== undefined &&
+			(typeof route.boardId !== "string" ||
+				!boardIdPattern.test(route.boardId))) ||
 		route.readableBoards.some(
 			(id) => typeof id !== "string" || !boardIdPattern.test(id),
 		) ||
@@ -79,17 +81,17 @@ export const notesMutations: ReadonlySet<string> = new Set(
 	NOTES_ACTIONS.slice(3),
 );
 
-export function checkRequest(
+export function checkRequest<T extends string>(
 	request: Record<string, unknown>,
-	actions: readonly string[],
+	actions: readonly T[],
 ) {
 	for (const key of ["session", "session_ref", "author_id"]) {
 		if (Object.hasOwn(request, key))
 			throw new Error("Comms session identity comes from the host");
 	}
-	const action = request["action"];
 	if (Object.keys(request).length === 0) return undefined;
-	if (typeof action !== "string" || !actions.includes(action))
+	const action = actions.find((candidate) => candidate === request["action"]);
+	if (action === undefined)
 		throw new Error("Invalid Comms action. Call with {} for help");
 	return action;
 }

@@ -240,7 +240,7 @@ export function newContextParameters(
 							Type.Boolean({
 								default: true,
 								description:
-									"False: task complete; finish reply, then wait in fresh context. True: continue immediately",
+									"False: entire user request complete; finish reply, then wait in fresh context. True (default): continue immediately",
 							}),
 						),
 					}

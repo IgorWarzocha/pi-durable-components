@@ -1,11 +1,17 @@
-import { defineTool, type JsonObject } from "@earendil-works/pi-durable";
+import {
+	defineTool,
+	type JsonObject,
+	type ToolExecutionApi,
+} from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { boardToolValue } from "../../../internal/comms-board-result.ts";
 import {
 	BOARD_ACTIONS,
 	BOARD_DESCRIPTION,
 	helpBackedParameters,
 	NOTES_ACTIONS,
 	NOTES_DESCRIPTION,
+	type NotesArchive,
 } from "../../../internal/comms-tools.ts";
 import { postComms, sessionDelivery } from "./client.ts";
 import {
@@ -46,19 +52,21 @@ export function createCommsTools(
 			if (!route)
 				throw new Error("No Agent Comms Board grant for this conversation");
 			const writing = action !== undefined && boardMutations.has(action);
-			const target = request["board"] ?? route.boardId;
+			const target = Object.hasOwn(request, "board")
+				? request["board"]
+				: route.boardId;
 			if (Object.hasOwn(request, "board") && writing)
 				throw new Error("board selects a read target only");
 			if (
-				typeof target !== "string" ||
-				(target !== route.boardId && !route.readableBoards.includes(target))
+				target !== route.boardId &&
+				(typeof target !== "string" || !route.readableBoards.includes(target))
 			)
 				throw new Error(
 					"This conversation is not granted access to that board",
 				);
 			delete request["board"];
 			const sessionRef = `/${route.sessionId}`;
-			if (target === route.boardId) {
+			if (writing) {
 				const delivery = await sessionDelivery(
 					options.fetch,
 					route,
@@ -74,7 +82,7 @@ export function createCommsTools(
 				"/api/call",
 				{
 					board_id: target,
-					...(target === route.boardId ? { session_ref: sessionRef } : {}),
+					...(writing ? { session_ref: sessionRef } : {}),
 					invocation_id: `durable:${api.taskId}`,
 					request,
 				},
@@ -94,11 +102,15 @@ export function createCommsTools(
 						!Array.isArray(row) &&
 						typeof row["board_id"] === "string" &&
 						(row["board_id"] === route.boardId ||
+							(route.boardId === undefined &&
+								target === undefined &&
+								row["current"] === true) ||
 							route.readableBoards.includes(row["board_id"])),
 				);
-				return result({ ...value, results, n_returned: results.length });
+				value["results"] = results;
+				value["n_returned"] = results.length;
 			}
-			return result(value);
+			return result(boardToolValue(value, action));
 		},
 	});
 	const notes = defineTool({
@@ -109,34 +121,55 @@ export function createCommsTools(
 		outputLimits,
 		replay: "unsafe",
 		executionMode: "sequential",
-		async execute(request, api, context) {
+		async execute(
+			request,
+			api: ToolExecutionApi & {
+				useNotesBranch?: (archive: NotesArchive) => Promise<JsonObject>;
+			},
+			context,
+		) {
 			const action = checkRequest(request, NOTES_ACTIONS);
 			const route = await resolveRoute(options, api.conversationId, context);
 			if (!route?.notes)
 				throw new Error("No Agent Comms Notes grant for this conversation");
-			return result(
-				await postComms(
+			const agent = `/${route.sessionId}`;
+			const call: NotesArchive["call"] = (payload) => {
+				const sent = checkRequest(payload, NOTES_ACTIONS);
+				return postComms(
 					options.fetch,
 					route,
 					"/api/notes/call",
-					{
-						session_ref: `/${route.sessionId}`,
-						request,
-					},
+					{ session_ref: agent, request: payload },
 					context.abortSignal,
-					action !== undefined && notesMutations.has(action)
-						? "Notes"
-						: undefined,
-				),
+					sent !== undefined && notesMutations.has(sent) ? "Notes" : undefined,
+				);
+			};
+			return result(
+				api.useNotesBranch && action !== undefined
+					? await api.useNotesBranch({ agent, call })
+					: await call(request),
 			);
 		},
 	});
 	return [
 		...(surfaces.board
-			? [{ ...board, executionHints: { discovery: "help" as const } }]
+			? [
+					{
+						...board,
+						executionHints: { discovery: "empty" as const, deferLoading: true },
+					},
+				]
 			: []),
 		...(surfaces.notes
-			? [{ ...notes, executionHints: { discovery: "help" as const } }]
+			? [
+					{
+						...notes,
+						executionHints: {
+							discovery: "empty" as const,
+							deferLoading: false,
+						},
+					},
+				]
 			: []),
 	];
 }

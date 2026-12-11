@@ -6,13 +6,13 @@ import {
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { boardToolValue } from "../../../internal/comms-board-result.ts";
 import { BOARD_DESCRIPTION } from "../../../internal/comms-tools.ts";
 import { markBoardSeen } from "./awareness.ts";
 import { BoardParameters, boardHelp, parseBoardRequest } from "./contract.ts";
 import { BoardFamilies } from "./family-policy.ts";
 import { boardScope } from "./membership.ts";
 import { queueBoardNotices } from "./notices.ts";
-import { boardToolValue, serializeBoardResult } from "./response.ts";
 import { executeBoard } from "./store.ts";
 import { ThreadStates } from "./store-model.ts";
 import { createSummaryTask, scheduleSummary } from "./summarizer.ts";
@@ -123,11 +123,14 @@ export function createBoardTool(
 				await requireBinding().harness.abortTask(cancel, context);
 			const visible = boardToolValue(value, args.action);
 			return {
-				output: [{ type: "text", text: serializeBoardResult(visible) }],
+				output: [{ type: "text", text: JSON.stringify(visible) }],
 				structuredOutput: visible,
 				details: value,
 			};
 		},
 	});
-	return { ...tool, executionHints: { discovery: "help" as const } };
+	return {
+		...tool,
+		executionHints: { discovery: "empty" as const, deferLoading: true },
+	};
 }

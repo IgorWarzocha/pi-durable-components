@@ -45,7 +45,7 @@ export const AgentsParameters = Type.Object(
 		),
 		target: Type.Optional(Type.String()),
 	},
-	{ additionalProperties: true },
+	{ additionalProperties: true, description: "{} lists action fields" },
 );
 const AgentsRequest = Type.Union([
 	Type.Object(
@@ -132,6 +132,7 @@ export const response = (details: JsonObject, isError = false) => ({
 
 export function help(options: AgentsOptions) {
 	return response({
+		call: 'Pass { action: "<name>", ...args } (or {} for actions and args)',
 		actions: {
 			list: "offset?",
 			find: "query? status? offset?",
@@ -164,6 +165,8 @@ export function help(options: AgentsOptions) {
 			]),
 		),
 		rules: {
+			reuse:
+				"Keep each agent until verified. Send corrections to the same agent. For the next phase, ask it to switch roles via new_context({role}) when available to keep its notes and history. Use new agents for unrelated tasks and independent reviews",
 			target:
 				"Use the conversation ID from spawn/find, or an exact unique name",
 			share_context:

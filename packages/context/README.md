@@ -51,13 +51,13 @@ With Code or Notebook, also call `code.bind(harness)` or `notebook.bind(harness)
 
 Set `idleRolloverMinutes` to `0`, `25`, `55`, `115`, `355` or `715` to choose the idle interval. Legacy `5` and `15` minute intervals are also supported. An explicit interval overrides `automaticIdleRollover`, including `0` to disable it. The boolean API still uses 25 minutes when enabled.
 
-For models with a context larger than 272,000 tokens, `taskBoundaryReminderTokens` enables a once-per-window suggestion at a token budget. It defaults to `0`, disabled. Source presets are `250_000`, `300_000`, `400_000` and `450_000`; any non-negative safe integer is accepted. The suggestion does not force a rollover or replace the 85% and 90% reminders. Invalid configuration throws when creating the component.
+For models with a context larger than 272,000 tokens, `taskBoundaryReminderTokens` enables a once-per-window suggestion at a token budget. It defaults to `0`, disabled. Use `250_000`, `500_000`, `750_000` or any non-negative safe integer. The suggestion does not force a rollover or replace the 85% and 90% reminders. Invalid configuration throws when creating the component.
 
 ```ts
 const management = createContextManagement({
   models,
   idleRolloverMinutes: 55,
-  taskBoundaryReminderTokens: 300_000,
+  taskBoundaryReminderTokens: 500_000,
 });
 ```
 
