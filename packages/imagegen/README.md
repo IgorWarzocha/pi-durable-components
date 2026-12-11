@@ -19,7 +19,9 @@ registry.install(createImageGenerationExtension({
 
 Configure `Harness.open({ models, registry, env })` with your conversation environment. `createImageGenerationTool` also registers in an ordinary custom extension. Code and Notebook discover the registration without adapters.
 
-Without selectors, the tool generates a new image. Local edits validate PNG, JPEG, GIF or WebP bytes. Recent edits select up to five images from the active model context after edits and compaction. Durable 1.8.0's tool handle does not expose a context reader, so the explicit `conversation` capability is required for that selector. Missing context access fails visibly.
+Call `imagegen({})` to see the active route's arguments without sending an image request. In Code and Notebook, call `tools.imagegen({})`.
+
+A prompt without selectors generates a new image. Local edits validate PNG, JPEG, GIF or WebP bytes. Recent edits select up to five images from the active model context after edits and compaction. The explicit `conversation` capability is required for that selector. Missing context access fails visibly.
 
 Generated images and a per-format latest alias are saved through ExecutionEnv under the nearest workspace `.git` root in `.pi/openai-codex-images`. Results include paths, image attachments, response metadata and reported usage when present. Billing costs are not invented. Text-only conversation models receive paths without image attachments.
 

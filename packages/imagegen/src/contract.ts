@@ -43,7 +43,7 @@ export const IMAGE_GENERATION_PARAMETERS = Type.Object(
 	{ additionalProperties: false, description: SELECTOR_GUIDANCE },
 );
 
-export const openAIParameters = Type.Object(
+const openAIParameters = Type.Object(
 	{
 		...IMAGE_GENERATION_PARAMETERS.properties,
 		output_format: Type.Optional(
@@ -72,6 +72,38 @@ export const openAIParameters = Type.Object(
 	},
 	{ additionalProperties: false, description: SELECTOR_GUIDANCE },
 );
+
+export function imagegenContract(access: "openai" | "codex" = "codex") {
+	const operation =
+		access === "openai" ? openAIParameters : IMAGE_GENERATION_PARAMETERS;
+	const parameters = Type.Object(
+		{
+			...operation.properties,
+			prompt: Type.Optional(operation.properties.prompt),
+		},
+		{
+			description: SELECTOR_GUIDANCE,
+			additionalProperties: false,
+			if: { minProperties: 1 },
+			then: { required: ["prompt"] },
+		},
+	);
+	return { operation, parameters };
+}
+
+// Only {} is discovery. Schema coercion can otherwise drop null or turn false into a paid prompt.
+export function prepareImagegenArguments(input: unknown) {
+	if (input === undefined) return {};
+	if (input === null || typeof input !== "object" || Array.isArray(input))
+		throw new Error("Expected an imagegen request object");
+	if (
+		Object.keys(input).length &&
+		(!("prompt" in input) || typeof input.prompt !== "string")
+	)
+		throw new Error("imagegen requires a prompt. Call imagegen({}) for usage.");
+	return input;
+}
+
 export type OutputFormat = "png" | "jpeg" | "webp" | "gif" | "svg";
 export interface ImagegenApiSettings {
 	model: "gpt-image-2.6-flare" | "gpt-image-2.6-sunburst";

@@ -4,12 +4,12 @@ import { waitForTurn } from "../cdp/serial.ts";
 import { BrowserCdpSession } from "../cdp/session.ts";
 import type { BrowserArtifactStore } from "./artifact-store.ts";
 import { BrowserArtifacts } from "./artifacts.ts";
-import { browserHelp } from "./help.ts";
 import type { BrowserOperation } from "./operation.ts";
 import { BrowserOperationExecutor } from "./operation-executor.ts";
 import { executeRemoteBrowser } from "./remote.ts";
 import type { BrowserRequest } from "./request.ts";
 import { BrowserRoutes } from "./routes.ts";
+import { browserUsage } from "./usage.ts";
 
 export interface BrowserExecutionOptions {
 	ownerId?: string | undefined;
@@ -82,13 +82,13 @@ export class BrowserRuntime {
 				: this.lifetime.signal,
 		};
 		options.signal?.throwIfAborted();
+		if ("discovery" in request) return browserUsage(this.hosts);
 		await waitForTurn(this.pruneLocalSessions(), options.signal);
 		const artifacts = new BrowserArtifacts(
 			options.artifacts ?? this.config.artifacts,
 		);
 		await artifacts.prune();
 		options.signal?.throwIfAborted();
-		if ("help" in request) return browserHelp(this.hosts);
 		const ownerId = options.ownerId ?? this.defaultOwnerId;
 		if (request.host) {
 			const route = this.routes.resolve(request.host);

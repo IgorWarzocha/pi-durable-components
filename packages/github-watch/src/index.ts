@@ -164,7 +164,7 @@ export function createGitHubWatch(
 	});
 	const tool = {
 		...registration,
-		executionHints: { discovery: "help" as const },
+		executionHints: { discovery: "empty" as const },
 	};
 	const extension = defineExtension({
 		name: "howaboua.github-watch",

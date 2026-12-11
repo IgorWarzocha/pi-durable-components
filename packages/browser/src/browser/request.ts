@@ -2,7 +2,7 @@ import { BROWSER_ACTIONS, type BrowserOperation } from "./operation.ts";
 import { isRecordValue, parseActionRequest } from "./parse-operation.ts";
 
 export type BrowserRequest =
-	| { help: true }
+	| { discovery: true }
 	| { operations: BrowserOperation[]; host?: string | undefined };
 
 const BATCH_FIELDS = new Set(["host", "response_length", ...BROWSER_ACTIONS]);
@@ -16,7 +16,7 @@ function requestHost(value: unknown): string | undefined {
 }
 
 export function parseBrowserRequest(input: unknown): BrowserRequest {
-	if (input === undefined) return { help: true };
+	if (input === undefined) return { discovery: true };
 	let value = input;
 	if (typeof input === "string") {
 		const text = input.trim();
@@ -33,7 +33,7 @@ export function parseBrowserRequest(input: unknown): BrowserRequest {
 	if (!isRecordValue(value)) {
 		throw new Error("input must be a JSON object");
 	}
-	if (Object.keys(value).length === 0) return { help: true };
+	if (Object.keys(value).length === 0) return { discovery: true };
 	if (Object.hasOwn(value, "action")) {
 		const host = requestHost(value["host"]);
 		const { host: _host, ...actionValue } = value;

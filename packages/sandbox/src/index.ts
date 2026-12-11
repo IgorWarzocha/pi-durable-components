@@ -102,7 +102,7 @@ export function createSandbox(options: SandboxOptions) {
 	});
 	const tool = {
 		...registration,
-		executionHints: { discovery: "help" as const },
+		executionHints: { discovery: "empty" as const },
 	};
 	return {
 		extension: defineExtension({ name: "howaboua.sandbox", tools: [tool] }),

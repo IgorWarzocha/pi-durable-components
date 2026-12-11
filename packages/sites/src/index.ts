@@ -46,7 +46,9 @@ function clientForCall(options: SitesClientAccess, context: Context) {
 export const SITES_PARAMETERS = Type.Object(
 	{
 		resource: Type.Optional(Type.String()),
-		action: Type.Optional(Type.String()),
+		action: Type.Optional(
+			Type.String({ description: "Empty call lists actions" }),
+		),
 		params: Type.Optional(
 			Type.Object({}, { additionalProperties: Type.Unknown() }),
 		),
@@ -56,7 +58,9 @@ export const SITES_PARAMETERS = Type.Object(
 
 export const SITES_DOCUMENTATION_PARAMETERS = Type.Object(
 	{
-		topic: Type.Optional(Type.String()),
+		topic: Type.Optional(
+			Type.String({ description: "Empty call lists topics" }),
+		),
 	},
 	{ additionalProperties: false },
 );
@@ -111,7 +115,7 @@ async function result(run: () => Promise<unknown>) {
 export function createSitesTool(options: SitesOptions) {
 	const tool = defineTool({
 		name: "sites",
-		description: "Manage ChatGPT Sites. Empty call lists actions.",
+		description: "Manage ChatGPT Sites",
 		parameters: SITES_PARAMETERS,
 		replay: "unsafe",
 		outputLimits: { maxBytes: 32_000, maxLines: Number.MAX_SAFE_INTEGER },
@@ -136,15 +140,14 @@ export function createSitesTool(options: SitesOptions) {
 	});
 	return {
 		...tool,
-		executionHints: { discovery: "help" as const, deferLoading: true },
+		executionHints: { discovery: "empty" as const, deferLoading: true },
 	};
 }
 
 export function createSitesDocumentationTool(options: SitesClientAccess) {
 	const tool = defineTool({
 		name: "sites_documentation",
-		description:
-			"Sites guides and live resource.action parameters. Empty call lists topics.",
+		description: "Sites guides and live resource.action parameters",
 		parameters: SITES_DOCUMENTATION_PARAMETERS,
 		replay: "safe",
 		outputLimits: { maxBytes: 16_000, maxLines: Number.MAX_SAFE_INTEGER },
@@ -156,7 +159,7 @@ export function createSitesDocumentationTool(options: SitesClientAccess) {
 	});
 	return {
 		...tool,
-		executionHints: { discovery: "help" as const, deferLoading: true },
+		executionHints: { discovery: "empty" as const, deferLoading: true },
 	};
 }
 

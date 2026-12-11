@@ -196,7 +196,7 @@ export function createPet() {
 	return {
 		extension: defineExtension({
 			name: "howaboua.pet",
-			tools: [{ ...tool, executionHints: { discovery: "help" } }],
+			tools: [{ ...tool, executionHints: { discovery: "empty" } }],
 			hooks: [
 				hook(ToolTask, {
 					beforeTool(call, api) {

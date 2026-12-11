@@ -96,5 +96,5 @@ export function createPulsesTool(
 			return { output: [{ type: "text", text }] };
 		},
 	});
-	return { ...registration, executionHints: { discovery: "help" as const } };
+	return { ...registration, executionHints: { discovery: "empty" as const } };
 }

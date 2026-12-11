@@ -84,14 +84,16 @@ export function createBrowserTool(
 			maxLines: Number.MAX_SAFE_INTEGER,
 		},
 		async execute(input, api, context) {
-			const artifacts = api.env
-				? await environmentArtifactStore(
-						api.env,
-						options.environmentArtifactDirectory ?? ".pi/browser",
-						context,
-					)
-				: undefined;
-			const result = await runtime.execute(parseBrowserRequest(input.command), {
+			const request = parseBrowserRequest(input.command);
+			const artifacts =
+				api.env && !("discovery" in request)
+					? await environmentArtifactStore(
+							api.env,
+							options.environmentArtifactDirectory ?? ".pi/browser",
+							context,
+						)
+					: undefined;
+			const result = await runtime.execute(request, {
 				ownerId: String(api.conversationId),
 				signal: context.abortSignal,
 				artifacts,
@@ -128,7 +130,7 @@ export function createBrowserTool(
 	return {
 		...tool,
 		executionHints: {
-			discovery: "help" as const,
+			discovery: "empty" as const,
 			// Nested callers may use raw request objects; prepareArguments validates them.
 			inputSchema: { type: "object", additionalProperties: true },
 		},

@@ -1,4 +1,4 @@
-export function browserHelp(
+export function browserUsage(
 	hosts: readonly string[] = [],
 ): Record<string, unknown> {
 	const routed = hosts.length > 0;

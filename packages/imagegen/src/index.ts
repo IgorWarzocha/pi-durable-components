@@ -1,9 +1,9 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { jsonValue } from "../../../internal/codex/json.ts";
 import {
-	IMAGE_GENERATION_PARAMETERS,
 	IMAGE_GENERATION_TOOL_NAME,
-	openAIParameters,
+	imagegenContract,
+	prepareImagegenArguments,
 } from "./contract.ts";
 import {
 	executeCodexImageGeneration,
@@ -22,18 +22,29 @@ export { nativeGifPreview } from "./gif-preview.ts";
 export type { ImagegenOutput } from "./output.ts";
 
 export function createImageGenerationTool(options: ImageGenerationToolOptions) {
-	return defineTool({
+	const { operation, parameters } = imagegenContract(options.access);
+	const usage =
+		"tools.imagegen(args) // string→text(result); image→generatedImage(result); MUST NOT print/serialize base64";
+	const tool = defineTool({
 		name: IMAGE_GENERATION_TOOL_NAME,
 		description: "Generate or edit images",
-		parameters:
-			options.access === "openai"
-				? openAIParameters
-				: IMAGE_GENERATION_PARAMETERS,
+		parameters,
+		prepareArguments: prepareImagegenArguments,
 		replay: "unsafe",
 		executionMode: "sequential",
 		async execute(args, api, context) {
+			if (args.prompt === undefined) {
+				return {
+					output: [
+						{
+							type: "text",
+							text: `Usage: ${usage}\nSchema: ${JSON.stringify(operation)}`,
+						},
+					],
+				};
+			}
 			const result = await executeCodexImageGeneration(
-				args,
+				{ ...args, prompt: args.prompt },
 				api,
 				context,
 				options,
@@ -57,6 +68,7 @@ export function createImageGenerationTool(options: ImageGenerationToolOptions) {
 			};
 		},
 	});
+	return { ...tool, executionHints: { discovery: "empty" as const, usage } };
 }
 
 export function createImageGenerationExtension(

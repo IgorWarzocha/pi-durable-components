@@ -35,7 +35,7 @@ export type AskPresentation = {
 	): boolean | Promise<boolean>;
 };
 
-const help = [
+const usage = [
 	'ask({prompts:[{title,body?,multiple?,choices?:[{label,description?}]}],delivery?:"wait"|"steer",handoff?:boolean})',
 	"wait default; steer only while reversible work can continue. Handoff requires wait; state action+completion signal",
 	"Each review finding MUST go directly into a prompt with disposition choices",
@@ -61,13 +61,13 @@ export function createAsk(presentation: AskPresentation) {
 	}
 	const registration = defineTool({
 		name: "ask",
-		description: "Request user input or action. Empty call shows usage.",
+		description: "Request user input or action",
 		parameters,
 		prepareArguments: prepareAskArguments,
 		replay: "unsafe",
 		executionMode: "sequential",
 		execute: async (args, api, context) => {
-			if (!Object.keys(args).length) return text(help);
+			if (!Object.keys(args).length) return text(usage);
 			const id = api.conversationId;
 			const request = normalizeRequest(`ask-${api.taskId}`, args);
 			const bound = host();
@@ -116,7 +116,7 @@ export function createAsk(presentation: AskPresentation) {
 	});
 	const tool = {
 		...registration,
-		executionHints: { discovery: "help" as const },
+		executionHints: { discovery: "empty" as const },
 	};
 
 	const api = {

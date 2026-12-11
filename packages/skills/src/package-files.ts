@@ -49,15 +49,17 @@ export async function referencePaths(
 	skill: CatalogSkill,
 	files: SkillFiles,
 ): Promise<Map<string, string>> {
-	const root = await files.join(skill.directory, "references");
 	const available = new Map<string, string>();
 	for (const path of await packageFiles(skill, files)) {
-		if (!isWithin(root, path) || !path.toLowerCase().endsWith(".md")) continue;
+		if (path === skill.path || !path.toLowerCase().endsWith(".md")) continue;
 		const info = files.unwrap(
 			await files.env.fileInfo(await files.canonical(path), files.context),
 		);
 		if (info.kind === "file")
-			available.set(relative(root, path).replace(/\.md$/i, ""), path);
+			available.set(
+				relative(skill.directory, path).replace(/\.md$/i, ""),
+				path,
+			);
 	}
 	return available;
 }

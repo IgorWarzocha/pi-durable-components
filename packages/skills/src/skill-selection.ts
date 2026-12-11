@@ -7,37 +7,34 @@ function withoutMarkdownSuffix(name: string): string {
 }
 
 function normalizedPath(name: string): string {
-	return name.replaceAll("\\", "/");
+	return name.replaceAll("\\", "/").replace(/^\.\//, "");
 }
 
-function stripPathPrefix(name: string, prefix: string): string {
-	return name.toLowerCase().startsWith(prefix.toLowerCase())
-		? name.slice(prefix.length)
-		: name;
-}
-
-function referenceCandidates(name: string, skill: CatalogSkill): string[] {
+function referenceCandidates(
+	name: string,
+	skillName: string,
+	qualified: boolean,
+): string[] {
 	const normalized = normalizedPath(name);
-	const packageRelative = stripPathPrefix(
-		stripPathPrefix(normalized, "./references/"),
-		"references/",
-	);
-	const skillRelative = stripPathPrefix(
-		packageRelative,
-		`${skill.name}/references/`,
-	);
-	return [
-		...new Set([
-			name,
-			withoutMarkdownSuffix(name),
-			normalized,
-			withoutMarkdownSuffix(normalized),
-			packageRelative,
-			withoutMarkdownSuffix(packageRelative),
-			skillRelative,
-			withoutMarkdownSuffix(skillRelative),
-		]),
-	];
+	const hasPrefix =
+		!qualified &&
+		normalized.toLowerCase().startsWith(`${skillName.toLowerCase()}/`);
+	const relative = hasPrefix
+		? normalized.slice(skillName.length + 1)
+		: normalized;
+	const exact = withoutMarkdownSuffix(relative);
+	if (/^references\//i.test(exact))
+		return [exact, exact.replace(/^references\//i, "references/")];
+	// A skill-qualified path selects the root file. Shorthand favours references/.
+	const candidates = qualified || hasPrefix ? [exact] : [];
+	for (const candidate of new Set([
+		normalized,
+		withoutMarkdownSuffix(normalized),
+		relative,
+		exact,
+	]))
+		candidates.push(`references/${candidate}`, candidate);
+	return candidates;
 }
 
 function findSkillByName(
@@ -58,7 +55,7 @@ async function isOwnSkillDocument(
 	const normalized = normalizedPath(name).toLowerCase();
 	return (
 		normalized === "skill.md" ||
-		normalized === `${skill.name}/skill.md` ||
+		normalized === `${skill.name.toLowerCase()}/skill.md` ||
 		(isAbsolute(name) && (await files.absolute(name)) === skill.path)
 	);
 }
@@ -72,6 +69,7 @@ interface ReferenceSelection {
 	kind: "reference";
 	skill: CatalogSkill;
 	reference: string;
+	qualified: string;
 	path: string;
 }
 
@@ -83,23 +81,32 @@ async function findReference(
 	name: string,
 	catalog: ReferenceCatalog,
 	files: SkillFiles,
+	qualifiedPath = false,
 ): Promise<ReferenceSelection | undefined> {
 	let available = catalog.get(skill);
 	if (!available) {
 		available = await referencePaths(skill, files);
 		catalog.set(skill, available);
 	}
-	const absolute = isAbsolute(name) ? await files.absolute(name) : undefined;
-	const reference =
-		(absolute
-			? [...available].find(([, path]) => path === absolute)?.[0]
-			: undefined) ??
-		referenceCandidates(name, skill).find((candidate) =>
-			available.has(candidate),
+	let qualified: string | undefined;
+	if (isAbsolute(name)) {
+		const absolute = await files.absolute(name);
+		qualified = [...available].find(([, path]) => path === absolute)?.[0];
+	} else {
+		qualified = referenceCandidates(name, skill.name, qualifiedPath).find(
+			(candidate) => available.has(candidate),
 		);
-	const path = reference ? available.get(reference) : undefined;
-	return reference && path
-		? { kind: "reference", skill, reference, path }
+	}
+	if (!qualified) return undefined;
+	const path = available.get(qualified);
+	return path
+		? {
+				kind: "reference",
+				skill,
+				reference: qualified.replace(/^references\//, ""),
+				qualified,
+				path,
+			}
 		: undefined;
 }
 
@@ -116,18 +123,16 @@ async function resolveExplicitSelection(
 	files: SkillFiles,
 ): Promise<ReadSelection | undefined> {
 	const normalized = normalizedPath(name);
+	const lowered = normalized.toLowerCase();
 	for (const skill of skills) {
-		if (normalized.toLowerCase() === `${skill.name}/skill.md`) {
-			return { kind: "skill", skill };
-		}
-		const prefix = `${skill.name}/references/`;
-		if (normalized.toLowerCase().startsWith(prefix)) {
-			const requestedReference = normalized.slice(prefix.length);
-			return (
-				(await findReference(skill, requestedReference, catalog, files)) ??
-				unknownReferenceForSkill(requestedReference, skill)
-			);
-		}
+		const prefix = `${skill.name.toLowerCase()}/`;
+		if (!lowered.startsWith(prefix)) continue;
+		const requested = normalized.slice(prefix.length);
+		if (requested.toLowerCase() === "skill.md") return { kind: "skill", skill };
+		return (
+			(await findReference(skill, requested, catalog, files, true)) ??
+			unknownReferenceForSkill(requested.replace(/^references\//i, ""), skill)
+		);
 	}
 	if (!isAbsolute(name)) return undefined;
 	const requestedPath = await files.absolute(name);
@@ -161,12 +166,17 @@ async function resolveAdditionalSelection(
 	catalog: ReferenceCatalog,
 	files: SkillFiles,
 ): Promise<ReadSelection> {
-	const exactSkill = skills.find((skill) => skill.name === name);
+	const normalized = normalizedPath(name).toLowerCase();
+	const exactSkill = skills.find(
+		(skill) =>
+			skill.name === name ||
+			normalized === `${skill.name.toLowerCase()}/skill.md`,
+	);
 	if (exactSkill) return { kind: "skill", skill: exactSkill };
-	const explicit = await resolveExplicitSelection(skills, name, catalog, files);
-	if (explicit) return explicit;
 	const local = await findReference(selectedSkill, name, catalog, files);
 	if (local) return local;
+	const explicit = await resolveExplicitSelection(skills, name, catalog, files);
+	if (explicit) return explicit;
 	const references: ReferenceSelection[] = [];
 	for (const skill of skills) {
 		const reference = await findReference(skill, name, catalog, files);
@@ -176,10 +186,7 @@ async function resolveAdditionalSelection(
 	if (references.length > 1) {
 		throw new Error(
 			`Ambiguous reference "${name}". Use one of: ${references
-				.map(
-					(reference) =>
-						`${reference.skill.name}/references/${reference.reference}`,
-				)
+				.map((reference) => `${reference.skill.name}/${reference.qualified}`)
 				.join(", ")}`,
 		);
 	}

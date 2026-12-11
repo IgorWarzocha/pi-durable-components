@@ -87,8 +87,7 @@ export function createSkillsTool(options: SkillsOptions = {}) {
 		...tool,
 		executionHints: {
 			deferLoading: false,
-			discovery: "help" as const,
-			usage: "tools.skills() // discover skills and calling syntax",
+			discovery: "empty" as const,
 			inputSchema: {
 				anyOf: [
 					{ type: "string" },
@@ -111,7 +110,7 @@ export function skills(options: SkillsOptions = {}) {
 							[...input.agent.tools, ...input.agent.callable].some(
 								(registered) => registered.name === tool.name,
 							)
-								? "List once at session start. Read always-applicable and task-relevant skills before work."
+								? "Call skills with no arguments once at session start. You SHOULD read always-applicable and task-relevant skills before work."
 								: undefined,
 						),
 					],

@@ -42,7 +42,9 @@ Roots contain `<package>/SKILL.md` or `<category>/<package>/SKILL.md`. Follow th
 
 Read one skill to see its instructions and package paths. Read references by their names, relative reference paths, qualified paths such as `tooling/references/api.md`, or the absolute paths returned by the tool. Reference-only reads omit the main instructions. Additional skill names change the scope of following reference names. Ambiguous references return qualified retry paths.
 
-Package listings exclude dotfiles, dependency directories, broken links, and links escaping the canonical package directory. Top-level `assets` directories are listed one level deep. References must be Markdown files beneath `references`. Skill-package symlinks are supported, including packages outside a configured discovery root.
+Any listed Markdown file besides `SKILL.md` can be a reference. If `tooling/api.md` and `tooling/references/api.md` both exist, `read tooling api` selects the file under `references`. Use `read tooling/api.md` for the file beside `SKILL.md`.
+
+Package listings exclude dotfiles, dependency directories, broken links, and links escaping the canonical package directory. Top-level `assets` directories are listed one level deep. Skill-package symlinks are supported, including packages outside a configured discovery root.
 
 Output is limited to 48 KiB. An incomplete result includes an exact `--offset <byte>` continuation command. Offsets must land on UTF-8 boundaries. Continuations rediscover and reread files, so do not edit the library while paging.
 

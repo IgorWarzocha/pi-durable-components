@@ -24,9 +24,15 @@ export async function readSkillPackage(
 	files: SkillFiles,
 ): Promise<SkillReadOutput> {
 	const selections = await selectSkillPackage(skills, name, selectors, files);
-	const referencesOnly = selections.every(({ kind }) => kind === "reference");
+	const referencesOnly = selections.every(
+		(selection) => selection.kind === "reference",
+	);
 	const oneSkill =
 		new Set(selections.map(({ skill }) => skill.name)).size === 1;
+	const uniqueReferences =
+		referencesOnly &&
+		new Set(selections.map((selection) => selection.reference)).size ===
+			selections.length;
 	const result: SkillReadOutput = { output: "", reads: [] };
 	const sources: string[] = [];
 	for (const selection of selections) {
@@ -44,8 +50,10 @@ export async function readSkillPackage(
 				kind === "skill"
 					? skill.name
 					: referencesOnly && oneSkill
-						? selection.reference
-						: `${skill.name}/references/${selection.reference}`;
+						? uniqueReferences
+							? selection.reference
+							: selection.qualified
+						: `${skill.name}/${selection.qualified}`;
 			result.output += `--- ${label} ---\n`;
 		}
 		const start = Buffer.byteLength(result.output);
