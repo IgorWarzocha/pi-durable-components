@@ -35,6 +35,12 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       : 'Uses the host\'s OpenAI Codex login.';
   };
   form.elements.namedItem('model').addEventListener('change', updateProvider);
+  const updateRefresh = () => {
+    const refresh = form.elements.namedItem('refreshRealtimeAfterCompaction');
+    refresh.disabled = form.elements.namedItem('contextModel').value.trim() === 'off';
+    if (refresh.disabled) refresh.checked = false;
+  };
+  form.elements.namedItem('contextModel').addEventListener('input', updateRefresh);
   const display = (data) => {
     const modelLabel = (model) => model === 'realtime-2.1' ? 'GPT-Realtime-2.1 (API)'
       : model === 'realtime-2.1-mini' ? 'GPT-Realtime-2.1 Mini (API)' : model === 'api-live-1.1' ? 'GPT Live (API)' : 'Codex Live (OAuth)';
@@ -63,6 +69,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     form.elements.namedItem('taskDelegationModel').value = data.config.taskDelegationModel;
     fillSelect('taskDelegationReasoning', data.contextReasoningLevels.map((level) => ({value:level, label:level})), data.config.taskDelegationReasoning);
     for (const key of switches) form.elements.namedItem(key).checked = data.config[key];
+    updateRefresh();
     document.querySelector('#settings-scope').textContent = 'Save location: ' + data.scope;
     loaded = true;
   };

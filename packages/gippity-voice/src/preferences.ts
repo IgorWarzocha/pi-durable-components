@@ -59,7 +59,9 @@ export function validateGippityPreferences(value: unknown): GippityPreferences {
 			} else if (key === "contextModel") {
 				valid =
 					field === null ||
-					field === "current" ||
+					field === "off" ||
+					(typeof field === "string" &&
+						normalizeVoiceContextModel(field) !== undefined) ||
 					(typeof field === "object" &&
 						Object.keys(field).length === 2 &&
 						normalizeVoiceContextModel(field) !== undefined);
@@ -97,7 +99,11 @@ export function validateGippityPreferences(value: unknown): GippityPreferences {
 			if (!valid) throw new Error(`Invalid GipPity setting: ${section}.${key}`);
 		}
 	}
-	return structuredClone(root) as GippityPreferences;
+	const result = structuredClone(root) as GippityPreferences;
+	if (result.voice && Object.hasOwn(result.voice, "contextModel"))
+		result.voice.contextModel =
+			normalizeVoiceContextModel(result.voice.contextModel) ?? null;
+	return result;
 }
 
 export function mergeGippityPreferences(
@@ -114,6 +120,8 @@ export function mergeGippityPreferences(
 				Reflect.deleteProperty(section, key);
 		}
 	}
+	if (!result.voice.contextModel)
+		result.voice.refreshRealtimeAfterCompaction = false;
 	return result;
 }
 

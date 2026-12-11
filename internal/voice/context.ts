@@ -6,10 +6,10 @@ import type {
 	TaskRuntime,
 } from "@earendil-works/pi-durable";
 import type { VoiceUsageSink } from "@howaboua/pi-durable-components";
+import type { VoiceContextFields } from "./context-settings.ts";
 import { voiceModelReference } from "./model-reference.ts";
 import { voiceCompletionUsage } from "./usage.ts";
 
-type ContextReasoning = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 type ProjectContext = (
 	request: { conversationId: ConversationId; view: ContextView },
 	context: Context,
@@ -35,7 +35,7 @@ export function createContextPreparer(
 	let cached: { key: string; summary: string } | undefined;
 	return async (
 		runtime: VoiceRuntime,
-		config: { contextModel: string; contextReasoning: ContextReasoning },
+		config: VoiceContextFields,
 		context: Context,
 		signal = runtime.signal,
 	): Promise<string> => {
@@ -55,11 +55,9 @@ export function createContextPreparer(
 				data &&
 				typeof data === "object" &&
 				!Array.isArray(data) &&
-				([
-					"openai-responses-compaction-v2",
-					"openai-native-compact-v1",
-				].includes(String(data["strategy"])) ||
-					data["compactionEntryId"])
+				["openai-responses-compaction-v2", "openai-native-compact-v1"].includes(
+					String(data["strategy"]),
+				)
 			)
 				throw new Error(
 					"Voice context cannot read this native compaction checkpoint; select Context model off",

@@ -204,6 +204,11 @@ export class GeminiCallBinding {
 		else this.call?.mute(muted);
 	}
 
+	async refreshContext(signal?: AbortSignal) {
+		if (!this.starting && !this.stopping && !this.controls)
+			await this.call?.refreshContext(signal);
+	}
+
 	async send(text: string, id: string) {
 		if (this.controls) return this.controls.sendText(text);
 		if (!this.call || this.starting || this.stopping)

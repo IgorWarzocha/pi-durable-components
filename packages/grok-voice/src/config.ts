@@ -1,4 +1,8 @@
-import { voiceModelReference } from "../../../internal/voice/model-reference.ts";
+import {
+	contextField,
+	DEFAULT_CONTEXT_FIELDS,
+	type VoiceContextFields,
+} from "../../../internal/voice/context-settings.ts";
 
 // GrokBot ships these IDs; availability on a particular account is not guaranteed.
 export const VOICES = [
@@ -38,15 +42,8 @@ export const MODELS = [
 ] as const;
 // GrokBot's speed chooser; presets are suggestions, not client-enforced limits.
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
-export const CONTEXT_REASONING = [
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-] as const;
-export interface GrokRealtimeConfig {
+export { VOICE_CONTEXT_REASONING_LEVELS as CONTEXT_REASONING } from "../../../internal/voice/context-settings.ts";
+export interface GrokRealtimeConfig extends VoiceContextFields {
 	access: "oauth" | "api_key";
 	voice: string;
 	alternateVoice: string;
@@ -62,8 +59,6 @@ export interface GrokRealtimeConfig {
 	speaker: string;
 	voiceShortcut: string | "";
 	dictationShortcut: string | "";
-	contextModel: string;
-	contextReasoning: (typeof CONTEXT_REASONING)[number];
 }
 export const DEFAULT_CONFIG: GrokRealtimeConfig = {
 	access: "oauth",
@@ -81,8 +76,7 @@ export const DEFAULT_CONFIG: GrokRealtimeConfig = {
 	speaker: "",
 	voiceShortcut: "ctrl+alt+v",
 	dictationShortcut: "ctrl+alt+t",
-	contextModel: "current",
-	contextReasoning: "high",
+	...DEFAULT_CONTEXT_FIELDS,
 };
 
 /** Apply a partial settings patch without resetting omitted fields. */
@@ -94,6 +88,7 @@ export function normalizeConfig(
 		throw new Error("Invalid Grok realtime settings");
 	const result = { ...base };
 	for (const [key, supplied] of Object.entries(value)) {
+		if (contextField(result, key, supplied)) continue;
 		switch (key) {
 			case "webSearch":
 			case "autoResume":
@@ -114,31 +109,6 @@ export function normalizeConfig(
 				if (typeof supplied !== "string")
 					throw new Error(`${key} must be a shortcut or empty to disable`);
 				result[key] = normalizeShortcut(supplied);
-				break;
-			case "contextModel": {
-				if (typeof supplied !== "string")
-					throw new Error(
-						"Context model must be current, off, or provider/modelId",
-					);
-				const model = supplied.trim();
-				if (
-					model !== "current" &&
-					model !== "off" &&
-					!voiceModelReference(model)
-				)
-					throw new Error(
-						"Context model must be current, off, or provider/modelId",
-					);
-				result.contextModel = model;
-				break;
-			}
-			case "contextReasoning":
-				if (!CONTEXT_REASONING.some((level) => level === supplied))
-					throw new Error(
-						"Context reasoning must be off, minimal, low, medium, high, or xhigh",
-					);
-				result.contextReasoning =
-					supplied as GrokRealtimeConfig["contextReasoning"];
 				break;
 			case "access":
 				if (supplied !== "oauth" && supplied !== "api_key")
@@ -198,6 +168,8 @@ export function normalizeConfig(
 	}
 	if (result.voiceShortcut && result.voiceShortcut === result.dictationShortcut)
 		throw new Error("Voice and dictation shortcuts must differ");
+	if (result.contextModel === "off")
+		result.refreshRealtimeAfterCompaction = false;
 	return result;
 }
 

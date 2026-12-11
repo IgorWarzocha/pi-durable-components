@@ -1,14 +1,42 @@
-import { voiceModelReference } from "../../../internal/voice/model-reference.ts";
+import {
+	contextField,
+	DEFAULT_CONTEXT_FIELDS,
+	type VoiceContextFields,
+} from "../../../internal/voice/context-settings.ts";
 
 export const GEMINI_LIVE_MODEL = "gemini-4-live";
 export const GEMINI_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live";
 export const GEMINI_VOICES = [
-	"Aoede",
-	"Charon",
-	"Fenrir",
-	"Kore",
-	"Puck",
 	"Zephyr",
+	"Puck",
+	"Charon",
+	"Kore",
+	"Fenrir",
+	"Aoede",
+	"Leda",
+	"Orus",
+	"Callirrhoe",
+	"Autonoe",
+	"Enceladus",
+	"Iapetus",
+	"Umbriel",
+	"Algieba",
+	"Despina",
+	"Erinome",
+	"Algenib",
+	"Rasalgethi",
+	"Laomedeia",
+	"Achernar",
+	"Alnilam",
+	"Schedar",
+	"Gacrux",
+	"Pulcherrima",
+	"Achird",
+	"Zubenelgenubi",
+	"Vindemiatrix",
+	"Sadachbia",
+	"Sadaltager",
+	"Sulafat",
 ] as const;
 
 export const GEMINI_TURN_CHOICES = {
@@ -32,15 +60,14 @@ export const GEMINI_TURN_CHOICES = {
 type TurnChoices = typeof GEMINI_TURN_CHOICES;
 export type GeminiVoiceSettings = {
 	[Key in keyof TurnChoices]: TurnChoices[Key][number];
-} & {
-	voice: string;
-	contextModel: string;
-	languageCode: string;
-	prefixPaddingMs: number | null;
-	silenceDurationMs: number | null;
-	microphone: string;
-	speaker: string;
-};
+} & VoiceContextFields & {
+		voice: string;
+		languageCode: string;
+		prefixPaddingMs: number | null;
+		silenceDurationMs: number | null;
+		microphone: string;
+		speaker: string;
+	};
 
 function choice<Key extends keyof TurnChoices>(
 	key: Key,
@@ -56,7 +83,7 @@ export function geminiSettings(
 	input: unknown,
 	base: GeminiVoiceSettings = {
 		voice: "",
-		contextModel: "current",
+		...DEFAULT_CONTEXT_FIELDS,
 		languageCode: "",
 		thinkingLevel: "",
 		activityDetection: "automatic",
@@ -74,6 +101,7 @@ export function geminiSettings(
 		throw new Error("Invalid Gemini Live settings");
 	const result = { ...base };
 	for (const [key, value] of Object.entries(input)) {
+		if (contextField(result, key, value)) continue;
 		switch (key) {
 			case "voice": {
 				if (
@@ -85,18 +113,6 @@ export function geminiSettings(
 				result.voice = value.trim();
 				break;
 			}
-			case "contextModel":
-				if (
-					typeof value !== "string" ||
-					(value !== "current" &&
-						value !== "off" &&
-						!voiceModelReference(value))
-				)
-					throw new Error(
-						"Gemini context model must be current, off, or provider/modelId",
-					);
-				result.contextModel = value;
-				break;
 			case "languageCode": {
 				const code = typeof value === "string" ? value.trim() : undefined;
 				if (
@@ -153,5 +169,7 @@ export function geminiSettings(
 				throw new Error(`Unknown Gemini Live setting: ${key}`);
 		}
 	}
+	if (result.contextModel === "off")
+		result.refreshRealtimeAfterCompaction = false;
 	return result;
 }

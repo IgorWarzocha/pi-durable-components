@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { type RawData, WebSocket } from "ws";
 
-const MAX_SOCKET_AUDIO_BACKLOG = 24_000 * 2;
+const MAX_SOCKET_AUDIO_BACKLOG = 24_000 * 2 * 16;
 const AUDIO_REPORT_INTERVAL_MS = 5_000;
 
 export interface LanPlaybackDiagnostics {

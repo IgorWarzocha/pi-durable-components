@@ -17,8 +17,10 @@ export interface GippityAudioHost {
 }
 
 export interface GippitySettingsStore {
+	/** Refresh before each use when other providers share context settings. */
+	readonly shared?: boolean;
 	read(): Promise<unknown>;
-	write(config: GippityControlConfig): Promise<void>;
+	write(config: GippityControlConfig, contextAllowed?: boolean): Promise<void>;
 }
 
 export interface GippityAsset {

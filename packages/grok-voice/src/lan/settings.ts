@@ -1,10 +1,8 @@
-import { setting } from "../../../../internal/voice/browser-settings.ts";
 import {
-	CONTEXT_REASONING,
-	type GrokRealtimeConfig,
-	MODELS,
-	VOICES,
-} from "../config.ts";
+	browserContextFields,
+	setting,
+} from "../../../../internal/voice/browser-settings.ts";
+import { type GrokRealtimeConfig, MODELS, VOICES } from "../config.ts";
 
 export function grokBrowserFields(
 	config: GrokRealtimeConfig,
@@ -28,23 +26,6 @@ export function grokBrowserFields(
 		setting("reasoning", "Reasoning", config.reasoning, ["high", "none"]),
 		setting("webSearch", "Web search", config.webSearch),
 		setting("autoResume", "Resume after interruption", config.autoResume),
-		...(contextModels
-			? [
-					{
-						...setting(
-							"contextModel",
-							"Context summary model",
-							config.contextModel,
-						),
-						suggestions: ["current", "off", ...contextModels],
-					},
-					setting(
-						"contextReasoning",
-						"Context summary reasoning",
-						config.contextReasoning,
-						CONTEXT_REASONING,
-					),
-				]
-			: []),
+		...browserContextFields(config, contextModels),
 	];
 }

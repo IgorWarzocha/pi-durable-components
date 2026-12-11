@@ -6,6 +6,7 @@ function createComposer({ draft, send, status, client }) {
   const updateControls = () => {
     draft.disabled = sendBusy || client.draft.revision < 0;
     send.disabled = sendBusy || client.draft.revision < 0 || !draft.value.trim();
+    send.setAttribute("aria-busy", String(sendBusy));
   };
   const sendDraft = async () => {
     if (sendBusy || !draft.value.trim()) return;
@@ -40,7 +41,7 @@ function createComposer({ draft, send, status, client }) {
   client.on('error', (error) => { if (error.source === 'draft') setStatus(error.message); });
   draft.addEventListener('input', () => { setStatus(); client.setDraft(draft.value); updateControls(); });
   draft.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void sendDraft(); }
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendDraft(); }
   });
   send.addEventListener('click', () => void sendDraft());
   updateControls();

@@ -166,8 +166,8 @@ export const listenerSdk = (listenerPath: string) =>
         if (!response.ok) throw new Error(value.error || 'Voice settings are unavailable');
         return value;
       },
-      saveSettings(provider, patch) {
-        return client._post('/api/settings', {provider,patch});
+      saveSettings(provider, patch, context) {
+        return client._post('/api/settings', {provider,patch,context});
       },
       async start(mode = 'conversation') {
         assertOpen();
@@ -175,7 +175,7 @@ export const listenerSdk = (listenerPath: string) =>
         if (busy || finishing || active) throw new Error('Browser microphone is already active');
         detail = '';
         const ticket = ++generation;
-        const context = new AudioContext({latencyHint:'interactive'});
+        const context = new AudioContext({latencyHint:'balanced'});
         const arrivalKey='durable.voice'+listenerPath;
         const arrival=mode==='conversation' && sessionStorage.getItem(arrivalKey);
         const current = {context,mode,muted:false,pending:[],ready:false,arriving:Boolean(arrival),ticket:arrival};

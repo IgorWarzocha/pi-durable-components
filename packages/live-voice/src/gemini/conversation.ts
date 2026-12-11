@@ -145,7 +145,12 @@ export class GeminiConversation {
 				this.callContext.recordSubmission(request);
 				this.effects.append("gemini-live-delegation", { id, request });
 				// Pi owns its normal admission and approvals; this does not attest execution.
-				return { submitted: true };
+				return {
+					submitted: true,
+					status: "running",
+					instruction:
+						"The task is running asynchronously. Wait for the result update; do not retry, apologize, or claim failure while waiting.",
+				};
 			},
 			onDispatch: () => this.session?.invalidateCheckpoint(),
 			onCancel: (id) => this.takeCallerFloor(id),
@@ -218,32 +223,16 @@ export class GeminiConversation {
 
 	outcome(text: string): void {
 		if (!this.ready || !text.trim()) return;
-		const fullReply = this.callContext.recordOutcome(text);
-		if (fullReply)
-			this.background("Pi's completed reply, for context only:\n" + fullReply);
-		this.publishOutcome();
-		if (!this.hangup.active) this.hostUpdates.outcome();
+		this.hostUpdates.outcome(text);
 	}
 
 	takeCallerFloor(id?: string): void {
 		if (!this.hangup.cancel(id)) return;
 		this.hostUpdates.callerInterrupted();
-		this.publishOutcome();
 	}
 
 	get ending(): boolean {
 		return this.hangup.active;
-	}
-
-	private publishOutcome(): void {
-		if (this.rotating || this.hangup.active) return;
-		const update = this.callContext.takeContextUpdate();
-		if (!update) return;
-		try {
-			this.session?.send(update);
-		} catch (error) {
-			this.effects.fail(error);
-		}
 	}
 
 	greet(text: string): void {
@@ -288,7 +277,6 @@ export class GeminiConversation {
 			);
 		}
 		this.rotating = false;
-		this.publishOutcome();
 		this.hostUpdates.settled();
 	}
 

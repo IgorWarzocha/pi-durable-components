@@ -15,6 +15,7 @@ import {
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
 import type { VoiceRuntime } from "../../../internal/voice/context.ts";
+import { completedVoiceReasoningSummary } from "../../../internal/voice/reasoning-summary.ts";
 import type { SwitchableAudio } from "../../../internal/voice/switchable-audio.ts";
 import type { createNestedToolTask } from "../../execution/src/nested.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
@@ -22,7 +23,6 @@ import type { AudioCallbacks, RealtimeAudio } from "./audio.ts";
 import type { GrokRealtimeConfig } from "./config.ts";
 import { resolveConnection } from "./credentials.ts";
 import type { GrokSocketFactory } from "./host.ts";
-import { completedVoiceReasoningSummary } from "./reasoning-summary.ts";
 import { GrokSession } from "./session.ts";
 import type { GrokToolWireDefinition } from "./tools.ts";
 
@@ -39,7 +39,7 @@ export interface VoiceCallOptions {
 	audio: RealtimeAudio;
 	config: GrokRealtimeConfig;
 	instructions: string;
-	prepareContext(): Promise<string>;
+	prepareContext(signal?: AbortSignal): Promise<string>;
 	append(kind: string, data: JsonValue): void;
 	status(status: string): void;
 	activity(working: boolean, text?: string): void;
@@ -57,6 +57,7 @@ export class VoiceCall {
 	private tools: GrokToolWireDefinition[] = [];
 	private watch: ConversationWatch | undefined;
 	private observation = Promise.resolve();
+	private refresh = Promise.resolve();
 	private conversation: Conversation | undefined;
 	private observedEntry: EntryId | undefined;
 	private generationKey = "";
@@ -353,6 +354,35 @@ export class VoiceCall {
 		this.options.activity(busy);
 	}
 
+	refreshContext(cancel?: AbortSignal): Promise<void> {
+		const { config } = this.options;
+		if (
+			this.closed ||
+			!config.refreshRealtimeAfterCompaction ||
+			config.contextModel === "off"
+		)
+			return Promise.resolve();
+		const signal = cancel
+			? AbortSignal.any([this.signal, cancel])
+			: this.signal;
+		const result = this.refresh.then(async () => {
+			if (this.closed) return;
+			signal.throwIfAborted();
+			const summary = await this.options.prepareContext(signal);
+			signal.throwIfAborted();
+			if (!this.closed && summary) {
+				this.reportContext(summary);
+				this.session.context(
+					"Updated continuity summary after compaction, background only:\n" +
+						summary,
+					false,
+				);
+			}
+		});
+		this.refresh = result.catch(() => {});
+		return result;
+	}
+
 	private async observe(view: ConversationView): Promise<void> {
 		if (this.closed || !this.conversation) return;
 		const live = (view.docs[LiveDoc.definition.kind] ?? {}) as LiveState;
@@ -387,14 +417,7 @@ export class VoiceCall {
 						if (message.role === "assistant") this.message(message);
 					if (CompactionEntry.is(entry)) {
 						try {
-							const summary = await this.options.prepareContext();
-							if (!this.closed && summary) {
-								this.reportContext(summary);
-								this.session.context(
-									`Updated continuity summary after compaction, background only:\n${summary}`,
-									false,
-								);
-							}
+							await this.refreshContext();
 						} catch (error) {
 							this.options.runtime.report(
 								new Error(
@@ -454,7 +477,11 @@ export class VoiceCall {
 			.join("\n");
 		const tail = text.slice(this.forwarded).trim();
 		this.forwarded = 0;
-		if (!text.trim() && message.stopReason === "toolUse") {
+		if (
+			this.options.config.forwardReasoningSummaries &&
+			!text.trim() &&
+			message.stopReason === "toolUse"
+		) {
 			const summary = completedVoiceReasoningSummary(message);
 			if (summary)
 				this.session.context(
@@ -538,7 +565,7 @@ export class VoiceCall {
 		let watchError: unknown;
 		try {
 			await this.watch?.stop();
-			await this.observation;
+			await Promise.all([this.observation, this.refresh]);
 		} catch (error) {
 			watchError = error;
 		}
@@ -570,7 +597,7 @@ export class VoiceCall {
 		this.playback++;
 		this.session.close();
 		await this.watch?.stop();
-		await this.observation;
+		await Promise.all([this.observation, this.refresh]);
 		await this.session.shutdown();
 		audio.clear();
 		audio.transfer(callbacks);

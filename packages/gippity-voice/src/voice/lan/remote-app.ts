@@ -22,12 +22,14 @@ export interface GippityRemoteAppMessage {
 
 /** One active application provider, matching the source's replacement semantics. */
 export class GippityRemoteApps {
+	private disposed = false;
 	private provider: GippityRemoteAppProvider | undefined;
 	private unsubscribe: (() => void) | undefined;
 	private readonly listeners = new Set<
 		(message: GippityRemoteAppMessage) => void
 	>();
 	register(provider: GippityRemoteAppProvider): () => void {
+		if (this.disposed) throw new Error("Remote app registry is closed");
 		if (
 			!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(provider.id) ||
 			!provider.root ||
@@ -66,15 +68,20 @@ export class GippityRemoteApps {
 			: undefined;
 	}
 	onMessage(listener: (message: GippityRemoteAppMessage) => void) {
+		if (this.disposed) throw new Error("Remote app registry is closed");
 		this.listeners.add(listener);
 		return () => {
 			this.listeners.delete(listener);
 		};
 	}
 	close() {
-		this.unsubscribe?.();
+		if (this.disposed) return;
+		this.disposed = true;
+		const unsubscribe = this.unsubscribe;
+		this.listeners.clear();
 		this.unsubscribe = undefined;
 		this.provider = undefined;
+		unsubscribe?.();
 	}
 	private message(
 		provider: GippityRemoteAppProvider,

@@ -93,6 +93,10 @@ export interface GeminiVoiceControls {
 	send(text: string, requestId?: string): Promise<void>;
 	state(): GeminiVoiceState;
 	configure(patch: unknown): Promise<GeminiVoiceSettings>;
+	beforeRollover(
+		request: { conversationId: ConversationId },
+		context: Context,
+	): Promise<void>;
 	handoff: {
 		readonly transport: "pcm24";
 		depart(

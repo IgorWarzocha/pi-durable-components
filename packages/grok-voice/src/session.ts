@@ -404,12 +404,14 @@ export class GrokSession {
 						if (!this.playbackDrains.delete(drain) || this.closed) return;
 						this.flush();
 					},
-					(error: unknown) =>
+					(error: unknown) => {
+						if (!this.playbackDrains.delete(drain) || this.closed) return;
 						this.fail(
 							error instanceof Error
 								? error
 								: new Error("Voice playback failed"),
-						),
+						);
+					},
 				);
 			}
 		}

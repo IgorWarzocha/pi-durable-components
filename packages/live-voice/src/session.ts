@@ -183,7 +183,8 @@ export async function runSession(input: {
 						append,
 						fail,
 						end: () => ended.resolve(),
-						summarize: () => input.summarize(config, scoped, callSignal),
+						summarize: (signal = callSignal) =>
+							input.summarize(config, withAbortSignal(signal, scoped), signal),
 					});
 				},
 			});

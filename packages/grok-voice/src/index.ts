@@ -458,12 +458,12 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 								config: callConfig,
 								instructions,
 								toolTask,
-								prepareContext: async () => {
+								prepareContext: async (signal = callSignal) => {
 									const summary = await prepareContext(
 										runtime,
 										callConfig,
-										callContext,
-										callSignal,
+										withAbortSignal(signal, callContext),
+										signal,
 									);
 									return request.arrival
 										? `${summary}\nThe caller is joining this conversation by voice. Arrival context only, not an agent task:\n${request.arrival.continuity}`
@@ -1134,6 +1134,13 @@ export function createGrokVoice(options: GrokVoiceOptions) {
 		state,
 		settings: () => ({ ...config }),
 		settingsContribution,
+		async beforeRollover(
+			{ conversationId }: { conversationId: ConversationId },
+			context: Context,
+		) {
+			if (active?.conversationId === conversationId && active.started)
+				await active.binding?.call?.refreshContext(context.abortSignal);
+		},
 		configure,
 		browserProvider: {
 			async arrive(input) {

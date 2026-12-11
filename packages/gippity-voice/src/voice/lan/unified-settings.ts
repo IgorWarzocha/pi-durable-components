@@ -1,4 +1,7 @@
-import { setting } from "../../../../../internal/voice/browser-settings.ts";
+import {
+	browserContextFields,
+	setting,
+} from "../../../../../internal/voice/browser-settings.ts";
 import {
 	GIPPITY_VOICE_MODELS,
 	type GippityControlConfig,
@@ -14,9 +17,7 @@ import {
 const switches = {
 	webSearch: "Web search",
 	autoResumeRealtime: "Resume after interruption",
-	refreshRealtimeAfterCompaction: "Refresh after context compaction",
 	delegationAcknowledgements: "Acknowledge delegated requests",
-	forwardReasoningSummaries: "Relay reasoning summaries",
 } as const;
 
 const modelId = (model: VoiceContextModel) =>
@@ -63,26 +64,16 @@ export function gippityBrowserFields(
 			config.taskDelegationReasoning,
 			VOICE_CONTEXT_REASONING_LEVELS,
 		),
-		...(contextAllowed
-			? [
-					{
-						...setting(
-							"contextModel",
-							"Context summary model",
-							typeof config.contextModel === "object"
-								? modelId(config.contextModel)
-								: (config.contextModel ?? "off"),
-						),
-						suggestions: ["off", "current", ...ids],
-					},
-					setting(
-						"contextReasoning",
-						"Context summary reasoning",
-						config.contextReasoning,
-						VOICE_CONTEXT_REASONING_LEVELS,
-					),
-				]
-			: []),
+		...browserContextFields(
+			{
+				...config,
+				contextModel:
+					typeof config.contextModel === "object"
+						? modelId(config.contextModel)
+						: (config.contextModel ?? "off"),
+			},
+			contextAllowed ? ids : undefined,
+		),
 		...Object.entries(switches).map(([name, label]) => {
 			const value =
 				Object.getOwnPropertyDescriptor(config, name)?.value === true;

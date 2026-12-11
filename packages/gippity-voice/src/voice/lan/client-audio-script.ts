@@ -1,7 +1,7 @@
-import { LAN_VOICE_AUDIO_WORKLET } from "./audio-worklet.ts";
+import { PCM_AUDIO_WORKLET } from "../../../../../internal/voice/browser-audio-worklet.ts";
 import { LAN_VOICE_MICROPHONE_BUFFER_WORKLET } from "./microphone-buffer-worklet.ts";
 
-const AUDIO_WORKLET_SOURCE = JSON.stringify(LAN_VOICE_AUDIO_WORKLET);
+const AUDIO_WORKLET_SOURCE = JSON.stringify(PCM_AUDIO_WORKLET);
 const MICROPHONE_WORKLET_SOURCE = JSON.stringify(
 	LAN_VOICE_MICROPHONE_BUFFER_WORKLET,
 );
@@ -14,7 +14,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
   }
 
   async function createRealtimeAudio(stream) {
-    const context = new AudioContext({ latencyHint:'interactive' });
+    const context = new AudioContext({ latencyHint:'balanced' });
     let source, microphoneBuffer, processor;
     let inputEpoch = 0, speakerSuppressed = false;
     try {
@@ -26,7 +26,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
       if (context.state !== 'running') throw new Error('Browser audio did not start. Check its media permissions.');
       source = context.createMediaStreamSource(stream);
       microphoneBuffer = new AudioWorkletNode(context, 'pi-lan-microphone-buffer', { channelCount:1, channelCountMode:'explicit', outputChannelCount:[1] });
-      processor = new AudioWorkletNode(context, 'pi-lan-voice', { numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1] });
+      processor = new AudioWorkletNode(context, 'grok-audio', { numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1] });
       source.connect(microphoneBuffer);
       microphoneBuffer.connect(processor);
       processor.connect(context.destination);
@@ -35,9 +35,9 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
         canDrain: typeof context.getOutputTimestamp === 'function',
         drain(id) { processor.port.postMessage({ type:'drain', id }); },
         async rendered(value, stillCurrent) {
-          if (value?.type !== 'rendered' || typeof value.id !== 'string' || !Number.isFinite(value.endTime)) return;
+          if (value?.type !== 'drained' || typeof value.id !== 'string' || !Number.isFinite(value.time)) return;
           while (stillCurrent() && context.state === 'running') {
-            if (context.getOutputTimestamp().contextTime >= value.endTime) return value.id;
+            if (context.getOutputTimestamp().contextTime >= value.time) return value.id;
             await new Promise((resolve) => setTimeout(resolve, 10));
           }
         },
@@ -227,7 +227,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
           realtimeAudio = await createRealtimeAudio(stream);
           context = realtimeAudio.context; processor = realtimeAudio.processor;
         } else if (mode === 'dictation') {
-          context = new AudioContext({ latencyHint:'interactive' });
+          context = new AudioContext({ latencyHint:'balanced' });
           const workletUrl = URL.createObjectURL(new Blob([audioWorkletSource], { type:'text/javascript' }));
           try { await context.audioWorklet.addModule(workletUrl); }
           finally { URL.revokeObjectURL(workletUrl); }
@@ -235,7 +235,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
           await context.resume();
           if (context.state !== 'running') throw new Error('Browser audio did not start. Check its media permissions.');
           source = context.createMediaStreamSource(stream);
-          processor = new AudioWorkletNode(context, 'pi-lan-voice', { numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1] });
+          processor = new AudioWorkletNode(context, 'grok-audio', { numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1] });
           source.connect(processor); processor.connect(context.destination);
         }
         if (currentGeneration !== generation) { closeHardware(); return; }
@@ -247,12 +247,12 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
           finishStop(false, 'connect-timeout'); publish('error', 'Connection timed out.');
         }, 10000);
         processor.port.onmessage = (event) => {
-          if (event.data?.type === 'playback_overflow' && socket === current) {
+          if (event.data?.type === 'playback_error' && socket === current) {
             finishStop(true, 'playback-overflow');
             publish('error', 'Browser playback fell too far behind. Start voice again.');
             return;
           }
-          if (event.data?.type === 'rendered' && realtimeAudio) {
+          if (event.data?.type === 'drained' && realtimeAudio) {
             const audio = realtimeAudio;
             const stillCurrent = () => realtimeAudio === audio && socket === current && current.readyState === WebSocket.OPEN;
             void audio.rendered(event.data, stillCurrent).then((marker) => {

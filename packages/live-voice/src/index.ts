@@ -36,6 +36,7 @@ export type {
 	BrowserVoiceSettings,
 	BrowserVoiceSettingsScope,
 } from "../../../internal/voice/browser-settings.ts";
+export type { VoiceContextSection } from "../../../internal/voice/context-settings.ts";
 export type { VoiceHandoffChannel } from "../../../internal/voice/handoff-contract.ts";
 export {
 	GEMINI_LIVE_MODEL,
@@ -57,6 +58,7 @@ export type {
 	VoiceLanRemote,
 } from "./lan/contract.ts";
 export { createVoiceLan } from "./lan/service.ts";
+export { createVoiceSettings } from "./settings.ts";
 
 type Input = { requestId: string; mode: "voice" | "dictation" };
 type Result = { status: string };
@@ -182,12 +184,7 @@ export function createGeminiVoice(
 						toolTask,
 						settings,
 						summarize: (config, scoped, signal) =>
-							summarize(
-								runtime,
-								{ contextModel: config.contextModel, contextReasoning: "high" },
-								scoped,
-								signal,
-							),
+							summarize(runtime, config, scoped, signal),
 						update: (patch) => {
 							if (active === request) publish({ ...view, ...patch });
 						},
@@ -426,6 +423,13 @@ export function createGeminiVoice(
 	return {
 		extension,
 		configure,
+		async beforeRollover({ conversationId }, context) {
+			if (
+				active?.conversationId === conversationId &&
+				active.controls?.kind === "voice"
+			)
+				await active.controls.call.refreshContext(context.abortSignal);
+		},
 		stop,
 		browserProvider: {
 			async arrive(input) {

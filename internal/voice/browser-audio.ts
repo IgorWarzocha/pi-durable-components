@@ -2,7 +2,8 @@ import type { WebSocket } from "ws";
 
 const OPEN = 1;
 const CLOSED = 3;
-const MAX_QUEUED_PLAYBACK_BYTES = 192_000;
+// Allow bursty providers to get up to 16 seconds of mono PCM24 ahead of TCP.
+const MAX_QUEUED_PLAYBACK_BYTES = 24_000 * 2 * 16;
 
 export class RemoteAudio {
 	private callbacks:
@@ -181,7 +182,8 @@ export class RemoteAudio {
 	}
 
 	clear(): void {
-		this.finishDrains();
+		for (const pending of this.drains.values()) pending.resolve();
+		this.drains.clear();
 		this.message({ type: "clear" });
 	}
 	drain(): Promise<void> {

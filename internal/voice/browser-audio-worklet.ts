@@ -1,8 +1,15 @@
 export const PCM_AUDIO_WORKLET = String.raw`
 const TARGET_RATE = 24000;
 const CAPTURE_FRAME_SAMPLES = 480;
+const PLAYBACK_INITIAL_SAMPLES = 6000;
 const PLAYBACK_LIMIT_SAMPLES = TARGET_RATE * 60;
-const PLAYBACK_LIMIT_CHUNKS = 4096;
+// Small jitter cushions (60ms start / 40ms post-underrun) prevent micro-dropouts over LAN/Wi-Fi
+// without noticeable turn-taking latency; bypassed immediately when draining.
+const PLAYBACK_START_SAMPLES = TARGET_RATE * 0.06;
+const PLAYBACK_RECOVERY_SAMPLES = TARGET_RATE * 0.04;
+const PLAYBACK_START_MAX_WAIT_SECONDS = 0.09;
+const PLAYBACK_RECOVERY_MAX_WAIT_SECONDS = 0.06;
+const FADE_DURATION_SECONDS = 0.003;
 
 class GrokAudioProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -12,19 +19,25 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
     this.capture = new Int16Array(CAPTURE_FRAME_SAMPLES);
     this.captureLength = 0;
     this.captureEpoch = 0;
+    this.captureMono = new Float32Array(129);
     this.inputMuted = false;
     this.levelSamples = 0;
     this.levelPeak = 0;
     this.quiet = false;
-    this.playback = [];
-    this.playbackChunk = 0;
+    this.playback = new Float32Array(PLAYBACK_INITIAL_SAMPLES);
     this.playbackRead = 0;
     this.playbackLength = 0;
     this.playing = false;
+    this.recovering = false;
+    this.idleSamples = 0;
+    this.prebufferWaitSamples = 0;
     this.playbackPhase = 0;
-    this.playbackCurrent = 0;
-    this.playbackNext = 0;
-    this.playbackHasNext = false;
+    this.lastOutput = 0;
+    this.fadeSamples = Math.max(16, Math.round(sampleRate * FADE_DURATION_SECONDS));
+    this.fadeInRemaining = 0;
+    this.fadeInStart = 0;
+    this.fadeOutRemaining = 0;
+    this.fadeOutStart = 0;
     this.speakerSuppressed = false;
     this.drains = [];
     this.port.onmessage = (event) => this.handleMessage(event.data);
@@ -35,7 +48,7 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
     if (!this.inputMuted && input?.[0]) this.captureInput(input);
     const output = outputs[0]?.[0];
     // Report on the next quantum after the final samples were rendered.
-    if (!this.playing && this.playbackLength === 0 && this.drains.length) {
+    if (!this.playing && this.playbackLength === 0 && !this.fadeOutRemaining && this.drains.length) {
       for (const id of this.drains) this.port.postMessage({type:'drained',id,time:currentTime});
       this.drains = [];
     }
@@ -45,7 +58,8 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
 
   captureInput(channels) {
     const inputLength = channels[0].length;
-    const mono = new Float32Array(inputLength + 1);
+    if (this.captureMono.length <= inputLength) this.captureMono = new Float32Array(inputLength + 1);
+    const mono = this.captureMono;
     mono[0] = this.capturePrevious;
     for (let index = 0; index < inputLength; index++) {
       let sample = 0;
@@ -53,7 +67,7 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
       mono[index + 1] = sample / channels.length;
     }
     const step = sampleRate / TARGET_RATE;
-    while (this.capturePosition < mono.length - 1) {
+    while (this.capturePosition < inputLength) {
       const base = Math.floor(this.capturePosition);
       const fraction = this.capturePosition - base;
       const sample = mono[base] + (mono[base + 1] - mono[base]) * fraction;
@@ -82,7 +96,7 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
       }
     }
     this.capturePosition -= inputLength;
-    this.capturePrevious = mono[mono.length - 1];
+    this.capturePrevious = mono[inputLength];
   }
 
   handleMessage(value) {
@@ -95,12 +109,12 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
     if (value?.type === 'speaker_suppressed' && typeof value.suppressed === 'boolean') {
       if (this.speakerSuppressed !== value.suppressed) {
         this.speakerSuppressed = value.suppressed;
-        this.resetPlayback();
+        this.clearPlayback();
       }
       return;
     }
-    if (value?.type === 'clear') { this.resetPlayback(); return; }
-    if (value?.type === 'drain' && Number.isSafeInteger(value.id)) { this.drains.push(value.id); return; }
+    if (value?.type === 'clear') { this.clearPlayback(); return; }
+    if (value?.type === 'drain' && (Number.isSafeInteger(value.id) || typeof value.id === 'string')) { this.drains.push(value.id); return; }
     this.queuePlayback(value);
   }
 
@@ -125,86 +139,121 @@ class GrokAudioProcessor extends AudioWorkletProcessor {
       return;
     }
     if (value.byteLength === 0) return;
-    if (this.playbackLength + value.byteLength / 2 > PLAYBACK_LIMIT_SAMPLES ||
-        this.playback.length - this.playbackChunk >= PLAYBACK_LIMIT_CHUNKS) {
-      this.resetPlayback();
+    const samples = new DataView(value);
+    const required = this.playbackLength + value.byteLength / 2;
+    if (required > PLAYBACK_LIMIT_SAMPLES) {
+      this.clearPlayback();
+      this.drains = [];
       this.port.postMessage({type:'playback_error',message:'Browser playback fell too far behind'});
       return;
     }
-    try {
-      const samples = new DataView(value);
-      const chunk = new Float32Array(samples.byteLength / 2);
-      for (let index = 0; index < chunk.length; index++) {
-        const sample = samples.getInt16(index * 2, true);
-        chunk[index] = sample / (sample < 0 ? 32768 : 32767);
-      }
-      this.playback.push(chunk);
-      this.playbackLength += chunk.length;
-    } catch (error) {
-      this.port.postMessage({type:'playback_error',message:String(error)});
+    if (required > this.playback.length) {
+      const capacity = Math.min(PLAYBACK_LIMIT_SAMPLES, Math.max(required, this.playback.length * 2));
+      const next = new Float32Array(capacity);
+      const tail = Math.min(this.playbackLength, this.playback.length - this.playbackRead);
+      next.set(this.playback.subarray(this.playbackRead, this.playbackRead + tail));
+      next.set(this.playback.subarray(0, this.playbackLength - tail), tail);
+      this.playback = next;
+      this.playbackRead = 0;
+    }
+    for (let i = 0; i < value.byteLength; i += 2) {
+      const sample = samples.getInt16(i, true);
+      this.playback[(this.playbackRead + this.playbackLength) % this.playback.length] = sample / (sample < 0 ? 32768 : 32767);
+      this.playbackLength += 1;
     }
   }
 
-  resetPlayback() {
-    this.playback = [];
-    this.playbackChunk = 0;
+  beginFadeOut() {
+    if (Math.abs(this.lastOutput) > 1e-5) {
+      this.fadeOutStart = this.lastOutput;
+      this.fadeOutRemaining = this.fadeSamples;
+    } else {
+      this.lastOutput = 0;
+      this.fadeOutRemaining = 0;
+    }
+    this.fadeInRemaining = 0;
+  }
+
+  clearPlayback() {
     this.playbackRead = 0;
     this.playbackLength = 0;
     this.playing = false;
+    this.recovering = false;
+    this.idleSamples = 0;
+    this.prebufferWaitSamples = 0;
     this.playbackPhase = 0;
-    this.playbackCurrent = 0;
-    this.playbackNext = 0;
-    this.playbackHasNext = false;
-    this.drains = [];
+    this.beginFadeOut();
+  }
+
+  renderFadeOut(output, startIndex) {
+    let index = startIndex;
+    while (index < output.length && this.fadeOutRemaining > 0) {
+      this.fadeOutRemaining -= 1;
+      const sample = this.fadeOutStart * (this.fadeOutRemaining / this.fadeSamples);
+      output[index++] = sample;
+      this.lastOutput = sample;
+    }
+    if (this.fadeOutRemaining === 0) this.lastOutput = 0;
   }
 
   renderPlayback(output) {
     output.fill(0);
+    if (!this.playing) {
+      if (this.playbackLength === 0) {
+        this.prebufferWaitSamples = 0;
+        if (this.recovering) {
+          this.idleSamples += output.length;
+          if (this.idleSamples >= sampleRate * 0.5) {
+            this.recovering = false;
+            this.idleSamples = 0;
+          }
+        }
+        if (this.fadeOutRemaining > 0) this.renderFadeOut(output, 0);
+        return;
+      }
+      this.idleSamples = 0;
+      const targetSamples = this.recovering ? PLAYBACK_RECOVERY_SAMPLES : PLAYBACK_START_SAMPLES;
+      const maxWait = Math.round(
+        sampleRate * (this.recovering ? PLAYBACK_RECOVERY_MAX_WAIT_SECONDS : PLAYBACK_START_MAX_WAIT_SECONDS),
+      );
+      if (!this.drains.length && this.playbackLength < targetSamples && this.prebufferWaitSamples < maxWait) {
+        this.prebufferWaitSamples += output.length;
+        if (this.fadeOutRemaining > 0) this.renderFadeOut(output, 0);
+        return;
+      }
+      this.playing = true;
+      this.recovering = false;
+      this.prebufferWaitSamples = 0;
+      this.fadeOutRemaining = 0;
+      this.fadeInStart = this.lastOutput;
+      this.fadeInRemaining = this.fadeSamples;
+      this.playbackPhase = 0;
+    }
     const step = TARGET_RATE / sampleRate;
     for (let index = 0; index < output.length; index++) {
-      if (!this.playing) {
-        if (!this.playbackLength) return;
-        this.playing = true;
-        this.playbackPhase = 0;
-        this.playbackCurrent = this.shiftPlayback();
-        this.playbackHasNext = this.playbackLength > 0;
-        this.playbackNext = this.playbackHasNext ? this.shiftPlayback() : this.playbackCurrent;
+      const current = this.playback[this.playbackRead];
+      const next = this.playbackLength > 1 ? this.playback[(this.playbackRead + 1) % this.playback.length] : current;
+      let sample = current + (next - current) * this.playbackPhase;
+      if (this.fadeInRemaining > 0) {
+        const gain = 1 - this.fadeInRemaining-- / this.fadeSamples;
+        sample = this.fadeInStart * (1 - gain) + sample * gain;
       }
-      // New chunks can arrive during the final sample's output interval.
-      if (!this.playbackHasNext && this.playbackLength) {
-        this.playbackNext = this.shiftPlayback();
-        this.playbackHasNext = true;
-      }
-      output[index] = this.playbackCurrent + (this.playbackNext - this.playbackCurrent) * this.playbackPhase;
+      output[index] = sample;
+      this.lastOutput = sample;
       this.playbackPhase += step;
-      while (this.playbackPhase >= 1 && this.playing) {
+      while (this.playbackPhase >= 1) {
         this.playbackPhase -= 1;
-        if (!this.playbackHasNext) { this.playing = false; break; }
-        this.playbackCurrent = this.playbackNext;
-        this.playbackHasNext = this.playbackLength > 0;
-        this.playbackNext = this.playbackHasNext ? this.shiftPlayback() : this.playbackCurrent;
+        this.playbackRead = (this.playbackRead + 1) % this.playback.length;
+        if (--this.playbackLength === 0) {
+          this.playing = false;
+          this.recovering = !this.drains.length;
+          this.beginFadeOut();
+          this.renderFadeOut(output, index + 1);
+          return;
+        }
       }
     }
   }
-
-  shiftPlayback() {
-    const chunk = this.playback[this.playbackChunk];
-    const sample = chunk[this.playbackRead++];
-    this.playbackLength -= 1;
-    if (this.playbackRead === chunk.length) {
-      this.playback[this.playbackChunk++] = null;
-      this.playbackRead = 0;
-      if (this.playbackChunk === this.playback.length) {
-        this.playback = [];
-        this.playbackChunk = 0;
-      } else if (this.playbackChunk * 2 >= this.playback.length) {
-        this.playback = this.playback.slice(this.playbackChunk);
-        this.playbackChunk = 0;
-      }
-    }
-    return sample;
-  }
-
 }
 
 registerProcessor('grok-audio', GrokAudioProcessor);

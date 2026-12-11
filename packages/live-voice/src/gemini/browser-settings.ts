@@ -1,10 +1,12 @@
 import type { Models } from "@earendil-works/pi-ai";
 import {
 	type BrowserVoiceSetting,
+	browserContextFields,
 	setting,
 } from "../../../../internal/voice/browser-settings.ts";
 import {
 	GEMINI_TURN_CHOICES as choices,
+	GEMINI_VOICES,
 	type GeminiVoiceSettings,
 } from "../config.ts";
 
@@ -18,6 +20,7 @@ export function geminiBrowserFields(
 			name: "voice",
 			label: "Preset voice ID",
 			value: saved.voice,
+			suggestions: GEMINI_VOICES,
 			optional: true,
 		},
 		{
@@ -77,25 +80,15 @@ export function geminiBrowserFields(
 			saved.turnCoverage,
 			choices.turnCoverage,
 		),
-		...(allowContext
-			? [
-					{
-						...setting(
-							"contextModel",
-							"Context summary model",
-							saved.contextModel,
-						),
-						suggestions: [
-							"current",
-							"off",
-							...models
-								.getModels()
-								.filter((model) => model.input.includes("text"))
-								.map((model) => `${model.provider}/${model.id}`)
-								.sort(),
-						],
-					},
-				]
-			: []),
+		...browserContextFields(
+			saved,
+			allowContext
+				? models
+						.getModels()
+						.filter((model) => model.input.includes("text"))
+						.map((model) => `${model.provider}/${model.id}`)
+						.sort()
+				: undefined,
+		),
 	];
 }

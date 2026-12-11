@@ -88,7 +88,7 @@ export class LanVoiceBrowserSession {
 
 	setConversationSpeakerSuppressed(suppressed: boolean): void {
 		if (this.conversationSpeakerSuppressed === suppressed) return;
-		this.playbackDrain.cancel();
+		if (suppressed) this.playbackDrain.clear();
 		this.conversationSpeakerSuppressed = suppressed;
 		const active = this.state;
 		if (active.type === "active" && active.mode === "conversation") {

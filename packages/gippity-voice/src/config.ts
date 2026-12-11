@@ -1,3 +1,7 @@
+import {
+	VOICE_CONTEXT_REASONING_LEVELS,
+	type VoiceContextReasoning,
+} from "../../../internal/voice/context-settings.ts";
 import { voiceModelReference } from "../../../internal/voice/model-reference.ts";
 
 // Invalid explicit selections stay invalid instead of switching accounts to openai.
@@ -46,17 +50,8 @@ type DictationShortcutMode = "push" | "toggle";
 
 export const DEFAULT_GIPPITY_LAN_PORT = 43_120;
 
-export const VOICE_CONTEXT_REASONING_LEVELS = [
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max",
-] as const;
-export type VoiceContextReasoning =
-	(typeof VOICE_CONTEXT_REASONING_LEVELS)[number];
+export { VOICE_CONTEXT_REASONING_LEVELS, type VoiceContextReasoning };
+
 const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
 
 export interface VoiceContextModel {
@@ -168,7 +163,7 @@ export function normalizeVoiceContextModel(
 ): GippityControlConfig["voice"]["contextModel"] {
 	if (value === "current") return "current";
 	if (typeof value === "string") return voiceModelReference(value);
-	if (!isObject(value)) return undefined;
+	if (!isObject(value) || Object.keys(value).length !== 2) return undefined;
 	const { provider, modelId } = value;
 	return typeof provider === "string" &&
 		!provider.includes("/") &&
@@ -242,6 +237,7 @@ export function normalizeGippityControlConfig(
 					? voice["autoResumeRealtime"]
 					: DEFAULT_GIPPITY_CONTROL_CONFIG.voice.autoResumeRealtime,
 			refreshRealtimeAfterCompaction:
+				contextModel &&
 				typeof voice["refreshRealtimeAfterCompaction"] === "boolean"
 					? voice["refreshRealtimeAfterCompaction"]
 					: DEFAULT_GIPPITY_CONTROL_CONFIG.voice.refreshRealtimeAfterCompaction,

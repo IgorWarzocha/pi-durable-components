@@ -57,8 +57,9 @@ export function completedVoiceReasoningSummary(
 				model,
 			)) ||
 		((message.api === "google-generative-ai" ||
-			message.api === "google-vertex") &&
-			/(?:^|[/.:])gemini-3(?:\.\d+)?(?:[.-]|$)/.test(model));
+			message.api === "google-vertex" ||
+			message.api === "google-interactions") &&
+			/(?:^|[/.:])gemini-(?:3|4)(?:\.\d+)?(?:[.-]|$)/.test(model));
 	const summaries = message.content.flatMap((item) => {
 		if (item.type !== "thinking" || item.redacted) return [];
 		// Responses thinking may contain raw content. Only the wire summary is speakable.

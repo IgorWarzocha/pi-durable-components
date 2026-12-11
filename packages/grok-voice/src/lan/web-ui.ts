@@ -33,7 +33,9 @@ details{padding:16px 0;border-top:1px solid var(--pi-border-muted,GrayText)}summ
 <label for="reasoning">Reasoning effort</label><select id="reasoning" name="reasoning"><option value="high">High</option><option value="none">None</option></select>
 <label for="webSearch"><input id="webSearch" name="webSearch" type="checkbox" style="display:inline;width:auto;margin:0 8px 0 0">Native web search</label><small>xAI executes searches directly, bypassing Pi. Extra provider tool charges apply.</small>
 <label for="contextModel">Context summary model</label><input id="contextModel" name="contextModel" list="contextModels" placeholder="current, off, or provider/modelId" required><datalist id="contextModels"></datalist>
-<label for="contextReasoning">Context summary reasoning</label><select id="contextReasoning" name="contextReasoning"><option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option></select>
+<label for="contextReasoning">Context summary reasoning</label><select id="contextReasoning" name="contextReasoning"><option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option></select>
+<label><input name="forwardReasoningSummaries" type="checkbox" style="display:inline;width:auto">Relay reasoning summaries</label>
+<label><input name="refreshRealtimeAfterCompaction" type="checkbox" style="display:inline;width:auto">Refresh after context compaction</label>
 <label for="speed">Speech speed</label><input id="speed" name="speed" type="number" step="any" list="speeds" required><datalist id="speeds"></datalist>
 <label for="language">Transcription language</label><input id="language" name="language" placeholder="auto or en-US" required>
 <label for="silenceSeconds">Follow-up after silence, seconds</label><input id="silenceSeconds" name="silenceSeconds" type="number" min="0" step="any" required><small>0 turns it off. Follow-ups pause while Pi works or the microphone is muted.</small>
@@ -73,15 +75,22 @@ let attempt = 0;
 let epoch = 0;
 const settings = document.getElementById('settings');
 const settingsStatus = document.getElementById('settings-status');
-const settingKeys = ['access','voice','alternateVoice','model','reasoning','webSearch','autoResume','contextModel','contextReasoning','speed','language','silenceSeconds'];
+const settingKeys = ['access','voice','alternateVoice','model','reasoning','webSearch','autoResume','contextModel','contextReasoning','forwardReasoningSummaries','refreshRealtimeAfterCompaction','speed','language','silenceSeconds'];
 let savedSettings = {};
+function updateRefresh() {
+  const refresh = settings.elements.namedItem('refreshRealtimeAfterCompaction');
+  refresh.disabled = settings.elements.namedItem('contextModel').value.trim() === 'off';
+  if (refresh.disabled) refresh.checked = false;
+}
+settings.elements.namedItem('contextModel').oninput = updateRefresh;
 function showSettings(config) {
   savedSettings = config;
   for (const key of settingKeys) {
     const field = settings.elements.namedItem(key);
-    if (key === 'webSearch' || key === 'autoResume') field.checked = config[key];
+    if (field.type === 'checkbox') field.checked = config[key];
     else field.value = String(config[key]);
   }
+  updateRefresh();
 }
 async function loadSettings() {
   const response = await fetch('/settings');
@@ -103,7 +112,7 @@ settings.onsubmit = async event => {
     for (const key of settingKeys) {
       const field = settings.elements.namedItem(key);
       const input = field.value.trim();
-      const value = key === 'webSearch' || key === 'autoResume' ? field.checked : key === 'speed' || key === 'silenceSeconds' ? Number(input) : input;
+      const value = field.type === 'checkbox' ? field.checked : key === 'speed' || key === 'silenceSeconds' ? Number(input) : input;
       if (value !== savedSettings[key]) patch[key] = value;
     }
     const response = await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
@@ -167,7 +176,7 @@ start.onclick = async () => {
   let current;
   try {
     // Create and resume under the click's user activation, before permission awaits.
-    const context = new AudioContext();
+    const context = new AudioContext({latencyHint:'balanced'});
     current = {context,pendingAudio:[],audioReady:false,mode:mode.value};
     await context.resume();
     if (ticket !== attempt) { await release(current); return; }

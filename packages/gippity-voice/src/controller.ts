@@ -332,11 +332,15 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 	};
 	const loadConfig = async () => {
 		await loadPreferences();
-		if (!saved && options.settings) {
+		if (options.settings && (!saved || options.settings.shared)) {
 			const loaded = normalizeGippityControlConfig(
 				await options.settings.read(),
 			);
-			if (!saved) {
+			if (options.settings.shared && !options.allowContextSummary) {
+				delete loaded.voice.contextModel;
+				loaded.voice.refreshRealtimeAfterCompaction = false;
+			}
+			if (!saved || options.settings.shared) {
 				config = loaded;
 				saved = true;
 			}
@@ -377,7 +381,12 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			const next = normalizeGippityControlConfig(create());
 			if (next.voice.contextModel && !options.allowContextSummary)
 				throw new Error("Context export is not authorized");
-			await options.settings?.write(next);
+			if (options.settings?.shared)
+				await options.settings.write(
+					next,
+					options.allowContextSummary === true,
+				);
+			else await options.settings?.write(next);
 			config = next;
 			saved = true;
 			return structuredClone(config);
@@ -1003,6 +1012,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			);
 			try {
 				await configSerial;
+				if (!startup && options.settings?.shared) await loadConfig();
 				const settings = startup?.settings ?? structuredClone(config);
 				alternateVoice = startup?.alternateVoice ?? false;
 				if (startup) muted = startup.inputMuted;
@@ -1208,6 +1218,13 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		) {
 			return startVoice(context, factory, replace);
 		},
+		async beforeRollover(
+			request: { conversationId: ConversationId },
+			context: Context,
+		) {
+			if (conversationId === request.conversationId)
+				await controls.refreshContext(context.abortSignal);
+		},
 		/** Await before retiring a context window so voice can retain its outgoing history. */
 		async refreshContext(signal?: AbortSignal) {
 			if (!activeConfig?.voice.refreshRealtimeAfterCompaction) return;
@@ -1368,6 +1385,8 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 		},
 		async settings(context: Context) {
 			await ensureService(context);
+			await configSerial;
+			if (options.settings?.shared) await loadConfig();
 			const available = await requireRuntime().runtime.models.getAvailable(
 				undefined,
 				{ signal: runtime!.signal },
@@ -1505,6 +1524,12 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 			publish({ type: "activity", state: working ? "working" : "idle" });
 		},
 		async close(context: Context) {
+			listeners.clear();
+			try {
+				remoteApps.close();
+			} catch (error) {
+				report(error);
+			}
 			delegations.cancelHeld();
 			startEpoch += 1;
 			startAbort?.abort();
@@ -1521,7 +1546,6 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 						"Voice cleanup failed or was interrupted; audio outcome is uncertain",
 					);
 			} else await cleanup();
-			remoteApps.close();
 			contextSummaryCache.clear();
 		},
 		get summary() {
@@ -1869,6 +1893,7 @@ export function createGippityVoice(options: GippityVoiceOptions) {
 				signal.throwIfAborted();
 				muted = activation["inputMuted"];
 				alternateVoice = activation["alternateVoice"] === true;
+				if (options.settings?.shared) await loadConfig();
 				const settings = structuredClone(config);
 				if (alternateVoice)
 					settings.voice.v3Voice = settings.voice.v3AlternateVoice;

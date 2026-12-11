@@ -36,7 +36,7 @@ export function createVoiceCall(input: {
 	options: GeminiVoiceOptions;
 	audio: Pcm24Audio;
 	toolTask: ReturnType<typeof createNestedToolTask>;
-	summarize(): Promise<string>;
+	summarize(signal?: AbortSignal): Promise<string>;
 	update(patch: Partial<GeminiVoiceState>): void;
 	append(kind: string, data: { [key: string]: string | boolean }): void;
 	fail(error: unknown): void;
@@ -129,6 +129,23 @@ export function createVoiceCall(input: {
 		execute: (name, args, _id, signal) => own(executeTool(name, args, signal)),
 	});
 
+	async function refreshContext(cancel?: AbortSignal) {
+		if (
+			closed ||
+			!config.refreshRealtimeAfterCompaction ||
+			config.contextModel === "off"
+		)
+			return;
+		const refresh = cancel ? AbortSignal.any([signal, cancel]) : signal;
+		refresh.throwIfAborted();
+		await own(
+			input.summarize(refresh).then((summary) => {
+				refresh.throwIfAborted();
+				if (!closed) call.compacted(summary);
+			}),
+		);
+	}
+
 	function close(keepAudio: boolean) {
 		closed = true;
 		return (cleanup ??= (async () => {
@@ -154,6 +171,7 @@ export function createVoiceCall(input: {
 	}
 
 	return {
+		refreshContext,
 		async prepare() {
 			const agent = await runtime.agent(context);
 			const tools = agent.tools.filter((tool) => {
@@ -219,9 +237,7 @@ export function createVoiceCall(input: {
 				state: (working) => input.update({ working }),
 				entry(entry) {
 					if (CompactionEntry.is(entry)) {
-						void own(
-							input.summarize().then((summary) => call.compacted(summary)),
-						).catch((error) => {
+						void refreshContext().catch((error) => {
 							if (!closed) runtime.report(error);
 						});
 					}
@@ -232,7 +248,9 @@ export function createVoiceCall(input: {
 							message.stopReason === "error"
 						)
 							continue;
-						const summary = completedVoiceReasoningSummary(message);
+						const summary =
+							config.forwardReasoningSummaries &&
+							completedVoiceReasoningSummary(message);
 						if (summary)
 							call.background(
 								"Pi reasoning summary, background only:\n" + summary,

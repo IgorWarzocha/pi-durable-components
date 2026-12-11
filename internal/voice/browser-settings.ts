@@ -1,5 +1,9 @@
 import type { Models } from "@earendil-works/pi-ai";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import {
+	VOICE_CONTEXT_REASONING_LEVELS,
+	type VoiceContextFields,
+} from "./context-settings.ts";
 
 type Scalar = string | number | boolean | null;
 export interface BrowserVoiceSetting {
@@ -37,4 +41,40 @@ export function setting(
 			}))
 		: undefined;
 	return { name, label, value, ...(choices ? { choices } : {}) };
+}
+
+export function browserContextFields(
+	config: VoiceContextFields,
+	models?: readonly string[],
+): BrowserVoiceSetting[] {
+	return [
+		...(models
+			? [
+					{
+						...setting(
+							"contextModel",
+							"Context summary model",
+							config.contextModel,
+						),
+						suggestions: ["current", "off", ...models],
+					},
+					setting(
+						"contextReasoning",
+						"Context summary reasoning",
+						config.contextReasoning,
+						VOICE_CONTEXT_REASONING_LEVELS,
+					),
+					setting(
+						"refreshRealtimeAfterCompaction",
+						"Refresh after context compaction",
+						config.refreshRealtimeAfterCompaction,
+					),
+				]
+			: []),
+		setting(
+			"forwardReasoningSummaries",
+			"Relay reasoning summaries",
+			config.forwardReasoningSummaries,
+		),
+	];
 }
