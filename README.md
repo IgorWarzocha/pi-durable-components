@@ -14,11 +14,11 @@ The [component SDK](packages/components) adds a shared catalogue, verified packa
 
 ## Install
 
-[Release 0.13.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.13.0) targets Pi Durable, pi-ai and Chord 1.8.0. Use matching versions across the host and components. For hosts still on Durable 1.5.0, use [release 0.11.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.11.0).
+[Release 0.14.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.14.0) targets Pi Durable, pi-ai and Chord 1.10.0. Use matching versions across the host and components. For Durable 1.8.0 use [release 0.13.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.13.0). For Durable 1.5.0 use [release 0.11.0](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.11.0).
 
 Most components require Node.js 22.19 or newer. Worker Code and the OpenAI Responses provider also support Cloudflare Workers with the configuration in their guides. A browser-only app needs a backend for native components.
 
-**Storage upgrade:** Durable 1.8 migrates existing SQLite databases to schema 3 on writable open. Verify the upgrade with a disposable profile first. Keep an offline copy of the old profile for rollback. See the [migration notes](docs/parity.md#durable-18-alignment).
+**Upgrading a stored profile:** Try the upgrade on a disposable copy first. Durable 1.10 upgrades saved tool tasks to version 5. If you are coming from before Durable 1.8, the first writable open also migrates SQLite to schema 3. Keep an offline copy of the old profile for rollback.
 
 Install individual packages through your host's package manager. If npm has not made a version available yet, use its archive from the GitHub release.
 
@@ -76,7 +76,7 @@ Upgrading Agents from 0.5.0 requires installing standalone Board and updating sa
 
 ## Choose your tools
 
-Each component's guide includes its install command and host configuration.
+Each guide lists the package to install and how to connect it to your host.
 
 | Component | Use it to |
 |---|---|
@@ -87,8 +87,13 @@ Each component's guide includes its install command and host configuration.
 | [Web](packages/web) | Search the web and follow returned references through Codex |
 | [Image Generation](packages/imagegen) | Generate and edit images, saving results in the workspace |
 | [Browser](packages/browser) | Control Chrome through CDP using its existing login session |
+| [Sandbox](packages/sandbox) | Run builds and preview services in named Linux VMs |
+| [Managed MCP](packages/mcp) | Connect local and remote MCP servers on demand |
+| [GitHub Watch](packages/github-watch) | Follow issues, pull requests and Actions runs from a conversation |
 | [Agents](packages/agents) | Delegate work to persistent workers and receive their results |
 | [Board](packages/board) | Share persistent discussions between Durable conversations, independently of Agents |
+| [Agent Comms](packages/agent-comms) | Share Board discussions and Notes through an Agent Comms server |
+| [Ask](packages/ask) | Request decisions and hand off steps that need human input |
 | [Pulses](packages/pulses) | Run scheduled Markdown prompts in owned conversations and deliver passive results |
 | [Context](packages/context) | Save notes, retrieve history and resume through clean context windows |
 | [OpenAI Responses](packages/openai-responses) | Use cached OpenAI or Codex WebSockets on Node and Workers, with Responses Lite in Codex mode |
@@ -102,8 +107,12 @@ Each component's guide includes its install command and host configuration.
 | [Worker Code](packages/worker-code) | Run bounded JavaScript and ordinary tools inside Cloudflare Workers |
 | [Git](packages/git) | Read repository diffs, full-text context and images through an explicit execution capability |
 | [UI SDK](packages/ui) | Build interactive component UIs with live state, actions and streams through one host contract |
+| [Reactions](packages/reactions) | Send feedback on a finished reply with the next message |
+| [Suggestions](packages/suggestions) | Preview and edit a suggested next message before sending it |
 | [Sites](packages/sites) | Save committed source and manage ChatGPT Sites with explicit deployment visibility |
 | [Guardian](packages/guardian) | Enforce explicit tool rules and request one-shot Codex action review |
+| [Live Voice](packages/live-voice) | Start Gemini calls and dictation or hand off a call to another voice provider |
+| [Pet](packages/pet) | Follow a conversation and control voice calls from an animated companion |
 | [Grok Voice](packages/grok-voice) | Use xAI realtime voice, dictation and browser audio controls |
 | [GipPity Voice](packages/gippity-voice) | Use Codex subscription voice, dictation and browser audio controls |
 | [Settings](packages/settings) | Persist component-owned global and project preferences with revision checks |
@@ -116,7 +125,7 @@ The tool packages also expose [headless summary and detail contracts](docs/prese
 
 Code, VM Code and all three Notebook packages include shell tools. Select one execution mode per conversation. Each discovers the conversation's ordinary tools, including tools from other Durable extensions.
 
-In source builds, these five modes can send local audio to GPT-6.3 Astra through [OpenAI Responses](packages/openai-responses) in Codex mode. Use `audio(await tools.read_audio({ path: "clip.wav" }))` inside a cell. WAV, MP3, M4A, WebM and Ogg are supported. Switching to another model hides `read_audio` and omits clips from replay.
+These five modes can send local audio to GPT-6.3 Astra through [OpenAI Responses](packages/openai-responses) in Codex mode. Use `audio(await tools.read_audio({ path: "clip.wav" }))` inside a cell. WAV, MP3, M4A, WebM and Ogg are supported. Switching to another model hides `read_audio` and omits clips from replay.
 
 Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without shell, native imports or ambient network access. It is not a replacement for native Code or Notebook.
 
@@ -136,4 +145,4 @@ Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without 
 
 Run `bun run check` to validate and build all packages, then `bun run pack` to write content-hashed archives under `dist/`. `dist/artifacts.json` records each package name, version, archive filename and full SHA-256. Consume the indexed filenames rather than selecting older archives by version alone.
 
-Source checking remains strict, including exact optional properties. The existing `skipLibCheck` setting still applies to dependency declarations, including those in Chord 1.8.0.
+Source checking remains strict, including exact optional properties. The existing `skipLibCheck` setting still applies to dependency declarations, including those in Chord 1.10.0.

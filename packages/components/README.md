@@ -2,6 +2,10 @@
 
 Offer independently versioned Durable components in your app without importing Howcode. Read catalogue and package descriptors as data, check runtime and capability compatibility, then construct and bind components through the public activation contract.
 
+```sh
+npm install @howaboua/pi-durable-components@0.14.0
+```
+
 The root export provides descriptor and catalogue parsers, compatibility checks, typed host capability grants and lifecycle contracts. Package activation entries use `createComponent(request)` and return ordinary Durable extensions, Models providers or a service API. Hosts retain ownership of installation, registry publication, user selections and scheduling.
 
 Capabilities are explicit in-process grants, not a sandbox. Models owns credentials. Native process, filesystem, network, browser and audio permissions belong to the host. Missing capabilities stay unavailable rather than falling back to ambient machine access.

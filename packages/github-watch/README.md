@@ -10,6 +10,10 @@ PR watches check after seven minutes and then every minute. The first check show
 
 ## Host setup
 
+```sh
+npm install @howaboua/pi-durable-github-watch@0.14.0
+```
+
 Install `createGitHubWatch().extension` in the registry before opening the Harness. Bind the opened Harness with `watch.bind(harness)`, then select the extension where needed. The `./component` entry handles binding and shutdown for SDK hosts.
 
 The conversation's execution environment must supply an authenticated `gh`. The component uses that environment's current directory to resolve bare issue numbers. Each watch pins the admission directory and checks that subsequent calls use the same execution environment. It does not start a host shell, fall back to host credentials or accept a different GitHub hostname.

@@ -1,9 +1,9 @@
 # Durable Image Generation
 
-Generate images or edit local and recent conversation images with `imagegen`. Requires Node.js and Pi Durable, pi-ai and Chord 1.8.0, an authenticated Codex-compatible image backend or an OpenAI API key and a conversation ExecutionEnv.
+Generate images or edit local and recent conversation images with `imagegen`. Requires Node.js and Pi Durable, pi-ai and Chord 1.10.0, an authenticated Codex-compatible image backend or an OpenAI API key and a conversation ExecutionEnv.
 
 ```sh
-npm install @howaboua/pi-durable-imagegen@0.13.0
+npm install @howaboua/pi-durable-imagegen@0.14.0
 ```
 
 Install the bundle with your authenticated pi-ai Models collection. Provide a conversation reader if recent-image edits should be available:

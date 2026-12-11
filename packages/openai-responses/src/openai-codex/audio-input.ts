@@ -6,14 +6,13 @@ import {
 	UNSUPPORTED_AUDIO_INPUT_PLACEHOLDER,
 } from "../../../execution/src/audio/inline.ts";
 import type { ResponsesMode } from "../protocol.ts";
-import { ASTRA_63 } from "./model-catalog.ts";
 import type { ResponsesBody } from "./types.ts";
 
 export function supportsToolAudio(
 	mode: ResponsesMode,
 	modelId: string,
 ): boolean {
-	return mode === "codex" && modelId === ASTRA_63;
+	return mode === "codex" && modelId === "gpt-6.3-astra";
 }
 
 type WireItem = Record<string, unknown>;

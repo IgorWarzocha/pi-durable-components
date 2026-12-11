@@ -2,10 +2,10 @@
 
 Continue long conversations through saved notes and clean context windows. Notes, retained history, pending input and rollover progress live in the same SQLite database as your Durable conversation. No Codex account or provider-specific storage is required.
 
-Requires Node 22.19 or newer and Durable 1.8.0.
+Requires Node 22.19 or newer and Durable 1.10.0.
 
 ```sh
-npm install @howaboua/pi-durable-context@0.13.0
+npm install @howaboua/pi-durable-context@0.14.0
 ```
 
 ## Connect your host

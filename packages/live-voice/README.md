@@ -12,6 +12,10 @@ or OpenAI for a call or dictation. Only providers supplied by the host
 appear. Browsers use their own microphone and speaker. Dictation goes into
 the browser's editable draft without submitting it.
 
+```sh
+npm install @howaboua/pi-durable-live-voice@0.14.0
+```
+
 Load `@howaboua/pi-durable-live-voice/component` with Models, PCM audio,
 native network and state grants, and the application's shared audio lease.
 Configure a Google AI Studio API key in Models. The audio and network grants

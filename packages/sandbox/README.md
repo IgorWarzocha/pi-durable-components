@@ -4,6 +4,10 @@ Give the agent a named Linux VM for builds, service experiments and previews. St
 
 ## Start a sandbox
 
+```sh
+npm install @howaboua/pi-durable-sandbox@0.14.0
+```
+
 Sandbox needs Node.js 24 or later, QEMU with KVM on Linux or HVF on macOS, and a Gondolin image with Python 3. It is opt-in. Installing the package does not grant VM access or start a controller.
 
 The host supplies `howaboua.sandbox.host.v1` through the package's `/component` entry. Use `createSandboxHost` with the VM host's execution environment ID and a short, private state directory. The capability selects a host for each authorised conversation. Grant access only to conversations permitted to create and destroy VMs, configure their resources and outbound access, and use all instances in that state directory. Use distinct directories for distinct trust scopes.

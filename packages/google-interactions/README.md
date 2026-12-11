@@ -2,7 +2,7 @@
 
 Use Gemini 4 Hydrogen, Neon or Carbon on Google AI Studio or Google AI Ultra through Google's [v1beta Interactions API](https://aistudio.google.com/api-reference/interactions-api). Durable developer instructions reach these models as native `system_input` steps. Other AI Studio models, custom endpoints and explicit native thinking controls keep GenerateContent. Vertex is unchanged.
 
-Install `@howaboua/pi-durable-google-interactions` from a matching Durable Components release or build it from this checkout. Activate its `/component` entry with the host's `durable.network.v1` HTTP grant, or register `createGoogleApiProvider()` on the pi-ai `Models` collection **in place of** stock Google. Select the usual `google` provider and one of the three models above. A saved `google` API key or `GEMINI_API_KEY` works without a second sign-in.
+Install `@howaboua/pi-durable-google-interactions@0.14.0`. Activate its `/component` entry with the host's `durable.network.v1` HTTP grant, or register `createGoogleApiProvider()` on the pi-ai `Models` collection **in place of** stock Google. Select the usual `google` provider and one of the three models above. A saved `google` API key or `GEMINI_API_KEY` works without a second sign-in.
 
 For Google AI Ultra, supply the host app's approved Google desktop OAuth client through the `googleAiUltraClient` capability and approve native OAuth transport on the network grant. This adds `google-ai-ultra` alongside `google`. Direct factory consumers pass `ultraClient` and register the returned `ultraProvider` as well. pi-ai handles sign-in and token refresh. Other Ultra models such as Gemini 3.5 Flash-Lite receive one combined system instruction.
 

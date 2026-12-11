@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-grok-voice",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "Grok realtime voice and dictation for Pi Durable",
 	"type": "module",
 	"license": "MIT",
@@ -39,13 +39,13 @@
 		"typebox": "1.4.7",
 		"ws": "8.23.1",
 		"@types/ws": "8.18.2",
-		"@howaboua/pi-durable-components": "0.13.0",
-		"@earendil-works/pi-schema": "1.9.1"
+		"@howaboua/pi-durable-components": "0.14.0",
+		"@earendil-works/pi-schema": "1.10.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.9.1",
-		"@earendil-works/pi-ai": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
+		"@earendil-works/chord": "1.10.0",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

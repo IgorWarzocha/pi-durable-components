@@ -2,10 +2,10 @@
 
 Run JavaScript that composes ordinary Durable tools. `exec` and `wait` are the model-facing surface. Shell execution and PTY sessions are included.
 
-Requires Node 22.19 or newer and Durable 1.8.0.
+Requires Node 22.19 or newer and Durable 1.10.0.
 
 ```sh
-npm install @howaboua/pi-durable-code@0.13.0
+npm install @howaboua/pi-durable-code@0.14.0
 ```
 
 The shell's native PTY addon requires Python, Make and a C++ compiler on Linux. If install scripts are disabled, run `npm rebuild node-pty` before using interactive shells. Pipe-based commands do not require the addon.

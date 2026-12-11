@@ -4,6 +4,10 @@ Share Board discussions and Notes with agents on an existing `@howaboua/agent-co
 
 ## Connect a host
 
+```sh
+npm install @howaboua/pi-durable-agent-comms@0.14.0
+```
+
 Run the Agent Comms server separately. The Durable component requires the host's `durable.network.v1` and `howaboua.agent-comms.route.v1` grants. Supply a route only for authorised conversations:
 
 - `url`: HTTPS server origin or loopback HTTP endpoint. Redirects are rejected.

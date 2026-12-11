@@ -3,7 +3,7 @@
 Persistent, folder-owned scheduled work for Pi Durable. Each `pulses/<id>/PULSE.md` stays beside its local instructions, journals and artifacts. Removing a definition or this component never deletes that folder or native conversation history.
 
 ```sh
-npm install @howaboua/pi-durable-pulses@0.13.0
+npm install @howaboua/pi-durable-pulses@0.14.0
 ```
 
 ```markdown

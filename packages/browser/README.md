@@ -7,10 +7,10 @@ Requires Node 22.19 or newer and a browser with remote debugging enabled. The ho
 ## Install and register
 
 ```sh
-npm install @howaboua/pi-durable-browser@0.13.0
+npm install @howaboua/pi-durable-browser@0.14.0
 ```
 
-Use the package with Pi Durable, pi-ai and Chord 1.8.0:
+Use the package with Pi Durable, pi-ai and Chord 1.10.0:
 
 ```ts
 import { join } from "node:path";

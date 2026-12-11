@@ -11,6 +11,10 @@ In the next cell, `text(next())` prints `1`. Use `ALL_TOOLS` to see the selected
 
 ## Host setup
 
+```sh
+npm install @howaboua/pi-durable-vm-code@0.14.0
+```
+
 In a [component host](../../docs/marketplace.md), activate `@howaboua/pi-durable-vm-code` with the `durable.node-execution.v1` grant for the conversation's execution environment. Select it instead of another execution component. It provides `exec`, `wait`, `exec_command` and `write_stdin`. No state directory or separate V8 binary is required.
 
 For a plain Durable host, register the extension before opening the Harness, then bind it:

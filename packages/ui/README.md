@@ -3,7 +3,7 @@
 Interactive browser components backed by host-owned state, actions and streams. The root entry has no React, Git or Durable runtime import. Components run as trusted in-process code, not in a sandbox.
 
 ```sh
-npm install @howaboua/pi-durable-ui@0.13.0
+npm install @howaboua/pi-durable-ui@0.14.0
 ```
 
 ## Interactive components

@@ -47,9 +47,9 @@ const prepared = await prepareComponents(
 		compatibility: {
 			runtime: "node",
 			peers: {
-				"@earendil-works/chord": "1.8.0",
-				"@earendil-works/pi-ai": "1.8.0",
-				"@earendil-works/pi-durable": "1.8.0",
+				"@earendil-works/chord": "1.10.0",
+				"@earendil-works/pi-ai": "1.10.0",
+				"@earendil-works/pi-durable": "1.10.0",
 				"@modelcontextprotocol/sdk": "1.32.2",
 			},
 		},

@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-github-watch",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "GitHub feedback and Actions watches for Pi Durable",
 	"type": "module",
 	"license": "MIT",
@@ -33,13 +33,13 @@
 	"sideEffects": false,
 	"dependencies": {
 		"typebox": "1.4.7",
-		"@howaboua/pi-durable-components": "0.13.0",
-		"@earendil-works/pi-schema": "1.9.1"
+		"@howaboua/pi-durable-components": "0.14.0",
+		"@earendil-works/pi-schema": "1.10.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.9.1",
-		"@earendil-works/pi-ai": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
+		"@earendil-works/chord": "1.10.0",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

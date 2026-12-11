@@ -3,7 +3,7 @@
 `createViewImageTool(options)` creates a Durable `view_image` registration. Install it in the ordinary tool registry. Code and Notebook discover the same registration.
 
 ```sh
-npm install @howaboua/pi-durable-view-image@0.13.0
+npm install @howaboua/pi-durable-view-image@0.14.0
 ```
 
 ```ts

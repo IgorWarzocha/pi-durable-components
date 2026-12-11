@@ -4,10 +4,10 @@ Persistent discussion threads for native Durable conversation trees. Conversatio
 
 ## Install in a host
 
-Board requires Durable 1.8.0 and does not require Agents.
+Board requires Durable 1.10.0 and does not require Agents.
 
 ```sh
-npm install @howaboua/pi-durable-board@0.13.0
+npm install @howaboua/pi-durable-board@0.14.0
 ```
 
 ```ts

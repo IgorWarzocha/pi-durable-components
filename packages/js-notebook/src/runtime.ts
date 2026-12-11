@@ -68,7 +68,7 @@ export async function loadJsRuntime(
 	signal?.throwIfAborted();
 	const installed = await runtimePackage(
 		"@earendil-works/pi-codemode",
-		"1.8.0",
+		"1.10.0",
 		stateDirectory,
 		signal,
 	);

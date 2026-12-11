@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-pet",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "Animated companion for Pi Durable Live Voice",
 	"type": "module",
 	"license": "MIT",
@@ -37,15 +37,15 @@
 	],
 	"sideEffects": false,
 	"peerDependencies": {
-		"@earendil-works/chord": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
-		"@earendil-works/pi-ai": "1.9.1"
+		"@earendil-works/chord": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
+		"@earendil-works/pi-ai": "1.10.0"
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"dependencies": {
-		"@howaboua/pi-durable-components": "0.13.0",
+		"@howaboua/pi-durable-components": "0.14.0",
 		"typebox": "1.4.7"
 	},
 	"durable": {

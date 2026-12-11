@@ -24,4 +24,4 @@ After successful trusted publication, restrict token-based publishing on npm and
 
 ## Validate without publishing
 
-Run `node scripts/publish-npm.mjs dist/release-0.13.0 v0.13.0 validate` to inspect the local archive set. Validation never contacts npm or publishes. The publishing modes check the public registry before attempting any upload. Neither validation nor local preparation proves credentials, npm scope ownership or trusted-publisher configuration.
+Run `node scripts/publish-npm.mjs dist/release-0.14.0 v0.14.0 validate` to inspect the local archive set. Validation never contacts npm or publishes. The publishing modes check the public registry before attempting any upload. Neither validation nor local preparation proves credentials, npm scope ownership or trusted-publisher configuration.

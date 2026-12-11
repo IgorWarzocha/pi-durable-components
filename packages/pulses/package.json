@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-pulses",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "Persistent native scheduled pulse conversations",
 	"type": "module",
 	"license": "MIT",
@@ -34,12 +34,12 @@
 	"sideEffects": false,
 	"dependencies": {
 		"typebox": "1.4.7",
-		"@howaboua/pi-durable-components": "0.13.0"
+		"@howaboua/pi-durable-components": "0.14.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.9.1",
-		"@earendil-works/pi-ai": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
+		"@earendil-works/chord": "1.10.0",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

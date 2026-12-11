@@ -7,6 +7,7 @@ import {
 	type JsonObject,
 	LiveDoc,
 	NestedCallDoc,
+	type NestedCallOptions,
 	type NestedToolCall,
 	type NestedToolExecutionResult,
 	type TaskId,
@@ -18,8 +19,6 @@ import { Equal } from "typebox/value";
 import { captureNativeCalls, forwardCall } from "./forwarding.ts";
 import { InvocationDoc } from "./invocation-state.ts";
 import { ToolOriginDoc } from "./tool-origin.ts";
-
-type CallOptions = { readonly key?: string; readonly progress?: boolean };
 
 export function assertNestedKey(key: string) {
 	if (
@@ -45,19 +44,19 @@ export function nativeToolCalls<I, S, R, H extends object>(
 		name: string,
 		args: JsonObject,
 		callContext: Context,
-		options?: CallOptions & { readonly wait?: true },
+		options?: NestedCallOptions & { readonly wait?: true },
 	): Promise<NestedToolExecutionResult>;
 	function execute(
 		name: string,
 		args: JsonObject,
 		callContext: Context,
-		options: CallOptions & { readonly wait: false },
+		options: NestedCallOptions & { readonly wait: false },
 	): Promise<NestedToolCall>;
 	async function execute(
 		name: string,
 		args: JsonObject,
 		callContext: Context,
-		options: CallOptions & { readonly wait?: boolean } = {},
+		options: NestedCallOptions & { readonly wait?: boolean } = {},
 	): Promise<NestedToolCall | NestedToolExecutionResult> {
 		assertLive();
 		if (options.key !== undefined) assertNestedKey(options.key);
@@ -81,6 +80,7 @@ export function nativeToolCalls<I, S, R, H extends object>(
 				if (
 					input?.kind !== "nested" ||
 					input.call.name !== name ||
+					input.namespace !== options.namespace ||
 					!Equal(input.call.arguments, call.arguments)
 				)
 					throw new Error(
@@ -97,6 +97,9 @@ export function nativeToolCalls<I, S, R, H extends object>(
 						key,
 						call,
 						...(options.progress === false ? { progress: false } : {}),
+						...(options.namespace === undefined
+							? {}
+							: { namespace: options.namespace }),
 					},
 					{
 						ownership: { kind: "task", taskId: runtime.taskId },

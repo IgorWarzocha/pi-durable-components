@@ -2,16 +2,16 @@
 
 An app can list these components, inspect their requirements without executing package code, and activate approved packages through one public contract. Howcode uses the same contract. No Howcode package, adapter format or settings path is required.
 
-The 0.13.0 catalogue includes activation entries and libraries. Package-root APIs remain available for direct integration.
+The 0.14.0 catalogue includes activation entries and libraries. Package-root APIs remain available for direct integration.
 
 ## Discover and inspect
 
 The official catalogue is [marketplace.json](https://raw.githubusercontent.com/IgorWarzocha/pi-durable-components/main/marketplace.json). A release also contains `catalogue.json`. The SDK ships the same data at `@howaboua/pi-durable-components/catalogue.json`. Entries identify exact npm versions. Adding a catalogue does not install or enable its contents.
 
-Install the host SDK with the matching runtime peers. The [0.13.0 release](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.13.0) also provides an SDK archive if the npm version is not yet available.
+Install the host SDK with the matching runtime peers. The [0.14.0 release](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.14.0) also provides an SDK archive if the npm version is not yet available.
 
 ```sh
-npm install @howaboua/pi-durable-components@0.13.0 @earendil-works/pi-durable@1.8.0 @earendil-works/pi-ai@1.8.0 @earendil-works/chord@1.8.0 @modelcontextprotocol/sdk@1.32.2
+npm install @howaboua/pi-durable-components@0.14.0 @earendil-works/pi-durable@1.10.0 @earendil-works/pi-ai@1.10.0 @earendil-works/chord@1.10.0 @modelcontextprotocol/sdk@1.32.2
 ```
 
 Read remote catalogue data with `parseComponentCatalog`. In a Node host, inspect a chosen entry before installing it:

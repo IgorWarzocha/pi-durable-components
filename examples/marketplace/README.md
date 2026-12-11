@@ -2,11 +2,11 @@
 
 This offline example activates Apply Patch and Context through their public `./component` entries. It opens real SQLite storage and a Durable Harness, observes native input placement separately from completion, retires the generation, rejoins the original input and closes bindings after the Harness. It uses pi-ai's deterministic faux provider, so no credentials or live service are needed.
 
-Use Node.js 22.19 or newer. Copy `main.mjs` into a new directory, then run the commands below. If the npm versions are not yet available, substitute the three archives from the [0.13.0 release](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.13.0) for the three `@howaboua/` specs.
+Use Node.js 22.19 or newer. Copy `main.mjs` into a new directory, then run the commands below. If the npm versions are not yet available, substitute the three archives from the [0.14.0 release](https://github.com/IgorWarzocha/pi-durable-components/releases/tag/v0.14.0) for the three `@howaboua/` specs.
 
 ```sh
 npm init -y
-npm install --ignore-scripts @howaboua/pi-durable-components@0.13.0 @howaboua/pi-durable-apply-patch@0.13.0 @howaboua/pi-durable-context@0.13.0 @earendil-works/pi-durable@1.8.0 @earendil-works/pi-ai@1.8.0 @earendil-works/chord@1.8.0 @modelcontextprotocol/sdk@1.32.2
+npm install --ignore-scripts @howaboua/pi-durable-components@0.14.0 @howaboua/pi-durable-apply-patch@0.14.0 @howaboua/pi-durable-context@0.14.0 @earendil-works/pi-durable@1.10.0 @earendil-works/pi-ai@1.10.0 @earendil-works/chord@1.10.0 @modelcontextprotocol/sdk@1.32.2
 node main.mjs
 ```
 

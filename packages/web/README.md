@@ -1,9 +1,9 @@
 # Durable Web
 
-Search the web and follow returned page references with the `web_run` tool. Requires Pi Durable, pi-ai and Chord 1.8.0, plus an authenticated Codex-compatible backend. Node is the default runtime; Cloudflare Workers can use native fetch.
+Search the web and follow returned page references with the `web_run` tool. Requires Pi Durable, pi-ai and Chord 1.10.0, plus an authenticated Codex-compatible backend. Node is the default runtime; Cloudflare Workers can use native fetch.
 
 ```sh
-npm install @howaboua/pi-durable-web@0.13.0
+npm install @howaboua/pi-durable-web@0.14.0
 ```
 
 Install the bundle in your Durable registry, passing the same authenticated pi-ai Models collection used by your application:

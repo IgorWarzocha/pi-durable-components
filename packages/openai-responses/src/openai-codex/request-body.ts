@@ -204,9 +204,14 @@ export function buildRequestBody<TApi extends Api>(
 	const clampedReasoning = options?.reasoning
 		? clampThinkingLevel(model, options.reasoning)
 		: undefined;
-	const reasoningEffort =
+	const requestedEffort =
 		options?.reasoningEffort ??
-		(clampedReasoning === "off" ? undefined : clampedReasoning);
+		(clampedReasoning === "off" ? undefined : clampedReasoning) ??
+		(mode === "direct" && options?.reasoningSummary ? "medium" : undefined);
+	const level = requestedEffort === "none" ? "off" : requestedEffort;
+	// A missing mapping allows the native value; null explicitly disallows it.
+	const mapped = level && model.thinkingLevelMap?.[level];
+	const effort = mapped === undefined ? requestedEffort : mapped;
 	if (mode === "direct") {
 		// pi-ai 1.0.2's direct ChatGPT grant rejects token caps, temperature and cache controls.
 		const subscription = !options?.apiKey?.startsWith("sk-");
@@ -231,14 +236,10 @@ export function buildRequestBody<TApi extends Api>(
 		}
 		if (options?.toolChoice !== undefined)
 			body.tool_choice = options.toolChoice;
-		const effort =
-			reasoningEffort ?? (options?.reasoningSummary ? "medium" : undefined);
-		if (model.reasoning) {
-			if (effort) {
+		if (model.reasoning && effort !== null) {
+			if (effort !== undefined) {
 				body.reasoning = {
-					effort:
-						model.thinkingLevelMap?.[effort === "none" ? "off" : effort] ??
-						effort,
+					effort,
 					summary: options?.reasoningSummary || "auto",
 				};
 				body.include = ["reasoning.encrypted_content"];
@@ -249,28 +250,14 @@ export function buildRequestBody<TApi extends Api>(
 			body.text = { verbosity: options.textVerbosity };
 		Object.assign(
 			body,
-			resolveSamplingParams(
-				model,
-				effort === "none" ? "off" : (effort ?? "off"),
-				options?.samplingParams,
-			),
+			resolveSamplingParams(model, level ?? "off", options?.samplingParams),
 		);
 		return body;
 	}
-	if (reasoningEffort !== undefined) {
-		const thinkingLevelMap = model.thinkingLevelMap as
-			| Record<string, string | null | undefined>
-			| undefined;
-		const effort =
-			reasoningEffort === "none"
-				? (thinkingLevelMap?.["off"] ?? "none")
-				: (thinkingLevelMap?.[reasoningEffort] ?? reasoningEffort);
-		if (effort === null) return body;
+	if (effort !== undefined && effort !== null) {
 		body.reasoning = {
 			effort: clampReasoningEffort(model.id, effort),
-			summary: ((
-				options as { reasoningSummary?: string | undefined } | undefined
-			)?.reasoningSummary ?? "auto") as string,
+			summary: options?.reasoningSummary ?? "auto",
 		};
 	}
 

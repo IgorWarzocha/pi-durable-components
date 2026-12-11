@@ -8,6 +8,10 @@ For a manual step such as signing in, the agent opens a handoff. Only the authen
 
 ## Attach a presentation
 
+```sh
+npm install @howaboua/pi-durable-ask@0.14.0
+```
+
 Select the component on conversations that can present questions. For catalogue activation, provide `askPresentation` from `@howaboua/pi-durable-ask/component`. Return true from `canPresent` only for conversations with an available route.
 
 Use the component API's `watch(conversationId, context)` to display pending requests. Read its initial `value`, then call `start` to receive changes. Stop the watch on unmount. Send ordered answers through `reply` with source `"human"`. Use exact choice labels in `selections`, `other` for free text and `comment` for optional context. Empty `other` requests rephrasing. Send `{ dismissed: true }` to dismiss the question.

@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-web",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "Codex web search and navigation for Pi Durable",
 	"type": "module",
 	"license": "MIT",
@@ -39,12 +39,12 @@
 		"proxy-from-env": "2.1.0",
 		"undici": "8.14.0",
 		"typebox": "1.4.7",
-		"@howaboua/pi-durable-components": "0.13.0"
+		"@howaboua/pi-durable-components": "0.14.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/chord": "1.9.1",
-		"@earendil-works/pi-ai": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
+		"@earendil-works/chord": "1.10.0",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

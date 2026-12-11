@@ -5,7 +5,7 @@ Manage Sites, save committed source and deploy explicitly as private or shared. 
 Register ordinary Durable tools. Code and Notebook discover them automatically.
 
 ```sh
-npm install @howaboua/pi-durable-sites@0.13.0
+npm install @howaboua/pi-durable-sites@0.14.0
 ```
 
 ```ts

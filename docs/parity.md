@@ -1,6 +1,6 @@
 # Agent Stuff sync
 
-Last synced Agent Stuff `dev`: [`919df1be43fcb33d1d9fecfda551e1b24de91eb0`](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/919df1be43fcb33d1d9fecfda551e1b24de91eb0) on 2026-12-11. The [release on main](https://github.com/IgorWarzocha/howaboua-agent-stuff/commit/defdf64523534bdee9075c0786314c2e9dfe1f26) has the same implementation. Verified at component commit `6597bcf` with Pi 1.9.1. Not released.
+Last synced Agent Stuff `dev`: [`919df1be43fcb33d1d9fecfda551e1b24de91eb0`](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/919df1be43fcb33d1d9fecfda551e1b24de91eb0) on 2026-12-11. The [release on main](https://github.com/IgorWarzocha/howaboua-agent-stuff/commit/defdf64523534bdee9075c0786314c2e9dfe1f26) has the same implementation. Verified at component commit `6597bcf` with Pi 1.9.1. Included in release 0.14.0.
 
 To find what changed:
 
@@ -23,6 +23,8 @@ Through Durable and the built Codex provider, Code, VM Code and all three Notebo
 
 JS Notebook reopened project checkpoints and whole-VM profiles from 0.13.0 and `ff233c6` without replay. Saved closures, cyclic objects, class instances, tool hooks and stored values survived. The restored notebook sent audio through Durable, saved again and reopened. Unknown fingerprints were rejected without replacing live state.
 
-## Durable 1.8 alignment
+## Durable 1.10 alignment
 
-Release 0.13.0 targets [Pi v1.8.0](https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea). Durable 1.8 migrates SQLite to schema 3 and StoreStorage to schema 2 on open. Trial with a disposable profile before first writable open. Fsynced JsonlStorage needs the execution environment's `FileSystem.flushDir`.
+Release 0.14.0 targets [Pi v1.10.0](https://github.com/earendil-works/pi/tree/23b38e60d3506a7fefc2b31db65e680f4d7a8350). Since release 0.13.0, Durable has moved `pi.live` to version 4 and `pi.tool` to version 5. Try the upgrade on a disposable profile before the first writable open.
+
+For profiles older than Durable 1.8, opening storage also migrates SQLite to schema 3 and StoreStorage to schema 2. Fsynced JsonlStorage needs the execution environment's `FileSystem.flushDir`.

@@ -1,6 +1,6 @@
 {
 	"name": "@howaboua/pi-durable-openai-responses",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "OpenAI and Codex Responses provider with cached WebSockets and explicit Worker support",
 	"type": "module",
 	"license": "MIT",
@@ -36,10 +36,10 @@
 		"proxy-from-env": "2.1.0",
 		"sharp": "0.35.6",
 		"undici": "8.14.0",
-		"@howaboua/pi-durable-components": "0.13.0"
+		"@howaboua/pi-durable-components": "0.14.0"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-ai": "1.9.1",
+		"@earendil-works/pi-ai": "1.10.0",
 		"@modelcontextprotocol/sdk": ">=1.32.2 <2"
 	},
 	"publishConfig": {

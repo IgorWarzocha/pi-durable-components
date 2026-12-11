@@ -3,7 +3,7 @@
 Guardian blocks explicitly selected tools or reviews one pending action before execution. Rules are empty by default. Unmatched calls pass through. A matching block rule wins over review and makes no inference.
 
 ```sh
-npm install @howaboua/pi-durable-guardian@0.13.0
+npm install @howaboua/pi-durable-guardian@0.14.0
 ```
 
 ```ts

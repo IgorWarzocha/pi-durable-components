@@ -1,9 +1,9 @@
 # Grok voice for Pi Durable
 
-Realtime xAI conversation, manual dictation and HTTPS browser controls, with Durable-owned lifecycle and ordinary Durable tools. Requires Node 22.19+, Durable/Models 1.8.0 and an existing xAI credential. Voice is a transport into the selected conversation, not a replacement chat model.
+Realtime xAI conversation, manual dictation and HTTPS browser controls, with Durable-owned lifecycle and ordinary Durable tools. Requires Node 22.19+, Durable/Models 1.10.0 and an existing xAI credential. Voice is a transport into the selected conversation, not a replacement chat model.
 
 ```sh
-npm install @howaboua/pi-durable-grok-voice@0.13.0
+npm install @howaboua/pi-durable-grok-voice@0.14.0
 ```
 
 ## Transcribe browser audio
