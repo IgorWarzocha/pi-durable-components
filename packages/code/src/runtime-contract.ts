@@ -2,6 +2,7 @@ import type { JsToolNamespace } from "../../execution/src/tool-namespaces.ts";
 
 export type RuntimeContentItem =
 	| { type: "input_text"; text: string }
+	| { type: "input_audio"; audio_url: string }
 	| {
 			type: "input_image";
 			image_url: string;

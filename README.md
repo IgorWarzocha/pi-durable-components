@@ -116,6 +116,8 @@ The tool packages also expose [headless summary and detail contracts](docs/prese
 
 Code, VM Code and all three Notebook packages include shell tools. Select one execution mode per conversation. Each discovers the conversation's ordinary tools, including tools from other Durable extensions.
 
+In source builds, these five modes can send local audio to GPT-6.3 Astra through [OpenAI Responses](packages/openai-responses) in Codex mode. Use `audio(await tools.read_audio({ path: "clip.wav" }))` inside a cell. WAV, MP3, M4A, WebM and Ogg are supported. Switching to another model hides `read_audio` and omits clips from replay.
+
 Worker Code is a separate, bounded execution mode. It uses QuickJS WASM without shell, native imports or ambient network access. It is not a replacement for native Code or Notebook.
 
 ## Before you run

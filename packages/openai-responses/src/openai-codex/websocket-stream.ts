@@ -5,6 +5,7 @@ import type {
 	Model,
 } from "@earendil-works/pi-ai";
 import { responsesWebSocketEvent } from "../protocol.ts";
+import type { AudioRecovery } from "./audio-recovery.ts";
 import {
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
 	DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS,
@@ -81,6 +82,7 @@ export async function processWebSocketStream<TApi extends Api>(
 		  }
 		| undefined,
 	onCompleted?: (sent: string, responseId: string) => Promise<void>,
+	audio?: AudioRecovery,
 ): Promise<void> {
 	let completedId: string | undefined;
 	let streamStarted = false;
@@ -117,11 +119,12 @@ export async function processWebSocketStream<TApi extends Api>(
 	// WebSocket continuation still works via connection-scoped previous_response_id state.
 	const fullBody = body;
 	const cachedRequest: CachedWebSocketRequestBodyResult =
-		useCachedContext && entry
+		useCachedContext && entry && !audio?.retries
 			? buildCachedWebSocketRequestBody(entry.continuation, fullBody)
 			: ({
 					body: fullBody,
-					decision: useCachedContext ? "no_session_cache_entry" : "disabled",
+					decision:
+						useCachedContext && !entry ? "no_session_cache_entry" : "disabled",
 				} satisfies CachedWebSocketRequestBodyResult);
 	const requestBody = cachedRequest.body;
 	const recordDiagnostics = noThrowCodexDiagnosticsSink(diagnostics?.record);
@@ -218,6 +221,7 @@ export async function processWebSocketStream<TApi extends Api>(
 				serviceTier: readServiceTier(requestBody.service_tier),
 				onOutputItemDone: (item) => responseItems.push(item),
 			},
+			audio,
 		);
 		if (options?.signal?.aborted) {
 			keepConnection = false;

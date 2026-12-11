@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { inspect } from "node:util";
 import { serialize } from "node:v8";
-import { createContentOutput } from "../../execution/src/content-output.ts";
+import {
+	createAudioOutput,
+	createContentOutput,
+	omitAudioUrls,
+} from "../../execution/src/content-output.ts";
 import { LiveEvaluator } from "./live-evaluator.ts";
 import {
 	CheckpointRestoreError,
@@ -138,7 +142,13 @@ async function run(input: TsWorkerInput): Promise<void> {
 	): void => {
 		if (outputTruncated) return;
 		for (const item of items) {
-			const size = item.text?.length ?? item.image_url?.length ?? 0;
+			if (item.type === "input_text") item.text = omitAudioUrls(item.text);
+			const size =
+				item.type === "input_text"
+					? item.text.length
+					: item.type === "input_image"
+						? item.image_url.length
+						: 0;
 			if (outputChars + size > 32 * 1024 * 1024 || outputItems >= 10000) {
 				outputTruncated = true;
 				send({
@@ -235,7 +245,11 @@ async function run(input: TsWorkerInput): Promise<void> {
 			throw new Error("image detail must be auto, low, high or original");
 		emit([{ type: "input_image", image_url: url, detail: requested }]);
 	};
-	const content = createContentOutput(text, image);
+	const audio = createAudioOutput(
+		(url) => emit([{ type: "input_audio", audio_url: url }]),
+		text,
+	);
+	const content = createContentOutput(text, image, audio);
 	const generatedImage = (value: unknown): void => {
 		if (
 			!record(value) ||
@@ -460,6 +474,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 			ALL_TOOLS: evaluator.values.clone(input.toolMetadata),
 			text,
 			image,
+			audio,
 			content,
 			generatedImage,
 			notify: (value: unknown) =>
@@ -489,12 +504,15 @@ async function run(input: TsWorkerInput): Promise<void> {
 							checkpointPrelude.replaceAll("__values[", "__restoredValues["),
 						);
 				} catch (cause) {
-					failedRestoreBindings =
-						cause instanceof CheckpointRestoreError
-							? cause.bindings
-							: [...deferred];
-					restoreFailure = `TS checkpoint restoration failed: ${cause instanceof Error ? cause.message : String(cause)}. The cell body did not run and the saved checkpoint was preserved. Unpin the affected checkpoint binding or reset before retrying`;
-					throw new Error(restoreFailure);
+					const message = `TS checkpoint restoration failed: ${cause instanceof Error ? cause.message : String(cause)}. The cell body did not run and the saved checkpoint was preserved. Unpin the affected checkpoint binding or reset before retrying`;
+					if (!input.restore) {
+						failedRestoreBindings =
+							cause instanceof CheckpointRestoreError
+								? cause.bindings
+								: [...deferred];
+						restoreFailure = message;
+					}
+					throw new Error(message);
 				}
 			}
 			for (const binding of hookBindings) {
@@ -569,11 +587,15 @@ async function run(input: TsWorkerInput): Promise<void> {
 				throw new Error(
 					"TS checkpoint exceeds the storage budget; retain less data or increase the heap budget",
 				);
+			const unreadableNames = new Set(unreadable.map(({ name }) => name));
 			send({
 				kind: "live-done",
 				...capture,
 				sourceStarted,
-				skipped: [...unreadable, ...capture.skipped],
+				skipped: [
+					...unreadable,
+					...capture.skipped.filter(({ name }) => !unreadableNames.has(name)),
+				],
 				...(error ? { error } : {}),
 			});
 		} catch (cause) {
@@ -606,6 +628,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 		"ALL_TOOLS",
 		"text",
 		"image",
+		"audio",
 		"content",
 		"generatedImage",
 		"notify",
@@ -673,6 +696,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 		input.toolMetadata,
 		text,
 		image,
+		audio,
 		content,
 		generatedImage,
 		(value: unknown) => send({ kind: "notify", text: stringify(value) }),

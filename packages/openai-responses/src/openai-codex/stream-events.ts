@@ -5,6 +5,7 @@ import type {
 	Model,
 } from "@earendil-works/pi-ai";
 import { processResponsesStream } from "../openai-responses/shared.ts";
+import type { AudioRecovery } from "./audio-recovery.ts";
 import {
 	CODEX_RESPONSE_STATUSES,
 	DEFAULT_OVERLOAD_INITIAL_RETRY_DELAY_MS,
@@ -12,6 +13,8 @@ import {
 	DEFAULT_OVERLOAD_RETRY_DELAY_MS,
 } from "./constants.ts";
 import {
+	type AudioRejection,
+	audioRejection,
 	codexErrorMessage,
 	isRetryableStreamStatus,
 	isTerminalRateLimitError,
@@ -51,6 +54,7 @@ const FATAL_CODEX_ERROR_CODES = new Set([
 ]);
 
 class CodexApiError extends Error {
+	readonly audio?: AudioRejection | undefined;
 	readonly code?: string | undefined;
 	readonly payload?: StreamEventShape | undefined;
 	readonly retryable: boolean;
@@ -60,6 +64,7 @@ class CodexApiError extends Error {
 	constructor(
 		message: string,
 		options?: {
+			audio?: AudioRejection | undefined;
 			code?: string | undefined;
 			payload?: StreamEventShape | undefined;
 			retryable?: boolean | undefined;
@@ -70,9 +75,10 @@ class CodexApiError extends Error {
 	) {
 		super(message);
 		this.name = "CodexApiError";
+		this.audio = options?.audio;
 		this.code = options?.code;
 		this.payload = options?.payload;
-		this.retryable = options?.retryable ?? false;
+		this.retryable = !this.audio && (options?.retryable ?? false);
 		this.retryAfter =
 			options?.retryAfter ??
 			(options?.retryDelayMs !== undefined
@@ -120,6 +126,10 @@ export function isCodexApiError(error: unknown): boolean {
 	return error instanceof CodexApiError;
 }
 
+export function isCombinedAudioLimit(error: unknown): boolean {
+	return error instanceof CodexApiError && error.audio === "combined_limit";
+}
+
 export function codexStreamRetryDelay(error: unknown): number | undefined {
 	return error instanceof CodexApiError && error.retryAfter !== undefined
 		? Math.max(0, error.retryAfter - performance.now())
@@ -131,8 +141,10 @@ export function createCodexHttpError(
 	code: string | undefined,
 	status: number,
 	retryAfter?: number,
+	audio?: AudioRejection,
 ): Error {
 	return new CodexApiError(message, {
+		audio,
 		...(code ? { code } : {}),
 		status,
 		retryAfter,
@@ -326,6 +338,7 @@ export async function* mapCodexEvents(
 			throw new CodexApiError(
 				`Codex error: ${codexErrorMessage(code, message) || code || JSON.stringify(event)}`,
 				{
+					audio: audioRejection(status, event["error"] ?? event),
 					code,
 					payload: event,
 					retryable: isRetryableCodexApiFailure(code, message, status, true),
@@ -352,6 +365,7 @@ export async function* mapCodexEvents(
 			throw new CodexApiError(
 				codexErrorMessage(code, message) || "Codex response failed",
 				{
+					audio: audioRejection(status, error),
 					code,
 					payload: event,
 					retryable: isRetryableCodexApiFailure(code, message, status, true),
@@ -419,9 +433,10 @@ export async function processMappedCodexResponsesStream<TApi extends Api>(
 	stream: AssistantMessageEventStream,
 	model: Model<TApi>,
 	options: OpenAICodexStreamOptions | undefined,
+	audio?: AudioRecovery,
 ): Promise<void> {
 	await processResponsesStream(
-		events as AsyncIterable<never>,
+		(audio?.waitForOutput(events) ?? events) as AsyncIterable<never>,
 		output,
 		stream,
 		model,
@@ -435,6 +450,7 @@ export async function processCodexResponsesStream<TApi extends Api>(
 	stream: AssistantMessageEventStream,
 	model: Model<TApi>,
 	options: OpenAICodexStreamOptions | undefined,
+	audio?: AudioRecovery,
 ): Promise<void> {
 	await processMappedCodexResponsesStream(
 		mapCodexEvents(events, output, (event) =>
@@ -444,5 +460,6 @@ export async function processCodexResponsesStream<TApi extends Api>(
 		stream,
 		model,
 		options,
+		audio,
 	);
 }

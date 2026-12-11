@@ -256,8 +256,7 @@ async function installNotebookExamples(
 		);
 		if (result.status !== "ok") return [];
 		const output = result.items
-			.filter(({ type }) => type === "input_text")
-			.map(({ text }) => text ?? "")
+			.map((item) => (item.type === "input_text" ? item.text : ""))
 			.join("");
 		const start = output.indexOf(marker);
 		if (start === -1) return [];

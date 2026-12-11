@@ -4,6 +4,7 @@ import {
 	type TaskId,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
+import { createReadAudioTool } from "../../execution/src/audio/read-audio.ts";
 import {
 	EXEC_DESCRIPTION,
 	WAIT_DESCRIPTION,
@@ -18,7 +19,7 @@ import {
 	type CellCoordinatorOptions,
 	createCellCoordinator,
 	directToolYieldTime,
-	readToolContract,
+	nestedContracts,
 } from "../../execution/src/index.ts";
 import {
 	execSchema,
@@ -105,10 +106,7 @@ export function createCodeMode(options: CodeModeOptions) {
 			typeof args === "string" ? { code: args } : execArguments(args),
 		async execute(args, api, context) {
 			const parsed = parseExecSource(args.code);
-			const contracts = (await api.agent(context)).callable
-				.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
-				.map(readToolContract)
-				.filter((contract) => !contract.nativeOnly);
+			const contracts = nestedContracts(await api.agent(context), api.models);
 			const yieldMs =
 				directToolYieldTime(parsed.code, contracts) ??
 				parsed.yieldTimeMs ??
@@ -177,14 +175,15 @@ export function createCodeMode(options: CodeModeOptions) {
 		/** Bind the same Harness that owns this extension to retain native-only provider tools. */
 		/** Bind the owning Harness before execution to retain native nested display receipts. */
 		bind: coordinator.bind,
+		backgroundShells: shell.backgroundShells,
 		extension: {
 			...coordinator.extension,
-			tools: [exec, wait, ...shell.tools],
+			tools: [exec, wait, ...shell.tools, createReadAudioTool()],
 			sections: [
 				section("code", (input) =>
 					executionPrompt(
 						"Each exec call runs in a fresh JavaScript context without console, imports, Node, or browser APIs. Use wait for exec cells and tools.write_stdin for shell sessions.",
-						input.agent.callable,
+						input.agent,
 						{ namespaces: true },
 					),
 				),

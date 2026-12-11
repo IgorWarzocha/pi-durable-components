@@ -1,3 +1,4 @@
+import type { ConversationId } from "@earendil-works/pi-durable";
 import {
 	normalizePipeOutput,
 	truncateOutput,
@@ -30,10 +31,11 @@ export interface ExecSessionSnapshot {
 	terminating: boolean;
 }
 
-export type ExecSessionChangeReason = "start" | "output" | "exit" | "terminate";
-
 type ExecSession = ProcessExecSession;
-const MAX_COMMAND_HISTORY = 256;
+type CountListener = (
+	conversationId: ConversationId,
+	runningCount: number,
+) => void;
 const MAX_COMPLETED_SESSION_HISTORY = 32;
 const MAX_COMPLETED_SESSION_OUTPUT_CHARS = 64 * 1024;
 const MAX_COMPLETED_SESSION_OUTPUT_TOKENS =
@@ -44,27 +46,44 @@ const DEFAULT_MAX_PIPE_SESSION_BUFFER_CHARS = 256 * 1024 * 1024;
 /** Own live visibility, bounded output, termination visibility and process-local completed history. */
 export class ExecSessionStore {
 	private readonly sessions = new Map<number, ExecSession>();
-	private readonly commandHistory = new Map<
-		number,
-		{ owner: string | undefined; command: string }
-	>();
 	private readonly completedResults = new Map<
 		number,
-		{ owner: string | undefined; result: UnifiedExecResult }
+		{ owner: ConversationId | undefined; result: UnifiedExecResult }
 	>();
-	private readonly changeListeners = new Set<
-		(reason: ExecSessionChangeReason) => void
-	>();
-	private readonly exitListeners = new Set<
-		(sessionId: number, command: string) => void
-	>();
+	private readonly counts = new Map<ConversationId, number>();
+	private listeners: Set<CountListener> | undefined = new Set();
 	private readonly configuredMaxSessionBufferChars: number | undefined;
+
 	constructor(configuredMaxSessionBufferChars?: number) {
 		this.configuredMaxSessionBufferChars = configuredMaxSessionBufferChars;
 	}
+
+	/** Only exposed, still-running shell sessions count. Subscribe to changes, including zero on close. */
+	readonly backgroundShells = Object.freeze({
+		count: (id: ConversationId) => this.counts.get(id) ?? 0,
+		subscribe: (listener: CountListener) => {
+			this.listeners?.add(listener);
+			return () => {
+				this.listeners?.delete(listener);
+			};
+		},
+	});
+
+	private publishCount(owner: ConversationId, count: number): void {
+		if (this.backgroundShells.count(owner) === count) return;
+		if (count) this.counts.set(owner, count);
+		else this.counts.delete(owner);
+		for (const listener of [...(this.listeners ?? [])]) {
+			try {
+				listener(owner, count);
+			} catch (error) {
+				console.warn("Could not notify a background shell observer", error);
+			}
+		}
+	}
+
 	add(session: ExecSession): void {
 		this.sessions.set(session.id, session);
-		this.rememberCommand(session);
 	}
 	get(id: number): ExecSession | undefined {
 		return this.sessions.get(id);
@@ -72,25 +91,26 @@ export class ExecSessionStore {
 	remove(id: number): void {
 		this.sessions.delete(id);
 	}
-	removeOwner(owner: string): void {
-		for (const entries of [
-			this.sessions,
-			this.commandHistory,
-			this.completedResults,
-		])
+	removeOwner(owner: ConversationId): void {
+		for (const entries of [this.sessions, this.completedResults])
 			for (const [id, entry] of entries)
 				if (entry.owner === owner) entries.delete(id);
+		this.publishCount(owner, 0);
 	}
 	clear(): void {
 		this.sessions.clear();
-		this.commandHistory.clear();
 		this.completedResults.clear();
+		for (const owner of this.counts.keys()) this.publishCount(owner, 0);
+		this.listeners = undefined;
+	}
+	hasCompleted(id: number, owner: ConversationId): boolean {
+		return this.completedResults.get(id)?.owner === owner;
 	}
 	completedPoll(
 		sessionId: number,
 		chars: string,
 		maxOutputTokens?: number,
-		owner?: string,
+		owner?: ConversationId,
 	): UnifiedExecResult | undefined {
 		const completed = this.completedResults.get(sessionId);
 		if (!completed || completed.owner !== owner) return undefined;
@@ -99,19 +119,6 @@ export class ExecSessionStore {
 				`Process id ${sessionId} already exited with code ${completed.result.exit_code}; cannot write stdin`,
 			);
 		return this.replayCompletedResult(completed.result, maxOutputTokens);
-	}
-	private rememberCommand(session: ExecSession): void {
-		this.commandHistory.set(session.id, {
-			owner: session.owner,
-			command: session.command,
-		});
-		if (this.commandHistory.size <= MAX_COMMAND_HISTORY) {
-			return;
-		}
-		const oldest = this.commandHistory.keys().next().value;
-		if (oldest !== undefined) {
-			this.commandHistory.delete(oldest);
-		}
 	}
 
 	private rememberCompletedResult(
@@ -158,7 +165,7 @@ export class ExecSessionStore {
 		maxOutputTokens?: number,
 	): UnifiedExecResult {
 		const completed =
-			session.exitCode !== undefined && session.exitCode !== null;
+			session.exitCode !== undefined && this.sessions.has(session.id);
 		const replaySnapshot = completed
 			? makeSnapshotResult(
 					session,
@@ -183,43 +190,58 @@ export class ExecSessionStore {
 		return result;
 	}
 
-	notify(
-		session: ExecSession,
-		reason: ExecSessionChangeReason = "output",
-	): void {
+	private notify(session: ExecSession): void {
 		session.updatedAt = Date.now();
 		for (const listener of session.listeners) {
 			listener();
 		}
-		if (session.exposed) this.notifyChanged(reason);
 	}
 
-	private notifyChanged(reason: ExecSessionChangeReason): void {
-		for (const listener of this.changeListeners) {
-			listener(reason);
-		}
-	}
-
-	finalizeSession(
-		session: ExecSession,
-		reason: ExecSessionChangeReason = "exit",
-	): void {
+	finalizeSession(session: ExecSession): void {
 		if (session.finalized) return;
 		session.finalized = true;
-		for (const listener of this.exitListeners) {
-			listener(session.id, session.command);
+		this.notify(session);
+		if (!session.exposed || !this.sessions.has(session.id)) return;
+		if (session.owner !== undefined) {
+			this.publishCount(
+				session.owner,
+				this.backgroundShells.count(session.owner) - 1,
+			);
 		}
-		this.notify(session, reason);
+		// Keep recent unread exits at full resolution. Older tails share the bounded replay cache.
+		let oldest: ExecSession | undefined;
+		let retained = 0;
+		for (const entry of this.sessions.values()) {
+			if (!entry.exposed || !entry.finalized) continue;
+			oldest ??= entry;
+			if (++retained <= MAX_COMPLETED_SESSION_HISTORY) continue;
+			this.sessions.delete(oldest.id);
+			this.rememberCompletedResult(
+				oldest,
+				makeSnapshotResult(
+					oldest,
+					0,
+					MAX_COMPLETED_SESSION_OUTPUT_TOKENS,
+					true,
+				),
+			);
+			break;
+		}
 	}
 
 	private exposeSession(session: ExecSession): void {
 		if (
+			!this.sessions.has(session.id) ||
 			session.exposed ||
 			(session.exitCode !== undefined && session.exitCode !== null)
 		)
 			return;
 		session.exposed = true;
-		this.notifyChanged("start");
+		if (session.owner !== undefined)
+			this.publishCount(
+				session.owner,
+				this.backgroundShells.count(session.owner) + 1,
+			);
 	}
 
 	appendOutput(session: ExecSession, text: string): void {
@@ -240,15 +262,6 @@ export class ExecSessionStore {
 		this.notify(session);
 	}
 
-	hasSession(sessionId: number): boolean {
-		return this.sessions.has(sessionId);
-	}
-	getSessionCommand(sessionId: number): string | undefined {
-		return (
-			this.sessions.get(sessionId)?.command ??
-			this.commandHistory.get(sessionId)?.command
-		);
-	}
 	listSessions(maxOutputChars?: number): ExecSessionSnapshot[] {
 		const snapshotsById = new Map<number, ExecSessionSnapshot>();
 		for (const session of this.sessions.values()) {
@@ -257,41 +270,5 @@ export class ExecSessionStore {
 			snapshotsById.set(session.id, snapshotSession(session, maxOutputChars));
 		}
 		return Array.from(snapshotsById.values()).sort((a, b) => a.id - b.id);
-	}
-	terminateSession(
-		sessionId: number,
-		owner: string,
-		terminate: (session: ProcessExecSession) => Promise<void>,
-	): "requested" | "exited" {
-		const session = this.sessions.get(sessionId);
-		if (!session || session.owner !== owner) {
-			if (this.completedResults.get(sessionId)?.owner === owner)
-				return "exited";
-			throw new Error(`Unknown or expired process id ${sessionId}`);
-		}
-		if (session.exitCode !== undefined) return "exited";
-		if (session.terminating) return "requested";
-		session.terminating = true;
-		void terminate(session).catch((error) => {
-			session.terminating = false;
-			this.appendOutput(
-				session,
-				`Process termination failed: ${error instanceof Error ? error.message : String(error)}; outcome uncertain\n`,
-			);
-		});
-		this.notify(session, "terminate");
-		return "requested";
-	}
-	onSessionChange(
-		listener: (reason: ExecSessionChangeReason) => void,
-	): () => void {
-		this.changeListeners.add(listener);
-		return () => this.changeListeners.delete(listener);
-	}
-	onSessionExit(
-		listener: (sessionId: number, command: string) => void,
-	): () => void {
-		this.exitListeners.add(listener);
-		return () => this.exitListeners.delete(listener);
 	}
 }

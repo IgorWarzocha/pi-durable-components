@@ -27,6 +27,8 @@ export interface JsBindingStatus {
 export interface JsSnapshot {
 	bytes: Uint8Array;
 	controller: number;
+	/** Set only while carrying an unmodified image from an earlier boot controller. */
+	legacyPrelude?: "basic" | "content";
 	inventory?: JsInventory;
 	support?: number;
 	bindings?: number;

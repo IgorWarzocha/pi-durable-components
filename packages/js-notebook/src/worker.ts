@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import type { JSValueHandle, QuickJS as QuickJSInstance } from "quickjs-wasi";
+import { omitAudioUrls } from "../../execution/src/content-output.ts";
 import { inspectJsBindings } from "./bindings.ts";
 import { captureJsData, releaseJsData, restoreJsData } from "./data-state.ts";
 import { JsBindings } from "./managed-bindings.ts";
@@ -13,6 +14,7 @@ import type {
 	JsWorkerData,
 } from "./protocol.ts";
 import { JsSupport } from "./support.ts";
+import { upgradePrelude } from "./upgrade-prelude.ts";
 
 const data: JsWorkerData = workerData;
 const { JSException, QuickJS }: typeof import("quickjs-wasi") = await import(
@@ -49,8 +51,11 @@ function send(message: JsMessage): void {
 function bridge(kind: JSValueHandle, payload: JSValueHandle): JSValueHandle {
 	if (active === undefined)
 		throw new Error("Start this operation in an active cell");
-	const value = payload.toString();
-	switch (kind.toString()) {
+	let value = payload.toString();
+	const operation = kind.toString();
+	if (operation === "text" || operation === "notify")
+		value = omitAudioUrls(value);
+	switch (operation) {
 		case "call": {
 			if (startup === "running")
 				throw new Error("Tools are unavailable during startup hooks");
@@ -77,9 +82,10 @@ function bridge(kind: JSValueHandle, payload: JSValueHandle): JSValueHandle {
 			break;
 		}
 		case "text":
+		case "audio":
 		case "image": {
 			if (truncated) break;
-			outputChars += value.length;
+			if (operation !== "audio") outputChars += value.length;
 			outputItems++;
 			if (outputChars > 32 * 1024 * 1024 || outputItems > 10000) {
 				truncated = true;
@@ -92,7 +98,13 @@ function bridge(kind: JSValueHandle, payload: JSValueHandle): JSValueHandle {
 				});
 				break;
 			}
-			if (kind.toString() === "text")
+			if (operation === "audio")
+				send({
+					run: active,
+					kind: "output",
+					items: [{ type: "input_audio", audio_url: value }],
+				});
+			else if (operation === "text")
 				send({
 					run: active,
 					kind: "output",
@@ -363,7 +375,8 @@ async function main(): Promise<void> {
 			QuickJS.deserializeSnapshot(data.snapshot.bytes),
 			options,
 		);
-		vm.registerHostCallback("js-notebook.bridge", bridge);
+		if (!data.snapshot.legacyPrelude)
+			vm.registerHostCallback("js-notebook.bridge", bridge);
 		controlToken = data.snapshot.controller;
 	} else {
 		vm = await QuickJS.create(options);
@@ -388,6 +401,14 @@ async function main(): Promise<void> {
 	};
 	support = new JsSupport(vm, data.snapshot?.support);
 	bindings = new JsBindings(vm, inventory, data.snapshot?.bindings);
+	if (data.snapshot?.legacyPrelude)
+		controlToken = upgradePrelude(
+			vm,
+			data.snapshot,
+			inventory,
+			bindings.token,
+			bridge,
+		);
 	startup = data.snapshot?.startup?.status ?? "pending";
 	startupFailure = data.snapshot?.startup?.error;
 	parentPort?.on("message", (message: JsCommand) => {

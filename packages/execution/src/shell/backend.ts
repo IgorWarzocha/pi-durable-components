@@ -16,6 +16,7 @@ export interface ShellProcessEvents {
 }
 
 export interface ShellProcess {
+	/** Resolve only for accepted input. Reject a closed stream or refused write. */
 	write(chars: string): Promise<void>;
 	/** Idempotent. Must stop the owned process and release streams before resolving. */
 	terminate(): Promise<void>;

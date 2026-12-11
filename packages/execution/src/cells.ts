@@ -58,7 +58,7 @@ export function createCellCoordinator(options: CellCoordinatorOptions) {
 	const extension = defineExtension({
 		name: options.name,
 		tasks: [task, nestedTask],
-		hooks: [projection.hook, forwarding.hook],
+		hooks: [projection.hook, projection.guard, forwarding.hook],
 	});
 
 	return {

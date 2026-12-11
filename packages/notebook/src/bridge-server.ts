@@ -104,7 +104,12 @@ export class NotebookBridgeServer {
 						value.toolName,
 						value.input,
 					);
-					writeNotebookBridgeJson(response, 200, { ok: true, result });
+					writeNotebookBridgeJson(
+						response,
+						200,
+						{ ok: true, result },
+						value.toolName.name,
+					);
 					return;
 				}
 				case "cancel_tools":

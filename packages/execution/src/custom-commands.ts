@@ -90,10 +90,8 @@ export async function discoverCustomCommands(
 				const message = detail.startsWith(`${path}:`)
 					? detail
 					: `${path}: ${detail}`;
-				if (!CUSTOM_TOOL_NAME_PATTERN.test(name)) {
-					errors.push({ path, message });
-					continue;
-				}
+				errors.push({ path, message });
+				if (!CUSTOM_TOOL_NAME_PATTERN.test(name)) continue;
 				byName.set(name, {
 					name,
 					usage: "Disabled: fix this tool's TOML definition before calling it",

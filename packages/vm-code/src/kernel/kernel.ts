@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 import { startBunVmProcess } from "./bun-process.ts";
-import { vmHeapMiB } from "./limits.ts";
+import { VM_AUDIO_RESULT_MAX, VM_RESULT_MAX, vmHeapMiB } from "./limits.ts";
 import type {
 	VmCommand,
 	VmContentItem,
@@ -183,7 +183,10 @@ export class VmKernel {
 			const json = result === undefined ? "" : JSON.stringify(result);
 			if (typeof json !== "string")
 				throw new Error("This tool result cannot be represented as JSON");
-			if (json.length > VM_RESULT_MAX)
+			if (
+				json.length >
+				(message.name === "read_audio" ? VM_AUDIO_RESULT_MAX : VM_RESULT_MAX)
+			)
 				throw new Error(
 					"Tool result exceeds the size limit; request less data",
 				);
@@ -200,8 +203,6 @@ export class VmKernel {
 			this.endpoint.postMessage(reply);
 	}
 }
-
-const VM_RESULT_MAX = 32 * 1024 * 1024;
 
 function startNodeVmWorker(
 	heapMiB: number,

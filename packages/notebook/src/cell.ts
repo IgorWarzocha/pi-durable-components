@@ -1,3 +1,6 @@
+import { MAX_AUDIO_URL_BYTES } from "../../execution/src/audio/inline.ts";
+import type { CellBlock } from "../../execution/src/audio-output.ts";
+import { omitAudioUrls } from "../../execution/src/content-output.ts";
 import type { KernelExecutionResult } from "./jupyter-kernel.ts";
 import type {
 	RuntimeContentItem,
@@ -22,6 +25,7 @@ export class NotebookCell {
 	result?: KernelExecutionResult | undefined;
 	terminated = false;
 	private outputChars = 0;
+	private audioBytes = 0;
 	private outputTruncated = false;
 	private cursor = 0;
 	private completedValue = false;
@@ -109,12 +113,24 @@ export class NotebookCell {
 
 	emit(items: RuntimeContentItem[]): void {
 		const accepted: RuntimeContentItem[] = [];
-		for (const item of items) {
+		for (let item of items) {
 			if (this.outputTruncated) break;
+			if (item.type === "input_audio") {
+				if (this.audioBytes + item.audio_url.length > MAX_AUDIO_URL_BYTES)
+					item = {
+						type: "input_text",
+						text: "[Audio output omitted: cell audio limit reached. Use a smaller clip.]",
+					};
+				else this.audioBytes += item.audio_url.length;
+			}
+			if (item.type === "input_text")
+				item = { type: "input_text", text: omitAudioUrls(item.text) };
 			const size =
 				item.type === "input_text"
-					? (item.text?.length ?? 0)
-					: (item.image_url?.length ?? 0);
+					? item.text.length
+					: item.type === "input_image"
+						? item.image_url.length
+						: 0;
 			if (
 				this.items.length >= MAX_CELL_OUTPUT_ITEMS ||
 				this.outputChars + size > MAX_CELL_OUTPUT_CHARS
@@ -133,23 +149,23 @@ export class NotebookCell {
 			accepted.push(item);
 			this.outputChars += size;
 		}
-		const content: Array<
-			| { type: "text"; text: string }
-			| { type: "image"; mimeType: string; data: string }
-		> = [];
+		if (!this.context.onUpdate) return;
+		const content: CellBlock[] = [];
 		for (const item of accepted) {
-			if (item.type === "input_text" && item.text) {
+			if (item.type === "input_audio") {
+				content.push(item);
+				continue;
+			}
+			if (item.type === "input_text") {
 				content.push({ type: "text", text: item.text });
 				continue;
 			}
-			const match =
-				item.type === "input_image" &&
-				item.image_url?.match(/^data:([^;,]+);base64,(.+)$/s);
+			const match = item.image_url.match(/^data:([^;,]+);base64,(.+)$/s);
 			if (match)
 				content.push({ type: "image", mimeType: match[1]!, data: match[2]! });
 		}
 		if (content.length > 0)
-			this.context.onUpdate?.({
+			this.context.onUpdate({
 				content,
 				details: { cellId: this.id, status: "running" },
 			});

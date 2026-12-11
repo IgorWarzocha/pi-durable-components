@@ -601,11 +601,14 @@ export class PortableGraph {
 					);
 				if (Object.getOwnPropertySymbols(value).length)
 					throw new Error(`${path}: symbol properties cannot transfer`);
+				// A small Node Buffer may share its slab with unrelated data.
+				const isBuffer = Buffer.isBuffer(value);
+				const buffer = isBuffer ? new Uint8Array(value).buffer : value.buffer;
 				state.nodes[id] = {
 					kind: "view",
-					constructor: Constructor.name,
-					buffer: visit(value.buffer, `${path}.buffer`),
-					byteOffset: value.byteOffset,
+					constructor: isBuffer ? "Buffer" : Constructor.name,
+					buffer: visit(buffer, `${path}.buffer`),
+					byteOffset: isBuffer ? 0 : value.byteOffset,
 					length,
 				};
 			} else {

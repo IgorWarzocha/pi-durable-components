@@ -1,21 +1,21 @@
-import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import type { ToolExecutionResult } from "@earendil-works/pi-durable";
+import {
+	type CellBlock,
+	cellSnapshot,
+} from "../../execution/src/audio-output.ts";
 import { TRUNCATED_OUTPUT_NOTICE } from "../../execution/src/exec-source.ts";
 import type { RuntimeResponse } from "./runtime-contract.ts";
 
 /** The source bridge bounds text at four characters per requested token and images independently. */
-export function runtimeResult(
-	response: RuntimeResponse,
-	maxTokens = 10_000,
-): ToolExecutionResult {
-	const content: (TextContent | ImageContent)[] = [];
+export function runtimeResult(response: RuntimeResponse, maxTokens = 10_000) {
+	const content: CellBlock[] = [];
 	let chars = Math.max(1, Math.min(100_000, maxTokens)) * 4;
 	let imageChars = 0;
 	let images = 0;
 	let omitted = 0;
 	let truncated = false;
 	for (const item of response.contentItems) {
-		if (item.type === "input_text") {
+		if (item.type === "input_audio") content.push(item);
+		else if (item.type === "input_text") {
 			if (item.text.length > chars) {
 				if (!truncated)
 					content.push({
@@ -54,13 +54,12 @@ export function runtimeResult(
 	if (response.kind === "terminated")
 		content.unshift({ type: "text", text: "Script terminated" });
 	return {
-		output: content,
 		...(response.errorText ? { isError: true } : {}),
-		details: {
+		...cellSnapshot(content, {
 			codeMode: true,
 			runtimeCellId: response.cellId,
 			status: response.kind,
 			...(response.errorText ? { scriptError: response.errorText } : {}),
-		},
+		}),
 	};
 }

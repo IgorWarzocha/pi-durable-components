@@ -1,4 +1,5 @@
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
+import { toolAudioDetails } from "./input-content.ts";
 import {
 	type ImageGenerationCallBlock,
 	isImageGenerationCallBlock,
@@ -21,6 +22,7 @@ function replaceImagesWithPlaceholder(
 		? Exclude<T, string>
 		: never,
 	placeholder: string,
+	preservePositions = false,
 ) {
 	const result: Array<
 		| { type: "text"; text: string }
@@ -29,7 +31,7 @@ function replaceImagesWithPlaceholder(
 	let previousWasPlaceholder = false;
 	for (const block of content) {
 		if (block.type === "image") {
-			if (!previousWasPlaceholder) {
+			if (preservePositions || !previousWasPlaceholder) {
 				result.push({ type: "text", text: placeholder });
 			}
 			previousWasPlaceholder = true;
@@ -62,6 +64,8 @@ function downgradeUnsupportedImages(
 				content: replaceImagesWithPlaceholder(
 					msg.content,
 					NON_VISION_TOOL_IMAGE_PLACEHOLDER,
+					// Adjacent images must occupy distinct slots until audio is interleaved.
+					toolAudioDetails(msg.details) !== undefined,
 				),
 			};
 		}

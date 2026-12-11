@@ -7,6 +7,7 @@ import type {
 
 const MAX_REQUEST_BYTES = 34 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+const MAX_AUDIO_FRAME_BYTES = 64 * 1024 * 1024;
 
 export type NotebookBridgeRequest =
 	| {
@@ -25,7 +26,8 @@ export type NotebookBridgeRequest =
 export async function readNotebookBridgeRequest(
 	request: IncomingMessage,
 ): Promise<NotebookBridgeRequest> {
-	const value = JSON.parse(await readBody(request)) as unknown;
+	const body = await readBody(request);
+	const value = JSON.parse(body) as unknown;
 	if (
 		!isRecord(value) ||
 		typeof value["kind"] !== "string" ||
@@ -34,6 +36,10 @@ export async function readNotebookBridgeRequest(
 		throw new Error("Invalid notebook bridge request");
 	}
 	const cellId = value["cellId"];
+	if (Buffer.byteLength(body) > MAX_REQUEST_BYTES && !isAudioEmission(value))
+		throw new Error(
+			`Notebook bridge request exceeds ${MAX_REQUEST_BYTES} bytes`,
+		);
 	switch (value["kind"]) {
 		case "tool": {
 			const requestId = value["requestId"];
@@ -78,10 +84,22 @@ export async function readNotebookBridgeRequest(
 	}
 }
 
+function isAudioEmission(value: Record<string, unknown>): boolean {
+	const items = value["items"];
+	return (
+		value["kind"] === "emit" &&
+		Array.isArray(items) &&
+		items.length === 1 &&
+		isRecord(items[0]) &&
+		items[0]["type"] === "input_audio"
+	);
+}
+
 export function writeNotebookBridgeJson(
 	response: ServerResponse,
 	status: number,
 	value: unknown,
+	toolName?: string,
 ): void {
 	let body: string;
 	try {
@@ -102,11 +120,13 @@ export function writeNotebookBridgeJson(
 			error: `Notebook bridge result is not serializable: ${error instanceof Error ? error.message : String(error)}`,
 		});
 	}
-	if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) {
+	const limit =
+		toolName === "read_audio" ? MAX_AUDIO_FRAME_BYTES : MAX_RESPONSE_BYTES;
+	if (Buffer.byteLength(body) > limit) {
 		status = 413;
 		body = JSON.stringify({
 			ok: false,
-			error: `Notebook bridge response exceeds ${MAX_RESPONSE_BYTES} bytes`,
+			error: `Notebook bridge response exceeds ${limit} bytes`,
 		});
 	}
 	response.writeHead(status, {
@@ -122,10 +142,10 @@ function readBody(request: IncomingMessage): Promise<string> {
 		let size = 0;
 		request.on("data", (chunk: Buffer) => {
 			size += chunk.length;
-			if (size > MAX_REQUEST_BYTES) {
+			if (size > MAX_AUDIO_FRAME_BYTES) {
 				reject(
 					new Error(
-						`Notebook bridge request exceeds ${MAX_REQUEST_BYTES} bytes`,
+						`Notebook bridge request exceeds ${MAX_AUDIO_FRAME_BYTES} bytes`,
 					),
 				);
 				request.destroy();
@@ -142,12 +162,11 @@ function parseContentItems(value: unknown): RuntimeContentItem[] {
 	if (!Array.isArray(value))
 		throw new Error("Notebook output items must be an array");
 	return value.map((item) => {
-		if (
-			!isRecord(item) ||
-			(item["type"] !== "input_text" && item["type"] !== "input_image")
-		) {
+		if (!isRecord(item)) {
 			throw new Error("Invalid notebook output item");
 		}
+		if (item["type"] === "input_audio" && typeof item["audio_url"] === "string")
+			return { type: "input_audio", audio_url: item["audio_url"] };
 		if (item["type"] === "input_text" && typeof item["text"] === "string") {
 			return { type: "input_text", text: item["text"] };
 		}

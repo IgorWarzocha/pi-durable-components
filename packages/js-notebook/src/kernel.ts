@@ -147,7 +147,7 @@ export class JsKernel {
 				throw new Error(
 					"This tool result cannot be represented as JSON in JS Notebook",
 				);
-			if (json.length > 32 * 1024 * 1024)
+			if (json.length > (message.name === "read_audio" ? 64 : 32) * 1024 * 1024)
 				throw new Error(
 					"Tool result exceeds the JS Notebook limit; request less data",
 				);

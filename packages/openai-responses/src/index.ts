@@ -23,6 +23,10 @@ export type {
 	CompletionObserver,
 } from "./completion.ts";
 
+import {
+	prepareToolAudio,
+	supportsToolAudio,
+} from "./openai-codex/audio-input.ts";
 import { DEFAULT_CODEX_BASE_URL } from "./openai-codex/constants.ts";
 import { createDaybreakAccessResolver } from "./openai-codex/daybreak.ts";
 import { createErrorMessage } from "./openai-codex/errors.ts";
@@ -106,6 +110,7 @@ export interface OpenAIResponsesProviderOptions<
 export interface OpenAIResponsesProvider<
 	TApi extends ResponsesApi = "openai-codex-responses",
 > extends Provider<TApi> {
+	supportsToolAudio(modelId: string): boolean;
 	prewarm(
 		model: Model<Api>,
 		context: Context,
@@ -358,7 +363,10 @@ export function createOpenAIResponsesProvider(
 			);
 			const responsesLite = lite(model, context, effective);
 			if ("body" in source)
-				body = await applyAccess(model, source.body, effective);
+				body = prepareToolAudio(
+					await applyAccess(model, source.body, effective),
+					mode,
+				);
 			else {
 				body = await prepare(model, context, effective, responsesLite);
 			}
@@ -388,6 +396,7 @@ export function createOpenAIResponsesProvider(
 				? { ...openaiProvider().auth, oauth: directOpenAIOAuth }
 				: { oauth: openaiCodexNativeOAuthProvider },
 		getModels: () => models,
+		supportsToolAudio: (modelId) => supportsToolAudio(mode, modelId),
 		filterModels: (available) =>
 			available.filter((model) => model.id !== "gpt-reserve"),
 		stream,

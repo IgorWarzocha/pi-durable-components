@@ -34,7 +34,6 @@ const FUNCTION = new Set([
 	"ArrowFunctionExpression",
 	"StaticBlock",
 ]);
-const LOOP = new Set(["ForStatement", "ForInStatement", "ForOfStatement"]);
 const HOST = `globalThis[Symbol.for("pi.vm-code/init")]`;
 const CELL_SYNTAX: Options = {
 	ecmaVersion: "latest",
@@ -206,15 +205,20 @@ function rewriteVars(statement: Syntax, source: string): string {
 			node.kind === "var" &&
 			node.declarations
 		) {
-			const keyword = /^var\s/.exec(source.slice(node.start));
-			if (parent && LOOP.has(parent.type) && keyword)
+			const isLoopHeader =
+				parent !== null &&
+				((parent.type === "ForStatement" && parent["init"] === node) ||
+					((parent.type === "ForInStatement" ||
+						parent.type === "ForOfStatement") &&
+						parent["left"] === node));
+			const firstDeclarator = node.declarations[0];
+			if (isLoopHeader && firstDeclarator)
 				edits.push({
 					start: node.start,
-					end: node.start + keyword[0].length,
+					end: firstDeclarator.start,
 					text: "",
 				});
-			else if (!parent || !LOOP.has(parent.type))
-				rewriteVarDeclaration(node, edits);
+			else rewriteVarDeclaration(node, edits);
 		}
 		for (const value of Object.values(node)) {
 			if (Array.isArray(value)) {

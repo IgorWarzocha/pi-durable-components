@@ -7,6 +7,7 @@ import {
 	type TaskId,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
+import { createReadAudioTool } from "../../execution/src/audio/read-audio.ts";
 import {
 	VM_EXEC_DESCRIPTION,
 	WAIT_DESCRIPTION,
@@ -21,7 +22,7 @@ import {
 	type CellObservation,
 	createCellCoordinator,
 	directToolYieldTime,
-	readToolContract,
+	nestedContracts,
 } from "../../execution/src/index.ts";
 import {
 	execSchema,
@@ -34,6 +35,7 @@ import {
 import { VmConversations } from "./conversations.ts";
 import { VmEngine } from "./engine.ts";
 import { VM_RESET_EXEC } from "./kernel/binding-inventory.ts";
+import { VM_AUDIO_RESULT_MAX } from "./kernel/limits.ts";
 import { observeVmCell } from "./run-output.ts";
 
 export type {
@@ -148,12 +150,10 @@ export function createVmCode(options: VmCodeOptions) {
 			return observe(api.conversationId, context, async (context) => {
 				const run = RESET.test(code.trim()) ? { reset: true } : undefined;
 				const parsed = run ? undefined : parseExecSource(code);
-				const contracts = (
-					await awaitWithContext(api.agent(context), context)
-				).callable
-					.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
-					.map(readToolContract)
-					.filter((tool) => !tool.nativeOnly);
+				const contracts = nestedContracts(
+					await awaitWithContext(api.agent(context), context),
+					api.models,
+				);
 				const maxTokens = parsed?.maxOutputTokens ?? 10_000;
 				const yieldMs =
 					(parsed
@@ -208,6 +208,7 @@ export function createVmCode(options: VmCodeOptions) {
 		},
 	});
 	return {
+		backgroundShells: shell.backgroundShells,
 		bind(owner: VmCodeOwner): void {
 			coordinator.bind(owner);
 			harness = owner;
@@ -230,17 +231,35 @@ export function createVmCode(options: VmCodeOptions) {
 		bindingInventory: engine.bindingInventory.bind(engine),
 		extension: {
 			...coordinator.extension,
-			tools: [exec, wait, ...shell.tools],
+			tools: [
+				exec,
+				wait,
+				...shell.tools,
+				createReadAudioTool(VM_AUDIO_RESULT_MAX - 128),
+			],
 			sections: [
 				section("vm-code", ({ agent }) =>
 					executionPrompt(
 						`JavaScript bindings persist in this conversation's live VM, including across top-level await. No imports, Node, or browser APIs. Use wait for exec cells and tools.write_stdin for shell sessions. To clear bindings but retain store values, send ${VM_RESET_EXEC} as the entire exec call.`,
-						agent.callable,
-						{ namespaces: true },
+						agent,
+						{ namespaces: true, vm: true },
 					),
 				),
-				section("vm-bindings", ({ conversationId, env }, context) =>
-					engine.bindingPrompt(conversationId, env, context),
+				section(
+					"vm-bindings",
+					async ({ conversationId, env, shown }, context) => {
+						// Keep the window's initial binding inventory stable so new exec
+						// bindings do not mutate the system prompt and bust KV caches on
+						// providers that collapse mid-conversation system updates.
+						if (shown["vm-bindings"] !== undefined) return shown["vm-bindings"];
+						const text = await engine.bindingPrompt(
+							conversationId,
+							env,
+							context,
+						);
+						return `<vm-bindings>\n${text}\n</vm-bindings>`;
+					},
+					{ tag: false },
 				),
 			],
 		},

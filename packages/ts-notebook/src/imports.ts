@@ -74,7 +74,7 @@ async function runtimeLocation(
 	let url: string;
 	try {
 		const { stdout } = await runImportCommand(
-			"node",
+			process.execPath,
 			[
 				"--experimental-import-meta-resolve",
 				"--input-type=module",

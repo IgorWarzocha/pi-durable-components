@@ -17,6 +17,7 @@ import {
 	convertResponsesTools,
 } from "../openai-responses/shared.ts";
 import type { ResponsesMode } from "../protocol.ts";
+import { supportsToolAudio } from "./audio-input.ts";
 import { OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH } from "./constants.ts";
 import type { OpenAICodexStreamOptions, ResponsesBody } from "./types.ts";
 
@@ -109,6 +110,7 @@ export function buildRequestBody<TApi extends Api>(
 		allowedToolCallProviders,
 		{
 			includeSystemPrompt: mode === "direct",
+			allowToolAudio: supportsToolAudio(mode, model.id),
 			grammarToolInputProperties,
 			supportsMidConvoSystemMessages,
 			supportsAdditionalTools,

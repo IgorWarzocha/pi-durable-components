@@ -1,5 +1,10 @@
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
-import type { ToolRegistration } from "@earendil-works/pi-durable";
+import type { Models } from "@earendil-works/pi-ai/models";
+import type {
+	Agent,
+	ModelRef,
+	ToolRegistration,
+} from "@earendil-works/pi-durable";
 import {
 	type JsToolNamespace,
 	validateJsToolNamespace,
@@ -13,7 +18,14 @@ export interface ExecutionToolHints {
 	readonly yieldTimeMs?: number;
 	readonly inputSchema?: JsonValue;
 	/** Empty calls return help without performing an operation. Never inferred from schema shape. */
-	readonly discovery?: "help";
+	readonly discovery?: "empty" | "help";
+	/** Pure selection for the current model, not authorisation to execute the tool. */
+	readonly available?: (
+		model: ModelRef | undefined,
+		models?: Models,
+	) => boolean;
+	/** Alternative nested registrations superseded when this registration is available. */
+	readonly replaces?: readonly string[];
 	/** Keep the tool on the provider surface and prohibit calls from execution cells. */
 	readonly nativeOnly?: boolean;
 	/** Show the native schema; allow named cell calls without listing them in cell discovery. */
@@ -39,16 +51,59 @@ interface ExecutionToolContract {
 	readonly nativeOnly: boolean;
 	readonly nestedHidden: boolean;
 	readonly jsNamespace?: JsToolNamespace;
-	readonly discovery?: "help";
+	readonly discovery?: "empty";
 	readonly yieldTimeMs?: number;
 	readonly help: string;
 	readonly prompt: string;
 }
 
-/** Validate ordinary registration metadata before presentation or execution policy uses it. */
-export function readToolContract(
-	tool: ToolRegistration | ExecutionToolRegistration,
-): ExecutionToolContract {
+/** Resolve alternatives from the same callable set for prompting and guest bindings. */
+export function nestedRegistrations(
+	agent: Pick<Agent, "callable" | "model">,
+	models?: Models,
+): ToolRegistration[] {
+	const replaced = new Set<string>();
+	const selected = agent.callable.filter((tool) => {
+		const hints = executionHints(tool);
+		if (
+			hints.nativeOnly ||
+			(hints.available && !hints.available(agent.model, models))
+		)
+			return false;
+		for (const name of hints.replaces ?? []) replaced.add(name);
+		return true;
+	});
+	return replaced.size
+		? selected.filter((tool) => !replaced.has(tool.name))
+		: selected;
+}
+
+export function nestedContracts(agent: Agent, models: Models) {
+	return nestedRegistrations(agent, models)
+		.filter((tool) => tool.name !== "exec" && tool.name !== "wait")
+		.map(readToolContract);
+}
+
+/** Prompt sections have no Models. Resolve model-dependent alternatives together at request time. */
+export function promptContracts(agent: Agent, models?: Models) {
+	const dynamic = new Set<string>();
+	for (const tool of agent.callable) {
+		const hints = executionHints(tool);
+		if (hints.available || hints.replaces) dynamic.add(tool.name);
+		for (const name of hints.replaces ?? []) dynamic.add(name);
+	}
+	const candidates = agent.callable.filter(
+		(tool) =>
+			tool.name !== "exec" &&
+			tool.name !== "wait" &&
+			dynamic.has(tool.name) === (models !== undefined),
+	);
+	return nestedRegistrations({ ...agent, callable: candidates }, models)
+		.map(readToolContract)
+		.filter((tool) => !tool.nestedHidden);
+}
+
+function executionHints(tool: ExecutionToolRegistration): ExecutionToolHints {
 	const candidate = "executionHints" in tool ? tool.executionHints : undefined;
 	if (
 		candidate !== undefined &&
@@ -68,16 +123,42 @@ export function readToolContract(
 		"nativeOnly",
 		"nestedHidden",
 		"discovery",
+		"available",
+		"replaces",
 	]);
 	for (const key of Object.keys(hints))
 		if (!supported.has(key))
 			throw new Error(
 				`Tool ${tool.name} executionHints has unsupported field ${key}`,
 			);
-	const usageHint = "usage" in hints ? hints.usage : undefined;
-	const discovery = "discovery" in hints ? hints.discovery : undefined;
-	if (discovery !== undefined && discovery !== "help")
-		throw new Error(`Tool ${tool.name} executionHints.discovery must be help`);
+	if (hints.available !== undefined && typeof hints.available !== "function")
+		throw new Error(
+			`Tool ${tool.name} executionHints.available must be a function`,
+		);
+	if (
+		hints.replaces !== undefined &&
+		(!Array.isArray(hints.replaces) ||
+			hints.replaces.some((name) => typeof name !== "string" || !name.trim()))
+	)
+		throw new Error(
+			`Tool ${tool.name} executionHints.replaces must contain tool names`,
+		);
+	if (hints.nativeOnly !== undefined && typeof hints.nativeOnly !== "boolean")
+		throw new Error(
+			`Tool ${tool.name} executionHints.nativeOnly must be a boolean`,
+		);
+	return hints;
+}
+
+/** Validate ordinary registration metadata before presentation or execution policy uses it. */
+export function readToolContract(
+	tool: ExecutionToolRegistration,
+): ExecutionToolContract {
+	const hints = executionHints(tool);
+	const usageHint = hints.usage;
+	const discovery = hints.discovery === "help" ? "empty" : hints.discovery;
+	if (discovery !== undefined && discovery !== "empty")
+		throw new Error(`Tool ${tool.name} executionHints.discovery must be empty`);
 	const output = "output" in hints ? hints.output : undefined;
 	for (const [field, value] of [
 		["usage", usageHint],
@@ -93,11 +174,7 @@ export function readToolContract(
 		throw new Error(
 			`Tool ${tool.name} executionHints.deferLoading must be a boolean`,
 		);
-	const nativeOnly = "nativeOnly" in hints ? hints.nativeOnly : undefined;
-	if (nativeOnly !== undefined && typeof nativeOnly !== "boolean")
-		throw new Error(
-			`Tool ${tool.name} executionHints.nativeOnly must be a boolean`,
-		);
+	const nativeOnly = hints.nativeOnly;
 	const nestedHidden = "nestedHidden" in hints ? hints.nestedHidden : undefined;
 	const jsNamespace = "jsNamespace" in tool ? tool.jsNamespace : undefined;
 	if (jsNamespace !== undefined)
@@ -127,15 +204,15 @@ export function readToolContract(
 	const usage =
 		typeof usageHint === "string"
 			? usageHint
-			: `await ${reference}(${discovery === "help" ? "" : "args"})`;
+			: `await ${reference}(${discovery === "empty" ? "" : "args"})`;
 	const outputHint = typeof output === "string" ? output : undefined;
 	return {
 		name: tool.name,
-		...(discovery === "help" ? { discovery } : {}),
+		...(discovery === "empty" ? { discovery } : {}),
 		description: tool.description,
 		usage,
 		prompt:
-			discovery === "help"
+			discovery === "empty"
 				? `- ${reference}()${tool.description ? `: ${tool.description}` : ""}`
 				: `- ${usage}${tool.description ? `; ${tool.description}` : ""}`,
 		inputSchema,
@@ -148,7 +225,9 @@ export function readToolContract(
 		help: [
 			`Usage: ${usage}`,
 			tool.description,
-			`Schema: ${JSON.stringify(inputSchema)}`,
+			discovery === "empty"
+				? undefined
+				: `Schema: ${JSON.stringify(inputSchema)}`,
 			...(outputHint === undefined ? [] : [`Output: ${outputHint}`]),
 		]
 			.filter(Boolean)

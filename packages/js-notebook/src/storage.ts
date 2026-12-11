@@ -8,29 +8,13 @@ import { assertProfileName } from "../../notebook/src/profile-state-format.ts";
 import { resolveNotebookProject } from "../../notebook/src/project-identity.ts";
 import { withProjectStateLock } from "../../notebook/src/project-state-lock.ts";
 import { isJsInventory, validJsBindingName } from "./bindings.ts";
+import {
+	checkpointRuntime,
+	writeCheckpointRuntime,
+} from "./checkpoint-runtime.ts";
 import { assertJsData } from "./data-state.ts";
-import { JS_BINDINGS_SOURCE } from "./managed-bindings.ts";
-import { JS_PRELUDE } from "./prelude.ts";
 import type { JsSnapshot } from "./protocol.ts";
-import { JS_SUPPORT_SOURCE } from "./support.ts";
 
-// Snapshots are engine memory, not a portable interchange format. Never restore
-// an image with a different bridge or engine build, even if its file format parses.
-// 3.6.3 changes only host promise cleanup; its WASM is byte-identical to 3.6.2.
-// Keep the engine fingerprint so existing checkpoints remain compatible.
-const FINGERPRINT = createHash("sha256")
-	.update("js-notebook-v1/quickjs-wasi@3.6.2\0")
-	.update(JS_PRELUDE)
-	.digest();
-const SUPPORT_FINGERPRINT = createHash("sha256")
-	.update(FINGERPRINT)
-	.update("js-notebook-support-v1\0")
-	.update(JS_SUPPORT_SOURCE)
-	.digest();
-const BINDINGS_FINGERPRINT = createHash("sha256")
-	.update(SUPPORT_FINGERPRINT)
-	.update(JS_BINDINGS_SOURCE)
-	.digest();
 const HEADER_BYTES = 44;
 const MAX_INVENTORY_BYTES = 1024 * 1024;
 const hash = (value: string): string =>
@@ -140,23 +124,7 @@ export class JsStateStorage {
 		}
 	}
 	private decode(bytes: Buffer): JsSnapshot {
-		const version = bytes.toString("ascii", 0, 4);
-		if (
-			bytes.length < 40 ||
-			!["JSN1", "JSN2", "JSN3", "JSN4", "JSN5"].includes(version) ||
-			!bytes
-				.subarray(4, 36)
-				.equals(
-					version === "JSN5"
-						? BINDINGS_FINGERPRINT
-						: version === "JSN3" || version === "JSN4"
-							? SUPPORT_FINGERPRINT
-							: FINGERPRINT,
-				)
-		)
-			throw new Error(
-				"This JS Notebook checkpoint uses a different runtime version; use the matching package version to recover it, or explicitly reset this project notebook",
-			);
+		const { version, ...runtime } = checkpointRuntime(bytes);
 		const controller = bytes.readUInt32LE(36);
 		const metadataBytes =
 			version !== "JSN1" && bytes.length >= HEADER_BYTES
@@ -175,16 +143,15 @@ export class JsStateStorage {
 			throw new Error(
 				"The JS Notebook checkpoint is invalid; it was not loaded",
 			);
-		if (version === "JSN1")
-			return { bytes: bytes.subarray(offset), controller };
+		const image = { ...runtime, bytes: bytes.subarray(offset), controller };
+		if (version === "JSN1") return image;
 		const metadata: unknown =
 			version === "JSN4" || version === "JSN5"
 				? deserialize(bytes.subarray(HEADER_BYTES, offset))
 				: JSON.parse(bytes.toString("utf8", HEADER_BYTES, offset));
 		if (version === "JSN4" || version === "JSN5")
 			return {
-				bytes: bytes.subarray(offset),
-				controller,
+				...image,
 				...validateMetadata(metadata, bytes.length - offset),
 			};
 		if (version === "JSN3") {
@@ -203,8 +170,7 @@ export class JsStateStorage {
 					"The saved JS Notebook support metadata is invalid; the checkpoint was not loaded",
 				);
 			return {
-				bytes: bytes.subarray(offset),
-				controller,
+				...image,
 				inventory: metadata.inventory,
 				support: metadata.support,
 			};
@@ -214,7 +180,7 @@ export class JsStateStorage {
 			throw new Error(
 				"The saved JS Notebook binding inventory is invalid; the checkpoint was not loaded",
 			);
-		return { bytes: bytes.subarray(offset), controller, inventory };
+		return { ...image, inventory };
 	}
 	async write(snapshot: JsSnapshot, name?: string): Promise<void> {
 		if (snapshot.bytes.length > this.maxBytes)
@@ -242,11 +208,7 @@ export class JsStateStorage {
 				"JS Notebook checkpoint exceeds the memory budget; reduce retained data or increase the Notebook heap setting",
 			);
 		const header = Buffer.alloc(HEADER_BYTES);
-		header.write(snapshot.bindings !== undefined ? "JSN5" : "JSN4");
-		(snapshot.bindings !== undefined
-			? BINDINGS_FINGERPRINT
-			: SUPPORT_FINGERPRINT
-		).copy(header, 4);
+		writeCheckpointRuntime(header, snapshot);
 		header.writeUInt32LE(snapshot.controller, 36);
 		header.writeUInt32LE(metadata.length, 40);
 		const path = this.path(name),

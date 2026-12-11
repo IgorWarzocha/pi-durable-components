@@ -5,6 +5,8 @@ import {
 	type ToolExecutionApi,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
+import { takeCellAudio } from "./audio-output.ts";
+import { supportsToolAudio } from "./audio-support.ts";
 import type { CellObservation } from "./cell-contract.ts";
 import { boundForwardedToolCalls } from "./forwarding.ts";
 import {
@@ -50,7 +52,9 @@ export async function observeCell(
 		(await api.snapshot(CellStateDoc, api.conversationId, String(id), context));
 	const outcome =
 		record.state.status === "terminal" ? record.state.outcome : undefined;
-	const result = readStoredResult(outcome?.result ?? doc?.result ?? {});
+	const { result, clips } = takeCellAudio(
+		readStoredResult(outcome?.result ?? doc?.result ?? {}),
+	);
 	const interrupted =
 		result.diagnostics?.some((each) => each.code === "interrupted") ?? false;
 	const status = interrupted
@@ -66,6 +70,10 @@ export async function observeCell(
 		cellId: id,
 		status,
 		result,
+		...(clips?.size &&
+		supportsToolAudio(api.models, (await api.agent(context)).model)
+			? { clips }
+			: {}),
 		...(doc?.forwardedToolCalls === undefined
 			? {}
 			: {

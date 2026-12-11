@@ -6,14 +6,27 @@ import {
 	parseErrorResponse,
 } from "./errors.ts";
 import { headersToRecord, resolveCodexUrl } from "./headers.ts";
-import { combineAbortSignals, createSSEHeaderTimeout } from "./sse.ts";
+import { serializeCodexRequest } from "./request-serialization.ts";
+import {
+	combineAbortSignals,
+	compressRequestBodyZstd,
+	createSSEHeaderTimeout,
+} from "./sse.ts";
 import { CodexProtocolError, createCodexHttpError } from "./stream-events.ts";
 import {
 	CODEX_TURN_STATE_HEADER,
 	type CodexTurnState,
 	withCodexTurnStateHeader,
 } from "./turn-state.ts";
-import type { OpenAICodexStreamOptions } from "./types.ts";
+import type { OpenAICodexStreamOptions, ResponsesBody } from "./types.ts";
+
+export function encodeCodexSSE(body: ResponsesBody, baseHeaders: Headers) {
+	const json = serializeCodexRequest(body);
+	const compressed = compressRequestBodyZstd(json);
+	const headers = new Headers(baseHeaders);
+	if (compressed) headers.set("content-encoding", "zstd");
+	return { data: compressed ?? json, json, headers };
+}
 
 export async function openCodexSSE<TApi extends Api>(
 	model: Model<TApi>,
@@ -98,6 +111,7 @@ export async function openCodexSSE<TApi extends Api>(
 			info.code,
 			response.status,
 			retryAfter,
+			info.audio,
 		);
 		throw error;
 	} finally {

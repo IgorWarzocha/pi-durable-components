@@ -6,6 +6,7 @@ import {
 	type ToolExecutionApi,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
+import { budgetCellOutput } from "../../execution/src/audio-output.ts";
 import type { CellObservation } from "../../execution/src/cell-contract.ts";
 import { TRUNCATED_OUTPUT_NOTICE } from "../../execution/src/exec-source.ts";
 import { boundOutput } from "../../execution/src/output.ts";
@@ -51,19 +52,29 @@ export async function observeNotebookCell(
 		return previous;
 	}, context);
 	const content = allContent.slice(previous);
-	const { emitted, droppedBytes } = boundedObservation(content, maxTokens * 4);
 	const marker =
 		observation.status === "running"
 			? `Still running (exec cell "${observation.cellId}"). Use wait near expected completion`
 			: observation.status === "aborted"
 				? "Script terminated; external side effects were not rolled back"
 				: undefined;
-	if (marker) emitted.unshift({ type: "text", text: marker });
-	if (emitted.length === 0) emitted.push({ type: "text", text: "OK" });
+	const mixed = observation.clips
+		? budgetCellOutput(content, observation.clips, previous, maxTokens, marker)
+		: undefined;
+	const { emitted, droppedBytes } = mixed
+		? { emitted: mixed.output, droppedBytes: 0 }
+		: boundedObservation(content, maxTokens * 4);
+	if (!mixed && marker) emitted.unshift({ type: "text", text: marker });
+	if (emitted.length === 0)
+		emitted.push({
+			type: "text",
+			text: content.length ? "(empty output)" : "OK",
+		});
 	return {
 		...result,
 		output: emitted,
 		details: {
+			...mixed?.details,
 			cell_id: String(observation.cellId),
 			status: observation.status,
 			...(observation.forwardedToolCalls === undefined

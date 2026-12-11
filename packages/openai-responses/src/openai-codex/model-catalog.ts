@@ -2,6 +2,8 @@ import type { Model } from "@earendil-works/pi-ai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { DEFAULT_CODEX_BASE_URL } from "./constants.ts";
 
+export const ASTRA_63 = "gpt-6.3-astra";
+
 const CODEX_RESERVE_MODEL = "gpt-reserve";
 
 const GPT_56_PRODUCTION_CONTEXT_WINDOW = 272_000;
@@ -14,6 +16,40 @@ const UNKNOWN_SUBSCRIPTION_COST = {
 };
 
 const SUPPLEMENTAL_MODELS: Model<"openai-codex-responses">[] = [
+	{
+		id: ASTRA_63,
+		name: "GPT-6.3 Astra",
+		api: "openai-codex-responses",
+		provider: "openai-codex",
+		baseUrl: DEFAULT_CODEX_BASE_URL,
+		reasoning: true,
+		input: ["text", "image"],
+		cost: {
+			input: 8,
+			output: 40,
+			cacheRead: 0.4,
+			cacheWrite: 10,
+			tiers: [
+				{
+					inputTokensAbove: 272_000,
+					input: 16,
+					output: 60,
+					cacheRead: 0.8,
+					cacheWrite: 20,
+				},
+			],
+		},
+		contextWindow: 272_000,
+		maxTokens: 128_000,
+		thinkingLevelMap: { off: null, minimal: "low", xhigh: "xhigh", max: "max" },
+		compat: {
+			supportsOpenAIGrammarTools: true,
+			supportsMidConvoSystemMessages: true,
+			supportsMidConvoEffort: true,
+			supportsAdditionalTools: true,
+			supportsToolSearch: true,
+		},
+	},
 	{
 		id: "gpt-daybreak-blue-latest",
 		name: "Daybreak Blue",

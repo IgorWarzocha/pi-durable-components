@@ -242,10 +242,11 @@ export function buildTsToolDeclarations(
 ): string {
 	const declarations: string[] = [];
 	const fields = tools.map((tool, index) => {
-		const optional = tool.discovery === "help" || tool.inputOptional === true;
+		const discovery = tool.discovery === "empty";
+		const optional = discovery || tool.inputOptional === true;
 		const input = `__TsToolInput${index}`;
 		declarations.push(new SchemaTypes(tool.inputSchema, input).declaration());
-		return `readonly ${JSON.stringify(tool.name)}: (input${optional ? "?" : ""}: ${input} | string) => Promise<any>`;
+		return `readonly ${JSON.stringify(tool.name)}: (input${optional ? "?" : ""}: ${input} | string${discovery ? " | Record<string, never>" : ""}) => Promise<any>`;
 	});
 	return [
 		...declarations,

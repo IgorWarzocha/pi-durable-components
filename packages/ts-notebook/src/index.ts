@@ -8,6 +8,7 @@ import {
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { createReadAudioTool } from "../../execution/src/audio/read-audio.ts";
 import {
 	EXEC_DESCRIPTION,
 	ISOLATED_EXEC_GUIDANCE,
@@ -29,7 +30,7 @@ import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import { readToolContract } from "../../execution/src/tool-contract.ts";
+import { nestedContracts } from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import {
 	canExecuteNotebookControlInsideExec,
@@ -143,9 +144,7 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 		},
 		async execute(args, api, context) {
 			const parsed = parseExecSource(args.code, { allowIsolated: true });
-			const contracts = (await api.agent(context)).callable
-				.map(readToolContract)
-				.filter((contract) => !contract.nativeOnly);
+			const contracts = nestedContracts(await api.agent(context), api.models);
 			const yieldTimeMs =
 				directToolYieldTime(parsed.code, contracts) ??
 				parsed.yieldTimeMs ??
@@ -266,7 +265,7 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 			{
 				...notebook,
 				executionHints: {
-					discovery: "help" as const,
+					discovery: "empty" as const,
 					inputSchema: copyJson(
 						JSON.parse(
 							JSON.stringify(
@@ -276,13 +275,14 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 					),
 				},
 			},
+			createReadAudioTool(),
 			...shell.tools,
 		],
 		sections: [
 			section("notebook", (input) =>
 				executionPrompt(
 					"exec runs TypeScript with persistent bindings, values, and modules across cells. Imports, npm, Node, and Web APIs are available. The entire cell, including tool arguments, is checked strictly. A type error prevents execution. Run normal cells sequentially; isolated cells save separate candidates.",
-					input.agent.callable,
+					input.agent,
 					{ notebook: true },
 				),
 			),
@@ -294,6 +294,7 @@ export function createTsNotebookMode(options: NotebookModeOptions) {
 		extension,
 		/** Bind the owning Harness before execution to retain native nested display receipts and native-only tools. */
 		bind: coordinator.bind,
+		backgroundShells: shell.backgroundShells,
 		close(): Promise<void> {
 			waitAttempts.clear();
 			return (closing ??= Promise.all([

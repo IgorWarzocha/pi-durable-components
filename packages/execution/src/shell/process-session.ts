@@ -1,10 +1,11 @@
 import { StringDecoder } from "node:string_decoder";
+import type { ConversationId } from "@earendil-works/pi-durable";
 import type { ShellProcess, ShellProcessBackend } from "./backend.ts";
 import { getShellArgs } from "./shell-args.ts";
 
 export interface ProcessExecSession {
 	id: number;
-	owner: string | undefined;
+	owner: ConversationId | undefined;
 	startup: Promise<void>;
 	tty: boolean;
 	command: string;
@@ -21,6 +22,7 @@ export interface ProcessExecSession {
 	finalized: boolean;
 	exposed: boolean;
 	terminating: boolean;
+	termination?: Promise<"requested" | "exited">;
 	process?: ShellProcess;
 }
 
@@ -32,7 +34,7 @@ export interface ProcessSessionHooks {
 
 interface CreateSession {
 	id: number;
-	owner: string | undefined;
+	owner: ConversationId | undefined;
 	input: {
 		command: string;
 		executionCommand: string;
@@ -88,7 +90,8 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 			if (session.exitCode !== undefined) return;
 			for (const decoder of Object.values(decoders))
 				hooks.onOutput(session, decoder.end());
-			session.exitCode = session.terminating && code === 0 ? 143 : code;
+			// A natural exit can win the race with an outstanding termination request.
+			session.exitCode = code;
 			if (session.process) active.delete(session);
 			hooks.onExit(session);
 		};
@@ -140,10 +143,29 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 		return session;
 	}
 
-	async function terminate(session: ProcessExecSession): Promise<void> {
+	function terminate(
+		session: ProcessExecSession,
+	): Promise<"requested" | "exited"> {
+		if (session.exitCode !== undefined) return Promise.resolve("exited");
+		if (session.termination) return session.termination;
 		session.terminating = true;
-		await session.startup;
-		await session.process?.terminate();
+		session.termination = session.startup.then(
+			async (): Promise<"requested" | "exited"> => {
+				if (session.exitCode !== undefined || !session.process) return "exited";
+				try {
+					await session.process.terminate();
+					return "requested";
+				} catch (cause) {
+					session.terminating = false;
+					delete session.termination;
+					throw new Error(
+						`Process termination failed for session ${session.id}; outcome uncertain: ${cause instanceof Error ? cause.message : String(cause)}`,
+						{ cause },
+					);
+				}
+			},
+		);
+		return session.termination;
 	}
 
 	async function terminateAll(
@@ -162,28 +184,19 @@ export function createProcessSessionRuntime(backend: ShellProcessBackend) {
 
 	return {
 		create,
-		waitForStartup: async (
-			session: ProcessExecSession,
-			signal?: AbortSignal,
-		) => {
-			await session.startup;
-			signal?.throwIfAborted();
-		},
-		write: async (
-			session: ProcessExecSession,
-			chars: string,
-			signal?: AbortSignal,
-		) => {
-			await session.startup;
-			signal?.throwIfAborted();
+		write: async (session: ProcessExecSession, chars: string) => {
 			if (!session.process || session.exitCode !== undefined)
 				throw new Error(
-					`Process id ${session.id} already exited; cannot write stdin`,
+					`Process id ${session.id} already exited with code ${session.exitCode}; cannot write stdin`,
+				);
+			if (!session.interactive)
+				throw new Error(
+					`Stdin is closed for process session ${session.id}. Use write_stdin with session_id: ${session.id}, terminate: true to stop it. Start a new exec_command with tty: true only if you need input.`,
 				);
 			await session.process.write(chars);
 		},
 		terminate,
-		releaseOwner: (owner: string) =>
+		releaseOwner: (owner: ConversationId) =>
 			terminateAll([...active].filter((session) => session.owner === owner)),
 		shutdown: async () => {
 			shuttingDown = true;

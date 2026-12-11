@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
+import {
+	audioOutputFactorySource,
+	contentOutputFactorySource,
+} from "../../execution/src/content-output.ts";
 import { parseExecSource } from "../../execution/src/exec-source.ts";
 import {
 	installToolNamespacesSource,
 	namespaceDefinitions,
 } from "../../execution/src/tool-namespaces.ts";
+import { commandOutputFormatterSource } from "../../notebook/src/command-output.ts";
 import {
 	type DelegateRequestMessage,
 	executionCellId,
@@ -312,5 +316,25 @@ function toolBootstrap(
 			name: tool.name,
 			description: tool.description,
 		}));
-	return `(()=>{const native=globalThis.tools;const registry=Object.create(null);for(const [name,wire] of ${JSON.stringify(entries)})registry[name]=native[wire];globalThis.tools=registry;globalThis.ALL_TOOLS=${JSON.stringify(discovery)};(${installToolNamespacesSource})(registry,${JSON.stringify(namespaceDefinitions(tools))});globalThis.content=(${contentOutputFactorySource})(globalThis.text,globalThis.image);const emit=globalThis.notify;const yieldCell=globalThis.yield_control;globalThis.yield_control=()=>{emit(${JSON.stringify(yieldMarker)});return yieldCell();};})();`;
+	return `(() => {
+		const native = globalThis.tools, registry = Object.create(null);
+		const commands = new WeakSet(), formatCommand = ${commandOutputFormatterSource};
+		for (const [name,wire] of ${JSON.stringify(entries)}) {
+			const invoke = native[wire];
+			registry[name] = name !== "exec_command" && name !== "write_stdin" ? invoke : async (...args) => {
+				const result = await invoke(...args);
+				if (result && typeof result === "object") commands.add(result);
+				return result;
+			};
+		}
+		const print = globalThis.text;
+		globalThis.text = value => print(commands.has(value) && typeof value.output === "string" ? formatCommand(value, true) : value);
+		globalThis.tools = registry;
+		globalThis.ALL_TOOLS = ${JSON.stringify(discovery)};
+		(${installToolNamespacesSource})(registry,${JSON.stringify(namespaceDefinitions(tools))});
+		globalThis.audio = (${audioOutputFactorySource})(globalThis.audio,globalThis.text);
+		globalThis.content = (${contentOutputFactorySource})(globalThis.text,globalThis.image,globalThis.audio);
+		const emit = globalThis.notify, yieldCell = globalThis.yield_control;
+		globalThis.yield_control = () => { emit(${JSON.stringify(yieldMarker)}); return yieldCell(); };
+	})();`;
 }

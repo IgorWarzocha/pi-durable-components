@@ -56,6 +56,8 @@ export type CellObservation = {
 		| "aborted"
 		| "interrupted";
 	readonly result: ToolExecutionResult;
+	/** Audio keyed by position in this snapshot, only for a capable receiving provider. */
+	readonly clips?: ReadonlyMap<number, string>;
 	readonly forwardedToolCalls?: ForwardedToolCalls;
 	readonly checkpoint?: JsonValue;
 };

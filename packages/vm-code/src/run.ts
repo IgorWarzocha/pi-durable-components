@@ -171,7 +171,7 @@ function vmTools(api: CellEngineApi): VmTool[] {
 				? {}
 				: { jsNamespace: tool.jsNamespace }),
 			...(tool.name === "exec_command" || tool.name === "write_stdin"
-				? { output: "command" as const }
+				? { output: "plain-command" as const }
 				: {}),
 		}));
 }

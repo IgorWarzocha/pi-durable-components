@@ -107,13 +107,26 @@ export class TsExecutionWorker {
 			}
 		});
 		this.worker.once("error", fail);
-		this.worker.once("exit", (code, signal) =>
+		this.worker.once("exit", (code, signal) => {
+			if (
+				!this.stopPromise &&
+				this.worker.pid &&
+				process.platform !== "win32"
+			) {
+				try {
+					process.kill(-this.worker.pid, "SIGKILL");
+				} catch {
+					// The worker's process group may already be gone.
+				}
+			}
+			this.worker.stdout?.destroy();
+			this.worker.stderr?.destroy();
 			fail(
 				new Error(
 					`TS worker stopped (${signal ?? code}); reduce retained data or increase the heap budget if it exhausted memory`,
 				),
-			),
-		);
+			);
+		});
 		for (const stream of [this.worker.stdout, this.worker.stderr]) {
 			stream?.setEncoding("utf8");
 			stream?.on("data", (text: string) =>
@@ -168,7 +181,11 @@ export class TsExecutionWorker {
 	}
 
 	private async stopTree(): Promise<void> {
-		if (this.worker.pid) {
+		if (
+			this.worker.pid &&
+			this.worker.exitCode === null &&
+			this.worker.signalCode === null
+		) {
 			if (process.platform === "win32") {
 				await new Promise<void>((resolve) =>
 					execFile(
@@ -258,7 +275,9 @@ function assertMessage(value: unknown): asserts value is TsWorkerMessage {
 						((item["type"] === "input_text" &&
 							typeof item["text"] === "string") ||
 							(item["type"] === "input_image" &&
-								typeof item["image_url"] === "string")),
+								typeof item["image_url"] === "string") ||
+							(item["type"] === "input_audio" &&
+								typeof item["audio_url"] === "string")),
 				)
 			)
 				return;

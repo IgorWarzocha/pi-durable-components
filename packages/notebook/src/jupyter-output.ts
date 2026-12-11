@@ -114,7 +114,7 @@ export function applyExecuteReplyError(
 
 function emit(
 	execution: ActiveKernelExecution,
-	item: RuntimeContentItem,
+	item: Exclude<RuntimeContentItem, { type: "input_audio" }>,
 ): void {
 	if (execution.outputTruncated) return;
 	const size =

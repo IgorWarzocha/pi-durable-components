@@ -3,7 +3,8 @@ import type {
 	JsonObject,
 	ToolExecutionResult,
 } from "@earendil-works/pi-durable";
-import { TRUNCATED_OUTPUT_NOTICE } from "../../execution/src/exec-source.ts";
+import { budgetCellOutput } from "../../execution/src/audio-output.ts";
+import { omitAudioUrls } from "../../execution/src/content-output.ts";
 import type { CellObservation } from "../../execution/src/index.ts";
 import { runtimeResult } from "./result.ts";
 import type {
@@ -17,93 +18,32 @@ export class CodeCellOutput {
 	private delivery:
 		| { delivered: boolean; promise: Promise<void>; release(): void }
 		| undefined;
-	private readonly output: RuntimeContentItem[] = [];
-	private remainingChars = 0;
-	private imageChars = 0;
-	private imageCount = 0;
-	private omittedImages = 0;
-	private truncated = false;
 	private revision = 0;
 	private readonly notifications: RuntimeContentItem[] = [];
-	private append(items: RuntimeContentItem[]): void {
-		for (const item of items) {
-			if (item.type === "input_image") {
-				if (
-					this.imageCount >= 4 ||
-					this.imageChars + item.image_url.length > 16 * 1024 * 1024
-				) {
-					this.omittedImages++;
-				} else {
-					this.output.push(item);
-					this.imageCount++;
-					this.imageChars += item.image_url.length;
-				}
-			} else if (item.text.length === 0) {
-				continue;
-			} else if (this.remainingChars > 0) {
-				const text = item.text.slice(0, this.remainingChars);
-				this.remainingChars -= text.length;
-				this.output.push({ ...item, text });
-				if (text.length < item.text.length && !this.truncated) {
-					this.truncated = true;
-					this.output.push({
-						type: "input_text",
-						text: TRUNCATED_OUTPUT_NOTICE,
-					});
-				}
-			} else if (!this.truncated) {
-				this.truncated = true;
-				this.output.push({ type: "input_text", text: TRUNCATED_OUTPUT_NOTICE });
-			}
-		}
-	}
 	private readonly traces: JsonObject[] = [];
 	private droppedTraceCount = 0;
-	private current: RuntimeResponse = {
+	private current = runtimeResult({
 		kind: "yielded",
 		cellId: "pending",
-		contentItems: this.output,
-	};
+		contentItems: [],
+	});
 	constructor(maxTokens: number) {
 		this.maxTokens = maxTokens;
-		this.remainingChars = maxTokens * 4;
 	}
 	result(): ToolExecutionResult {
-		const result = runtimeResult(
-			{
-				...this.current,
-				contentItems: [
-					...this.output,
-					...(this.omittedImages
-						? [
-								{
-									type: "input_text" as const,
-									text: `[${this.omittedImages} code-mode images omitted]`,
-								},
-							]
-						: []),
-				],
-			},
-			this.maxTokens,
-		);
 		return {
-			...result,
+			...this.current,
 			details: {
-				runtimeCellId: this.current.cellId,
-				status: this.current.kind,
-				codeMode: true,
+				...this.current.details,
 				traces: this.traces.map((trace) => ({ ...trace })),
 				droppedTraceCount: this.droppedTraceCount,
 				deliveryRevision: this.revision,
-				...(this.current.errorText
-					? { scriptError: this.current.errorText }
-					: {}),
 			},
 		};
 	}
 
 	notify(text: string): void {
-		this.notifications.push({ type: "input_text", text });
+		this.notifications.push({ type: "input_text", text: omitAudioUrls(text) });
 		if (this.notifications.length > 100) this.notifications.shift();
 	}
 	trace(id: string, name: string, input: unknown) {
@@ -114,7 +54,7 @@ export class CodeCellOutput {
 		const trace: JsonObject = {
 			id,
 			name,
-			input: JSON.stringify(input).slice(0, 16_384),
+			input: omitAudioUrls(JSON.stringify(input)).slice(0, 16_384),
 			status: "running",
 			nativeCallIds: [],
 		};
@@ -123,25 +63,30 @@ export class CodeCellOutput {
 			done(result: ToolExecutionResult, callId: string): void {
 				trace["status"] = "done";
 				trace["nativeCallIds"] = [callId];
-				trace["result"] = JSON.stringify(result).slice(0, 16_384);
+				trace["result"] = omitAudioUrls(JSON.stringify(result)).slice(
+					0,
+					16_384,
+				);
 			},
 			failed(error: unknown): void {
 				trace["status"] = "error";
-				trace["error"] = (
-					error instanceof Error ? error.message : String(error)
+				trace["error"] = omitAudioUrls(
+					error instanceof Error ? error.message : String(error),
 				).slice(0, 16_384);
 			},
 		};
 	}
 	replaceObservation(response: RuntimeResponse): void {
-		this.current = response;
-		this.output.length = 0;
-		this.remainingChars = this.maxTokens * 4;
-		this.imageChars = 0;
-		this.imageCount = 0;
-		this.omittedImages = 0;
-		this.truncated = false;
-		this.append([...this.notifications.splice(0), ...response.contentItems]);
+		this.current = runtimeResult(
+			{
+				...response,
+				contentItems: [
+					...this.notifications.splice(0),
+					...response.contentItems,
+				],
+			},
+			this.maxTokens,
+		);
 		this.revision++;
 		let release!: () => void;
 		const promise = new Promise<void>((resolve) => {
@@ -150,7 +95,7 @@ export class CodeCellOutput {
 		this.delivery = { delivered: false, promise, release };
 	}
 	get hasOutput(): boolean {
-		return this.output.length > 0;
+		return this.current.output.length > 0;
 	}
 	get delivered(): Promise<void> {
 		if (!this.delivery) throw new Error("No Code observation to deliver");
@@ -179,36 +124,17 @@ export function observeCodeCell(
 			: undefined;
 	const fresh =
 		typeof revision !== "number" || acknowledge(observation.cellId, revision);
-	let remaining = maxTokens * 4;
-	let truncated = false;
-	const content: NonNullable<ToolExecutionResult["output"]> = [];
-	for (const item of fresh || observation.status !== "running"
-		? (observation.result.output ?? [])
-		: []) {
-		if (item.type !== "text") {
-			content.push(item);
-			continue;
-		}
-		if (remaining <= 0) {
-			if (!truncated) content.push({ ...item, text: TRUNCATED_OUTPUT_NOTICE });
-			truncated = true;
-		} else if (item.text.length > remaining) {
-			content.push({
-				...item,
-				text: `${item.text.slice(0, remaining)}\n${TRUNCATED_OUTPUT_NOTICE}`,
-			});
-			remaining = 0;
-			truncated = true;
-		} else {
-			content.push(item);
-			remaining -= item.text.length;
-		}
-	}
-	if (observation.status === "running")
-		content.unshift({
-			type: "text",
-			text: `Still running (exec cell "${observation.cellId}"). Use wait near expected completion`,
-		});
+	const { output: content, details: audio } = budgetCellOutput(
+		fresh || observation.status !== "running"
+			? (observation.result.output ?? [])
+			: [],
+		observation.clips,
+		0,
+		maxTokens,
+		observation.status === "running"
+			? `Still running (exec cell "${observation.cellId}"). Use wait near expected completion`
+			: undefined,
+	);
 	if (!content.length) content.push({ type: "text", text: "OK" });
 	return {
 		...observation.result,
@@ -219,6 +145,7 @@ export function observeCodeCell(
 			!Array.isArray(details)
 				? details
 				: {}),
+			...audio,
 			cellId: observation.cellId,
 			...(observation.forwardedToolCalls === undefined
 				? {}

@@ -15,7 +15,7 @@ import { createInvocation, errorText, executionError } from "./invocation.ts";
 import { InvocationDoc, storeResult } from "./invocation-state.ts";
 import { cleanupOwnedToolCalls } from "./native-tools.ts";
 import { createNestedToolTask } from "./nested.ts";
-import { readToolContract } from "./tool-contract.ts";
+import { nestedRegistrations } from "./tool-contract.ts";
 
 function yieldSignal() {
 	let resolve!: () => void;
@@ -92,12 +92,10 @@ export function createCellTask(
 					if (closed) throw new Error("Execution host is closed");
 					signal.throwIfAborted();
 					invocation = createInvocation(runtime, {}, cellContext);
-					const registrations = (
-						await runtime.agent(cellContext)
-					).callable.filter(
-						(tool) =>
-							!excluded.has(tool.name) && !readToolContract(tool).nativeOnly,
-					);
+					const registrations = nestedRegistrations(
+						await runtime.agent(cellContext),
+						runtime.models,
+					).filter((tool) => !excluded.has(tool.name));
 					const toolApi = await invocation.executionApi();
 					const tools = cellTools(
 						runtime,

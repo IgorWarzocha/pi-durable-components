@@ -1,15 +1,7 @@
+import { audioOutputFactorySource } from "../../../execution/src/content-output.ts";
 import { installToolNamespacesSource } from "../../../execution/src/tool-namespaces.ts";
+import { commandOutputFormatterSource } from "../../../notebook/src/command-output.ts";
 import { VM_STORE_TOTAL_MAX, VM_STORE_VALUE_MAX } from "./limits.ts";
-
-const commandOutputFormatterSource = `(value, plain) => {
-  const metadata = Object.fromEntries(Object.entries(value).filter(([key]) =>
-    key !== "output" && key !== "chunk_id" && key !== "wall_time_seconds"
-    && (key !== "original_token_count" || value.truncated)));
-  const projected = plain ? metadata : { output: value.output, ...metadata };
-  let text;
-  try { text = JSON.stringify(projected); } catch { text = String(projected); }
-  return plain ? text + "\\nOutput:\\n" + value.output : text;
-}`;
 
 // The host bridge stays in this closure.
 // Later scripts see let, const, function and class because they run in this same context.
@@ -42,6 +34,15 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
   const formatCommand = ${commandOutputFormatterSource};
   const VALUE_MAX = ${VM_STORE_VALUE_MAX}, TOTAL_MAX = ${VM_STORE_TOTAL_MAX};
   const pending = new Map(), stored = new Map(), outputs = new WeakMap();
+  const unawaited = new Map(), tracked = new WeakMap();
+  class ToolPromise extends Promise {
+    static get [Symbol.species]() { return Promise; }
+    then(onFulfilled, onRejected) {
+      const id = tracked.get(this);
+      if (id !== undefined) unawaited.delete(id);
+      return super.then(onFulfilled, onRejected);
+    }
+  }
   const emptyTools = Object.freeze(Object.create(null)), emptyMetadata = Object.freeze([]);
   const namespaceState = { toolNamespaces: emptyTools };
   // The shared installer writes to a guest-private backing object; the
@@ -59,7 +60,8 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
   const format = value => {
     if (typeof value === 'string') return value;
     if (value instanceof Error) return describe(value);
-    try { return stringify(value, (_, v) => typeof v === 'bigint' ? String(v) + 'n' : v) ?? String(value); }
+    if (value instanceof Promise) return '[Promise — missing await]';
+    try { return stringify(value, (_, v) => typeof v === 'bigint' ? String(v) + 'n' : v instanceof Error ? describe(v) : v instanceof Promise ? '[Promise — missing await]' : v) ?? String(value); }
     catch { return String(value); }
   };
   const text = value => bridge('text', outputs.has(value) && typeof value.output === 'string' ? formatCommand(value, outputs.get(value)) : format(value));
@@ -72,8 +74,11 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
     if (!['auto','low','high','original'].includes(detail)) throw new TypeError('Invalid image detail');
     bridge('image', stringify({ type: 'input_image', image_url: url, detail }));
   };
+  const makeAudio = ${audioOutputFactorySource};
+  let emitAudio;
+  const audio = value => emitAudio(value);
   const helpers = {
-    text, image,
+    text, image, audio,
     generatedImage: value => { image(value); if (value?.output_hint !== undefined) text(value.output_hint); },
     notify: value => bridge('notify', format(value)),
     exit: () => { const error = new Error('exit'); error.name = 'VmExit'; throw error; },
@@ -85,8 +90,8 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
       let size = json === undefined ? 0 : key.length + json.length;
       for (const [name, text] of stored) if (name !== key) size += name.length + text.length;
       if (size > TOTAL_MAX) throw new Error('Store is full; delete keys with store(key, undefined)');
-      if (json === undefined) stored.delete(key); else stored.set(key, json);
       bridge('store', stringify({ key, json }));
+      if (json === undefined) stored.delete(key); else stored.set(key, json);
     },
     load: key => { if (typeof key !== 'string') throw new TypeError('load key must be a string'); const json = stored.get(key); return json === undefined ? undefined : parse(json); },
     console: Object.freeze(Object.fromEntries(['log','info','warn','error','debug'].map(name => [name, (...args) => text(args.map(format).join(' '))])))
@@ -97,17 +102,24 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
   Object.defineProperty(globalThis, 'toolNamespaces', { get: () => namespaceState.toolNamespaces });
   return Object.freeze({
     configure(json, state) {
+      emitAudio = makeAudio(url => bridge("audio", url), text);
+      stored.clear();
+      unawaited.clear();
       for (const [key, value] of Object.entries(parse(state))) stored.set(key, value);
       const definitions = parse(json), table = Object.create(null);
-      for (const tool of definitions) table[tool.exposed] = (...args) => new Promise((resolve, reject) => {
-        if (tools !== table) throw new GuestError('Tool binding expired; resolve it from tools again in this cell');
-        const value = args.length <= 1 ? args[0] : args;
-        const json = value === undefined ? '' : stringify(value);
+      for (const tool of definitions) table[tool.exposed] = (...args) => {
         const id = ++next;
-        pending.set(id, { resolve, reject, output: tool.output });
-        try { bridge('call', stringify({ id, name: tool.name, json })); }
-        catch (e) { pending.delete(id); reject(e); }
-      });
+        const promise = new ToolPromise((resolve, reject) => {
+          if (tools !== table) throw new GuestError('Tool binding expired; resolve it from tools again in this cell');
+          const value = args.length <= 1 ? args[0] : args;
+          const json = value === undefined ? '' : stringify(value);
+          pending.set(id, { resolve, reject, output: tool.output });
+          try { bridge('call', stringify({ id, name: tool.name, json })); }
+          catch (e) { pending.delete(id); reject(e); }
+        });
+        if (pending.has(id)) { tracked.set(promise, id); unawaited.set(id, 'tools.' + tool.exposed); }
+        return promise;
+      };
       tools = Object.freeze(table);
       retireNamespaces = install(table, definitions.flatMap(tool => tool.jsNamespace
         ? [{ tool: tool.exposed, name: tool.jsNamespace.name, methods: tool.jsNamespace.methods }]
@@ -126,6 +138,12 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
       }
     },
     pending() { return pending.size; },
+    warnUnawaited() {
+      if (!unawaited.size) return;
+      const names = [...new Set(unawaited.values())].join(', ');
+      unawaited.clear();
+      text('[Warning: unawaited ' + names + ' call(s) — all tools.* are async; add await to read results]');
+    },
     fail(message) { for (const request of pending.values()) request.reject(new Error(message)); pending.clear(); }
   });
 })`;

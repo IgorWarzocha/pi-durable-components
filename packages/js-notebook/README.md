@@ -36,4 +36,6 @@ Startup and tool-result hooks use retained functions. Startup hooks cannot call 
 
 An isolated candidate cannot silently overwrite newer project state. A stale load is refused and produces a recovery profile for an explicit replacement. `reset` discards the live project VM, while saved profiles and reset-survival pins remain.
 
-Snapshots are runtime-specific, not portable JavaScript serialisations. Preserve the matching runtime version when recovering saved state.
+Checkpoints and whole-VM profiles from 0.13.0 and the subsequent text-only `content` build open automatically. No export, reset or cell replay is needed. The next successful checkpoint saves the upgraded VM. Unknown runtime fingerprints are still rejected. Open those with the matching package version.
+
+Use `audio(value)` or `content(block)` in restored cells. Existing user bindings keep their values. If a source build installed the old immutable `globalThis.content`, that property and any saved aliases retain their original behaviour. Call `content(block)` directly for audio.

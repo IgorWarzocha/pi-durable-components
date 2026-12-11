@@ -8,6 +8,7 @@ import {
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { createReadAudioTool } from "../../execution/src/audio/read-audio.ts";
 import {
 	ISOLATED_EXEC_GUIDANCE,
 	VM_EXEC_DESCRIPTION,
@@ -29,7 +30,7 @@ import {
 	createShellRuntime,
 	type ShellRuntimeOptions,
 } from "../../execution/src/shell.ts";
-import { readToolContract } from "../../execution/src/tool-contract.ts";
+import { nestedContracts } from "../../execution/src/tool-contract.ts";
 import { directToolYieldTime } from "../../execution/src/tool-source.ts";
 import {
 	NOTEBOOK_PARAMETERS,
@@ -134,9 +135,7 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 		},
 		async execute(args, api, context) {
 			const parsed = parseExecSource(args.code, { allowIsolated: true });
-			const contracts = (await api.agent(context)).callable
-				.map(readToolContract)
-				.filter((contract) => !contract.nativeOnly);
+			const contracts = nestedContracts(await api.agent(context), api.models);
 			const yieldTimeMs =
 				directToolYieldTime(parsed.code, contracts) ??
 				parsed.yieldTimeMs ??
@@ -256,14 +255,15 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 		tools: [
 			exec,
 			wait,
-			{ ...notebook, executionHints: { discovery: "help" as const } },
+			{ ...notebook, executionHints: { discovery: "empty" as const } },
+			createReadAudioTool(),
 			...shell.tools,
 		],
 		sections: [
 			section("notebook", (input) =>
 				executionPrompt(
 					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells and retain their values. Node, imports, fetch, and timers are unavailable. Isolated cells fork the last committed checkpoint without changing live bindings.",
-					input.agent.callable,
+					input.agent,
 					{ notebook: true },
 				),
 			),
@@ -274,6 +274,7 @@ export function createJsNotebookMode(options: JsNotebookModeOptions) {
 		extension,
 		/** Bind the owning Harness before execution to retain native nested display receipts and native-only tools. */
 		bind: coordinator.bind,
+		backgroundShells: shell.backgroundShells,
 		close(): Promise<void> {
 			waitAttempts.clear();
 			return (closing ??= Promise.all([

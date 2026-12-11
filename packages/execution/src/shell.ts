@@ -7,13 +7,19 @@ import {
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import { type Static, Type } from "typebox";
-import { formatUnifiedExecResult } from "./shell/format.ts";
+import {
+	execOutputSchema,
+	toToolResult,
+	writeOutputSchema,
+} from "./shell/format.ts";
 import {
 	createExecSessionManager,
+	type ExecSessionManager,
 	type ExecSessionManagerOptions,
 } from "./shell/session-manager.ts";
 import type { UnifiedExecResult } from "./shell/session-store.ts";
-import { MAX_EXEC_YIELD_TIME_MS } from "./shell/shell.ts";
+import { MAX_EXEC_YIELD_TIME_MS, resolveShell } from "./shell/shell.ts";
+import { shellGuidance } from "./shell/shell-args.ts";
 
 export type {
 	ShellOutputStream,
@@ -33,6 +39,7 @@ export interface ShellRuntimeOptions extends ExecSessionManagerOptions {
 
 export interface ShellRuntime {
 	readonly tools: readonly ToolRegistration[];
+	readonly backgroundShells: ExecSessionManager["backgroundShells"];
 	releaseConversation(id: ConversationId): Promise<void>;
 	/** Idempotently terminate owned sessions. The Code or Notebook connection owns this call. */
 	close(): Promise<void>;
@@ -90,6 +97,11 @@ export function createShellRuntime(
 			"Shell runtime requires an explicitly namespace-bound process backend",
 		);
 	const sessions = createExecSessionManager(options);
+	const shell = resolveShell(
+		undefined,
+		options.backend.platform,
+		options.backend.defaultShell,
+	);
 	const ensureEnvironment = (env: ExecutionEnv | undefined) => {
 		if (!env) throw new Error("Shell tools require an execution environment");
 		if (env.id !== options.backend.environmentId)
@@ -103,6 +115,7 @@ export function createShellRuntime(
 			name: "exec_command",
 			description: "Run shell commands",
 			parameters: execSchema,
+			structuredOutputSchema: execOutputSchema,
 			replay: "unsafe",
 			prepareArguments: prepareExecArguments,
 			outputLimits,
@@ -122,7 +135,7 @@ export function createShellRuntime(
 						: env.cwd;
 					const input = {
 						...args,
-						owner: String(api.conversationId),
+						owner: api.conversationId,
 						workdir: cwd,
 						...(!args.tty
 							? {
@@ -149,8 +162,13 @@ export function createShellRuntime(
 		}),
 		executionHints: {
 			deferLoading: false,
-			usage:
-				"await tools.exec_command({ cmd, workdir?, tty?, yield_time_ms? })",
+			usage: [
+				"await tools.exec_command({ cmd: string, workdir?: string, shell?: string, tty?: boolean, yield_time_ms?: number, max_output_tokens?: number, login?: boolean }) → { output: string, session_id?: number, exit_code?: number }",
+				"Filter large output at the source. Use tty=true for input",
+				shellGuidance(shell),
+			]
+				.filter(Boolean)
+				.join("\n  "),
 		},
 	};
 	const write = {
@@ -164,6 +182,7 @@ export function createShellRuntime(
 			name: "write_stdin",
 			description: "Send input, read output or stop a shell process",
 			parameters: writeSchema,
+			structuredOutputSchema: writeOutputSchema,
 			replay: "unsafe",
 			outputLimits,
 			async execute(args, api, context) {
@@ -186,9 +205,9 @@ export function createShellRuntime(
 							);
 						context.abortSignal?.throwIfAborted();
 						const id = args.session_id;
-						const status = sessions.terminateSession(
+						const status = await sessions.terminateSession(
 							id,
-							String(api.conversationId),
+							api.conversationId,
 						);
 						return {
 							output: [
@@ -201,10 +220,11 @@ export function createShellRuntime(
 								},
 							],
 							details: { termination: status },
+							structuredOutput: { termination: status },
 						};
 					}
 					const result = await sessions.write(
-						{ ...args, owner: String(api.conversationId) },
+						{ ...args, owner: api.conversationId },
 						context.abortSignal,
 						updates.emit,
 					);
@@ -227,20 +247,14 @@ export function createShellRuntime(
 		executionHints: {
 			deferLoading: false,
 			usage:
-				"await tools.write_stdin({ session_id, chars?, yield_time_ms?, terminate? })",
+				"await tools.write_stdin({ session_id: number, chars?: string, yield_time_ms?: number, max_output_tokens?: number, terminate?: boolean })\n  To stop your process, pass only session_id and terminate: true",
 		},
 	};
 	return {
 		tools: Object.freeze([exec, write]),
-		releaseConversation: (id) => sessions.releaseOwner(String(id)),
+		backgroundShells: sessions.backgroundShells,
+		releaseConversation: (id) => sessions.releaseOwner(id),
 		close: () => sessions.shutdown(),
-	};
-}
-
-function toToolResult(result: UnifiedExecResult) {
-	return {
-		output: [{ type: "text" as const, text: formatUnifiedExecResult(result) }],
-		details: result,
 	};
 }
 

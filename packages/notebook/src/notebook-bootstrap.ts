@@ -1,4 +1,8 @@
-import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
+import {
+	audioOutputFactorySource,
+	contentOutputFactorySource,
+	omitAudioUrlsSource,
+} from "../../execution/src/content-output.ts";
 import { installToolNamespacesSource } from "../../execution/src/tool-namespaces.ts";
 import { commandOutputFormatterSource } from "./command-output.ts";
 
@@ -29,6 +33,7 @@ export function notebookBootstrapSource(
     requestId: 0,
     pending: new Set(),
 	pendingErrors: [],
+	emissions: Promise.resolve(),
 	toolPending: new Set(),
 	toolNames: {},
 	toolOutputHints: {},
@@ -85,12 +90,20 @@ export function notebookBootstrapSource(
     try { return JSON.stringify(value); } catch { return String(value); }
   };
 	const __formatCommandOutput = ${commandOutputFormatterSource};
+	const __omitAudioUrls = ${omitAudioUrlsSource};
+  // A large clip must not be overtaken by later text or an explicit yield.
+  const __queueOutput = payload => {
+    const send = () => __post(payload);
+    __state.emissions = __track(__state.emissions.then(send, send));
+  };
   const __emit = (items) => {
     if (!__state.cellId) throw new Error("Notebook helper called outside an active exec cell");
 	if (__state.outputTruncated) return;
 	const accepted = [];
 	const expanded = [];
 	for (const item of items) {
+	  // Redact before chunking so later fragments cannot expose a base64 tail.
+	  if (item.type === "input_text") item.text = __omitAudioUrls(item.text);
 	  if (item.type !== "input_text" || !item.text || item.text.length <= ${MAX_TEXT_ITEM_CHARS}) {
 		expanded.push(item);
 		continue;
@@ -118,7 +131,7 @@ export function notebookBootstrapSource(
 	  __state.outputChars += size;
 	  __state.outputItems += 1;
 	}
-	for (const item of accepted) __track(__post({ kind: "emit", cellId: __state.cellId, items: [item] }));
+	for (const item of accepted) __queueOutput({ kind: "emit", cellId: __state.cellId, items: [item] });
   };
   const __reportMemory = async (cellId) => {
     const usage = Deno.memoryUsage();
@@ -221,11 +234,16 @@ export function notebookBootstrapSource(
     },
   });
   const __installToolNamespaces = ${installToolNamespacesSource};
+  const __makeAudio = ${audioOutputFactorySource};
+  let __emitAudio;
+  const __audio = value => __emitAudio(value);
   let __disposeToolNamespaces = __installToolNamespaces(__tools, []);
   const __runtime = {
     async begin(cellId, tools, toolNames, toolOutputHints, toolNamespaceDefinitions) {
 	  if (__state.memoryTimer !== undefined) clearInterval(__state.memoryTimer);
       __state.cellId = cellId;
+	  __emitAudio = __makeAudio(audio_url => __emit([{ type: "input_audio", audio_url }]), globalThis.text);
+	  __state.emissions = Promise.resolve();
 	  __state.toolNames = toolNames;
 	  __state.toolOutputHints = toolOutputHints;
       __state.pending = new Set();
@@ -299,7 +317,8 @@ export function notebookBootstrapSource(
 	__emit([{ type: "input_text", text: command ? __formatCommandOutput(value, outputHint === "plain-command") : __stringify(value) }]);
   };
   globalThis.image = __image;
-  globalThis.content = (${contentOutputFactorySource})(globalThis.text, __image);
+  globalThis.audio = __audio;
+  globalThis.content = (${contentOutputFactorySource})(globalThis.text, __image, __audio);
   globalThis.generatedImage = (value) => {
     if (!value || typeof value.image_url !== "string") throw new TypeError("generatedImage expects an image result");
 	if (value.output_hint !== undefined && typeof value.output_hint !== "string") throw new TypeError("generatedImage output_hint must be a string when provided");
@@ -307,14 +326,14 @@ export function notebookBootstrapSource(
 	if (value.output_hint !== undefined) globalThis.text(value.output_hint);
   };
   globalThis.notify = (value) => {
-    const text = __stringify(value);
+    const text = __omitAudioUrls(__stringify(value));
     if (!text.trim()) throw new TypeError("notify expects non-empty text");
     if (!__state.cellId) throw new Error("notify called outside an active exec cell");
-    __track(__post({ kind: "notify", cellId: __state.cellId, text }));
+    __queueOutput({ kind: "notify", cellId: __state.cellId, text });
   };
   globalThis.yield_control = () => {
     if (!__state.cellId) throw new Error("yield_control called outside an active exec cell");
-    __track(__post({ kind: "yield", cellId: __state.cellId }));
+    __queueOutput({ kind: "yield", cellId: __state.cellId });
   };
   globalThis.exit = () => {
 	const error = new Error(${JSON.stringify(exitToken)});

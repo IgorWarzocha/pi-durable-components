@@ -22,7 +22,7 @@ import {
 	execSchema,
 	waitSchema,
 } from "../../execution/src/public-cell-contract.ts";
-import { readToolContract } from "../../execution/src/tool-contract.ts";
+import { nestedRegistrations } from "../../execution/src/tool-contract.ts";
 import {
 	interpreterBudget,
 	WORKER_CODE_ISOLATE_BUDGET,
@@ -155,7 +155,7 @@ export function createWorkerCode(options: WorkerCodeOptions) {
 				section("worker-code", (input) =>
 					executionPrompt(
 						"Each exec call runs in a fresh bounded JavaScript context without imports, Node, or browser APIs.",
-						input.agent.callable,
+						input.agent,
 					),
 				),
 			],
@@ -185,12 +185,18 @@ export function createWorkerCode(options: WorkerCodeOptions) {
 		): Promise<ToolExecutionResult> {
 			const sources = moduleSnapshot(request.modules, limits);
 			const allowed = new Set(grants.allowedTools ?? []);
-			const registrations = (await api.agent(context)).callable.filter(
-				(tool) =>
-					allowed.has(tool.name) &&
-					tool.name !== "exec" &&
-					tool.name !== "wait" &&
-					!readToolContract(tool).nativeOnly,
+			const agent = await api.agent(context);
+			const registrations = nestedRegistrations(
+				{
+					...agent,
+					callable: agent.callable.filter(
+						(tool) =>
+							allowed.has(tool.name) &&
+							tool.name !== "exec" &&
+							tool.name !== "wait",
+					),
+				},
+				api.models,
 			);
 			const controls: (ToolControl | undefined)[] = [];
 			const signal = context.abortSignal ?? new AbortController().signal;

@@ -165,10 +165,6 @@ export class TsNotebookClient implements NotebookExecutionClient {
 			cell.context,
 			new Map(tools.map((tool) => [tool.name, tool])),
 		);
-		const abort = () => {
-			void this.kernel.stop(execution, this.delegate);
-		};
-		signal?.addEventListener("abort", abort, { once: true });
 		const run = async (): Promise<void> => {
 			if (!isolated) execution.start = this.state;
 			await this.run(execution, tools);
@@ -183,7 +179,6 @@ export class TsNotebookClient implements NotebookExecutionClient {
 		execution.done = (
 			isolated ? run() : Promise.race([this.liveQueue, cancelled]).then(run)
 		).finally(() => {
-			signal?.removeEventListener("abort", abort);
 			if (cancelQueued)
 				cell.controller.signal.removeEventListener("abort", cancelQueued);
 		});
@@ -604,7 +599,7 @@ export class TsNotebookClient implements NotebookExecutionClient {
 			);
 			if (result.conflicts.length) {
 				const name = `candidate-project-${randomUUID().slice(0, 8)}`;
-				await this.storage.write(this.state, name);
+				await this.storage.write(this.durable, name);
 				return `TS session state committed, but project pins conflict (${result.conflicts.join(", ")}). Project state was preserved; candidate saved as ${name}. Load it while this session is idle to recover the candidate, or unpin the conflicting binding before checkpointing.`;
 			}
 			await this.storage.write(candidate, "observed-project");
@@ -619,9 +614,15 @@ export class TsNotebookClient implements NotebookExecutionClient {
 		yieldTimeMs: number,
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
-		const kind = await execution.cell.observe(yieldTimeMs, signal);
-		if (kind === "result") await execution.cell.waitForCompletion();
-		return this.response(execution, kind);
+		try {
+			const kind = await execution.cell.observe(yieldTimeMs, signal);
+			return this.response(execution, kind);
+		} catch (error) {
+			await this.kernel.stop(execution, this.delegate);
+			this.cells.delete(execution.cell.id);
+			this.delegate.closeCell(execution.cell.id);
+			throw error;
+		}
 	}
 	private response(
 		execution: TsExecution,

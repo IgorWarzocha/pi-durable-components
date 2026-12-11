@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { ConversationId } from "@earendil-works/pi-durable";
 import type { ShellProcessBackend } from "./backend.ts";
 import {
 	createProcessSessionRuntime,
@@ -7,7 +8,6 @@ import {
 } from "./process-session.ts";
 import { makeSnapshotResult, makeSnapshotSince } from "./results.ts";
 import {
-	type ExecSessionChangeReason,
 	type ExecSessionSnapshot,
 	ExecSessionStore,
 	type UnifiedExecResult,
@@ -27,7 +27,7 @@ import { registerAbortHandler, waitForExitOrInactivity } from "./wait.ts";
 
 interface ExecCommandInput {
 	cmd: string;
-	owner?: string;
+	owner?: ConversationId;
 	workdir?: string | undefined;
 	shell?: string | undefined;
 	defaultShell?: string | undefined;
@@ -42,7 +42,7 @@ interface ExecCommandInput {
 
 interface WriteStdinInput {
 	session_id: number;
-	owner?: string;
+	owner?: ConversationId;
 	chars?: string | undefined;
 	yield_time_ms?: number | undefined;
 	max_output_tokens?: number | undefined;
@@ -63,17 +63,13 @@ export interface ExecSessionManager {
 		signal?: AbortSignal,
 		onUpdate?: ExecSessionUpdateCallback,
 	): Promise<UnifiedExecResult>;
-	hasSession(sessionId: number): boolean;
-	getSessionCommand(sessionId: number): string | undefined;
+	readonly backgroundShells: ExecSessionStore["backgroundShells"];
 	listSessions(maxOutputChars?: number): ExecSessionSnapshot[];
-	terminateSession(sessionId: number, owner: string): "requested" | "exited";
-	onSessionChange(
-		listener: (reason: ExecSessionChangeReason) => void,
-	): () => void;
-	onSessionExit(
-		listener: (sessionId: number, command: string) => void,
-	): () => void;
-	releaseOwner(owner: string): Promise<void>;
+	terminateSession(
+		sessionId: number,
+		owner: ConversationId,
+	): Promise<"requested" | "exited">;
+	releaseOwner(owner: ConversationId): Promise<void>;
 	shutdown(): Promise<void>;
 }
 
@@ -217,7 +213,8 @@ export function createExecSessionManager(
 						break;
 					idleTimeMs = Math.min(maxExecWaitMs, idleTimeMs * 2);
 				}
-				await processSessions.waitForStartup(session, signal);
+				await session.startup;
+				signal?.throwIfAborted();
 				if (session.exitCode === undefined || session.exitCode === null)
 					session.nextEmptyPollYieldMs = growEmptyPollYield(
 						Math.max(execYieldMs, waitedMs),
@@ -255,32 +252,34 @@ export function createExecSessionManager(
 			const updateBaseline = session.bufferStartOffset + session.buffer.length;
 			const chars = input.chars ?? "";
 			const isEmptyPoll = chars.length === 0;
-			if (!isEmptyPoll) {
-				if (!session.interactive) {
-					throw new Error(
-						"stdin is closed for this session; rerun exec_command with tty=true to keep stdin open",
-					);
-				}
-				await processSessions.write(session, chars, signal);
-				session.nextEmptyPollYieldMs = undefined;
-			}
-			onUpdate?.(
-				makeSnapshotSince(session, 0, updateBaseline, input.max_output_tokens),
-			);
-			const requestedYieldMs = clampWriteYieldTime(
-				input.yield_time_ms,
-				defaultWriteYieldTimeMs,
-				isEmptyPoll,
-				minEmptyWriteYieldTimeMs,
-				maxEmptyWriteYieldTimeMs,
-			);
-			const effectiveYieldMs = isEmptyPoll
-				? Math.max(requestedYieldMs, session.nextEmptyPollYieldMs ?? 0)
-				: requestedYieldMs;
 			const abortCleanup = registerAbortHandler(signal, () => {
 				session.terminating = true;
 			});
 			try {
+				await session.startup;
+				signal?.throwIfAborted();
+				if (!isEmptyPoll) {
+					await processSessions.write(session, chars);
+					session.nextEmptyPollYieldMs = undefined;
+				}
+				onUpdate?.(
+					makeSnapshotSince(
+						session,
+						0,
+						updateBaseline,
+						input.max_output_tokens,
+					),
+				);
+				const requestedYieldMs = clampWriteYieldTime(
+					input.yield_time_ms,
+					defaultWriteYieldTimeMs,
+					isEmptyPoll,
+					minEmptyWriteYieldTimeMs,
+					maxEmptyWriteYieldTimeMs,
+				);
+				const effectiveYieldMs = isEmptyPoll
+					? Math.max(requestedYieldMs, session.nextEmptyPollYieldMs ?? 0)
+					: requestedYieldMs;
 				const waitedMs =
 					session.exitCode === undefined
 						? await waitForExitOrInactivity(
@@ -301,7 +300,6 @@ export function createExecSessionManager(
 									: undefined,
 							)
 						: 0;
-				await processSessions.waitForStartup(session, signal);
 				if (
 					isEmptyPoll &&
 					(session.exitCode === undefined || session.exitCode === null)
@@ -319,13 +317,15 @@ export function createExecSessionManager(
 				abortCleanup();
 			}
 		},
-		hasSession: (id) => store.hasSession(id),
-		getSessionCommand: (id) => store.getSessionCommand(id),
+		backgroundShells: store.backgroundShells,
 		listSessions: (maxOutputChars) => store.listSessions(maxOutputChars),
-		terminateSession: (id, owner) =>
-			store.terminateSession(id, owner, processSessions.terminate),
-		onSessionChange: (listener) => store.onSessionChange(listener),
-		onSessionExit: (listener) => store.onSessionExit(listener),
+		terminateSession: async (id, owner) => {
+			if (shuttingDown) throw new Error("exec manager is shut down");
+			const session = store.get(id);
+			if (session?.owner === owner) return processSessions.terminate(session);
+			if (store.hasCompleted(id, owner)) return "exited";
+			throw new Error(`Unknown or expired process id ${id}`);
+		},
 		async releaseOwner(owner) {
 			try {
 				await processSessions.releaseOwner(owner);

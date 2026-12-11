@@ -1,13 +1,18 @@
 import { copyJson } from "@earendil-works/chord/json";
 import type { ToolExecutionResult } from "@earendil-works/pi-durable";
+import {
+	budgetCellOutput,
+	type CellBlock,
+	cellSnapshot,
+} from "../../execution/src/audio-output.ts";
 import type { CellObservation } from "../../execution/src/cell-contract.ts";
+import { omitAudioUrls } from "../../execution/src/content-output.ts";
 import {
 	MAX_CODE_MODE_OUTPUT_TOKENS,
 	TRUNCATED_OUTPUT_NOTICE,
 } from "../../execution/src/exec-source.ts";
 import type { VmContentItem } from "./kernel/protocol.ts";
 
-type Output = NonNullable<ToolExecutionResult["output"]>;
 const MAX_TEXT = MAX_CODE_MODE_OUTPUT_TOKENS * 4;
 const MAX_IMAGES = 4;
 const MAX_IMAGE_CHARS = 16 * 1024 * 1024;
@@ -16,7 +21,7 @@ const CUT = { type: "text", text: TRUNCATED_OUTPUT_NOTICE } as const;
 
 /** A bounded undelivered window. An old observation may only acknowledge its own prefix. */
 export class VmRunOutput {
-	private readonly items: Output = [];
+	private readonly items: CellBlock[] = [];
 	private offset = 0;
 	private textChars = 0;
 	private imageChars = 0;
@@ -31,13 +36,15 @@ export class VmRunOutput {
 				this.truncate();
 				break;
 			}
-			if (item.type === "input_text") {
-				const text = item.text.slice(0, MAX_TEXT - this.textChars);
-				if (text) {
+			if (item.type === "input_audio") this.items.push(item);
+			else if (item.type === "input_text") {
+				const safe = omitAudioUrls(item.text);
+				const text = safe.slice(0, MAX_TEXT - this.textChars);
+				if (text || !safe) {
 					this.items.push({ type: "text", text });
 					this.textChars += text.length;
 				}
-				if (text.length !== item.text.length) this.truncate();
+				if (text.length !== safe.length) this.truncate();
 			} else {
 				const match = /^data:([^;,]+);base64,(.+)$/s.exec(item.image_url);
 				if (!match?.[1] || !match[2])
@@ -63,10 +70,7 @@ export class VmRunOutput {
 	}
 
 	snapshot(): ToolExecutionResult {
-		return {
-			output: [...this.items],
-			details: { vmOutputOffset: this.offset },
-		};
+		return cellSnapshot(this.items, { vmOutputOffset: this.offset });
 	}
 
 	acknowledge(end: number): void {
@@ -76,7 +80,7 @@ export class VmRunOutput {
 		for (const item of this.items.splice(0, count)) {
 			if (item === CUT) this.truncated = false;
 			else if (item.type === "text") this.textChars -= item.text.length;
-			else {
+			else if (item.type === "image") {
 				this.images--;
 				this.imageChars -= item.data.length;
 			}
@@ -100,34 +104,19 @@ export function observeVmCell(
 			: {};
 	const offset = details["vmOutputOffset"];
 	const raw = result.output ?? [];
-	const unseen =
-		typeof offset === "number"
-			? raw.slice(Math.max(0, deliveredThrough - offset))
-			: raw;
-	const output: Output = [];
-	let remaining = maxTokens * 4;
-	let truncated = false;
-	for (const item of unseen) {
-		if (item.type !== "text") {
-			output.push(item);
-			continue;
-		}
-		const text = item.text.slice(0, remaining);
-		if (text) output.push({ ...item, text });
-		remaining -= text.length;
-		truncated ||= text.length !== item.text.length;
-	}
-	if (truncated) output.push(CUT);
-	if (status === "running")
-		output.unshift({
-			type: "text",
-			text: `Still running (exec cell "${cellId}"). Use wait to observe or terminate it`,
-		});
-	else if (status === "aborted")
-		output.unshift({
-			type: "text",
-			text: "Script terminated. VM bindings and stored values were dropped.",
-		});
+	const start =
+		typeof offset === "number" ? Math.max(0, deliveredThrough - offset) : 0;
+	const { output, details: audio } = budgetCellOutput(
+		raw.slice(start),
+		observation.clips,
+		start,
+		maxTokens,
+		status === "running"
+			? `Still running (exec cell "${cellId}"). Use wait to observe or terminate it`
+			: status === "aborted"
+				? "Script terminated. VM bindings and stored values were dropped."
+				: undefined,
+	);
 	if (!output.length && !result.isError)
 		output.push({ type: "text", text: "OK" });
 	return {
@@ -140,6 +129,7 @@ export function observeVmCell(
 			output,
 			details: {
 				...details,
+				...audio,
 				cellId,
 				status,
 				...(forwardedToolCalls === undefined

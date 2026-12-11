@@ -7,19 +7,22 @@ import {
 	type ToolExecutionApi,
 	type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
+import {
+	type CellBlock,
+	cellSnapshot,
+} from "../../execution/src/audio-output.ts";
 import type {
 	CellEngine,
 	CellEngineApi,
 } from "../../execution/src/cell-contract.ts";
 import { readToolContract } from "../../execution/src/tool-contract.ts";
 import { toolValue } from "../../execution/src/tool-value.ts";
+import { runNotebookCell } from "../../notebook/src/observe-cell.ts";
 import { JsNotebookClient } from "./client.ts";
 import type {
 	NotebookControlRequest,
 	NotebookControlResult,
 	NotebookToolDefinition,
-	RuntimeContentItem,
-	RuntimeResponse,
 	ToolExecutionContext,
 } from "./runtime-contract.ts";
 
@@ -103,7 +106,7 @@ export function createJsNotebookEngine(
 			if (typeof input["code"] !== "string")
 				throw new Error("Notebook exec requires code");
 			const current = await session(api.toolApi, context);
-			const streamed: NonNullable<ToolExecutionResult["output"]> = [];
+			const streamed: CellBlock[] = [];
 			let publications = Promise.resolve();
 			let publicationFailure: unknown;
 			let publishing = false;
@@ -118,7 +121,7 @@ export function createJsNotebookEngine(
 				publications = (async () => {
 					while (dirty) {
 						dirty = false;
-						await api.publish({ output: [...streamed] }, context);
+						await api.publish(cellSnapshot(streamed, {}), context);
 					}
 				})()
 					.catch((error: unknown) => {
@@ -127,10 +130,6 @@ export function createJsNotebookEngine(
 					.finally(() => {
 						publishing = false;
 					});
-			};
-			let yieldPending = false;
-			current.context.onYield = async () => {
-				yieldPending = true;
 			};
 			const tools: NotebookToolDefinition[] = api.registrations.map(
 				(registration) => {
@@ -161,49 +160,10 @@ export function createJsNotebookEngine(
 				},
 			);
 
-			const items: RuntimeContentItem[] = [];
-			const budget =
-				typeof input["max_output_tokens"] === "number"
-					? input["max_output_tokens"]
-					: 10000;
-			let response = await current.client.execute(
-				"// @exec: " +
-					JSON.stringify({
-						yield_time_ms: 100,
-						max_output_tokens: budget,
-						isolated: input["isolated"] === true,
-					}) +
-					"\n" +
-					input["code"],
-				current.context,
-				api.signal,
-				tools,
-			);
-			while (true) {
-				items.push(...response.contentItems);
+			return runNotebookCell(current, input, tools, api, context, async () => {
 				await publications;
 				if (publicationFailure !== undefined) throw publicationFailure;
-				const result = notebookResponseResult({
-					...response,
-					contentItems: items,
-				});
-				await api.publish(result, context);
-				if (yieldPending) {
-					yieldPending = false;
-					await api.requestYield(context);
-				}
-				if (response.kind !== "yielded") return result;
-				response = await current.client.wait(
-					response.cellId,
-					100,
-					current.context,
-					api.signal,
-				);
-				if (response.missingCell)
-					throw new Error(
-						"Notebook cell was stopped by lifecycle control. External side effects were not rolled back",
-					);
-			}
+			});
 		},
 		async close() {
 			if (closed) return;
@@ -214,35 +174,6 @@ export function createJsNotebookEngine(
 			clients.clear();
 			const failed = settled.find((result) => result.status === "rejected");
 			if (failed?.status === "rejected") throw failed.reason;
-		},
-	};
-}
-
-function notebookResponseResult(
-	response: RuntimeResponse,
-): ToolExecutionResult {
-	const content: NonNullable<ToolExecutionResult["output"]> = [];
-	for (const item of response.contentItems) {
-		if (item.type === "input_text" && item.text)
-			content.push({ type: "text", text: item.text });
-		if (item.type === "input_image") {
-			const match = item.image_url?.match(/^data:([^;,]+);base64,(.+)$/s);
-			if (match)
-				content.push({ type: "image", mimeType: match[1]!, data: match[2]! });
-		}
-	}
-	if (response.kind === "result" && response.errorText)
-		content.push({ type: "text", text: response.errorText });
-	return {
-		output: content,
-		...(response.kind === "result" && response.errorText
-			? { isError: true }
-			: {}),
-		details: {
-			runtimeCellId: response.cellId,
-			...(response.notebookMemory
-				? { memory: { ...response.notebookMemory } }
-				: {}),
 		},
 	};
 }

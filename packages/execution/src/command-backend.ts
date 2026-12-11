@@ -125,7 +125,11 @@ async function runNodeCommand(
 			if (cause) drainTimer ??= setTimeout(() => finish(code), 100);
 		});
 		child.once("close", (code) => finish(code));
-		child.stdin?.on("error", (error) => stop(error));
+		child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+			// A command can finish without consuming all input. Its exit status still decides success.
+			if (error.code !== "EPIPE" && error.code !== "ERR_STREAM_DESTROYED")
+				stop(error);
+		});
 		signal?.addEventListener("abort", onAbort, { once: true });
 		if (signal?.aborted) onAbort();
 		if (request.stdin !== undefined) child.stdin?.end(request.stdin);

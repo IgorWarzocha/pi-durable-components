@@ -1,3 +1,4 @@
+import { omitAudioUrls } from "../../execution/src/content-output.ts";
 import type {
 	NativeToolDefinition,
 	RuntimeResponse,
@@ -56,7 +57,7 @@ export class NativeToolDispatch {
 	notifyDirect(id: string, text: string): void {
 		const cell = this.cells.get(id);
 		if (cell && cell.notifications.length < 100)
-			cell.notifications.push(text.slice(0, 16_384));
+			cell.notifications.push(omitAudioUrls(text).slice(0, 16_384));
 	}
 	attach(response: RuntimeResponse): RuntimeResponse {
 		const notifications =

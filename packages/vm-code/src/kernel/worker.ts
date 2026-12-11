@@ -1,7 +1,10 @@
 import { getHeapSpaceStatistics } from "node:v8";
 import { createContext, runInContext, Script, SourceTextModule } from "node:vm";
 import { parentPort } from "node:worker_threads";
-import { contentOutputFactorySource } from "../../../execution/src/content-output.ts";
+import {
+	contentOutputFactorySource,
+	omitAudioUrls,
+} from "../../../execution/src/content-output.ts";
 import { planVmCell, type VmBindings } from "./await-cell.ts";
 import { VM_PRELUDE } from "./prelude.ts";
 import type { VmCommand, VmMessage, VmOutcome } from "./protocol.ts";
@@ -11,6 +14,7 @@ interface VmControl {
 	retire(): void;
 	settle(id: number, json: string, error: unknown): void;
 	pending(): number;
+	warnUnawaited(): void;
 	fail(message: string): void;
 }
 
@@ -37,13 +41,14 @@ const scriptLexical = new Set<string>();
 let cells = 0;
 const IDENTIFIER = /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u;
 runInContext(
-	`Object.defineProperty(globalThis, "content", { value: (${contentOutputFactorySource})(globalThis.text, globalThis.image), configurable: false, writable: false })`,
+	`Object.defineProperty(globalThis, "content", { value: (${contentOutputFactorySource})(globalThis.text, globalThis.image, globalThis.audio), configurable: false, writable: false })`,
 	context,
 	{ filename: "vm-code-content.js" },
 );
 const initialGlobals = new Set(Object.getOwnPropertyNames(context));
 
 let active: number | undefined;
+let closing = false;
 let outputChars = 0;
 let outputItems = 0;
 let truncated = false;
@@ -82,7 +87,7 @@ function scriptError(error: unknown): string {
 }
 
 function bridge(kind: string, value: string): void {
-	if (active === undefined)
+	if (active === undefined || closing)
 		throw new Error("Start this operation in an active exec");
 	switch (kind) {
 		case "bind": {
@@ -142,6 +147,7 @@ function bridge(kind: string, value: string): void {
 		}
 		case "text":
 		case "image":
+		case "audio":
 		case "notify":
 			emit(kind, value);
 			break;
@@ -150,10 +156,14 @@ function bridge(kind: string, value: string): void {
 	}
 }
 
-function emit(kind: "text" | "image" | "notify", value: string): void {
+function emit(
+	kind: "text" | "image" | "audio" | "notify",
+	value: string,
+): void {
 	if (truncated || active === undefined) return;
+	if (kind === "text" || kind === "notify") value = omitAudioUrls(value);
 	if (kind === "notify") value = value.slice(0, 16_384);
-	outputChars += value.length;
+	if (kind !== "audio") outputChars += value.length;
 	outputItems++;
 	if (outputChars > 32 * 1024 * 1024 || outputItems > 10000) {
 		truncated = true;
@@ -173,6 +183,14 @@ function emit(kind: "text" | "image" | "notify", value: string): void {
 			run: active,
 			kind: "output",
 			items: [{ type: "input_text", text: value }],
+		});
+		return;
+	}
+	if (kind === "audio") {
+		send({
+			run: active,
+			kind: "output",
+			items: [{ type: "input_audio", audio_url: value }],
 		});
 		return;
 	}
@@ -202,6 +220,7 @@ function finish(outcome: VmOutcome): void {
 	const run = active;
 	if (resolvers.size) send({ run, kind: "cancel" });
 	active = undefined;
+	closing = false;
 	failure = undefined;
 	resolvers.clear();
 	calls.clear();
@@ -211,7 +230,7 @@ function finish(outcome: VmOutcome): void {
 		outcome:
 			outcome.error === undefined
 				? outcome
-				: { error: outcome.error.slice(0, 16_384) },
+				: { error: omitAudioUrls(outcome.error).slice(0, 16_384) },
 	});
 }
 
@@ -309,21 +328,27 @@ function lexicalExport(name: string): boolean {
 	return kind === "let" || kind === "const" || kind === "class";
 }
 
-async function settleGuest(): Promise<void> {
+async function settleGuest(message: string): Promise<void> {
+	closing = true;
 	control.retire();
+	if (active !== undefined && resolvers.size)
+		send({ run: active, kind: "cancel" });
+	resolvers.clear();
+	calls.clear();
+	control.fail(message);
 	for (let turn = 0; turn < 20; turn++) {
 		flushGuest();
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		if (control.pending() === 0) return;
-		control.fail(failure || "VM Code stopped");
+		control.fail(message);
 	}
+	flushGuest();
 }
 
 async function finishFailure(message: string): Promise<void> {
 	const text = message || "VM Code stopped";
 	failure = text;
-	control.fail(text);
-	await settleGuest();
+	await settleGuest(text);
 	finish({ error: text });
 }
 
@@ -399,10 +424,11 @@ async function run(
 			await finishFailure(failure);
 			return;
 		}
+		control.warnUnawaited();
 		finish({});
 	} catch (error) {
 		if (isExit(error)) {
-			await settleGuest();
+			await settleGuest("VM Code exited");
 			finish({});
 			return;
 		}

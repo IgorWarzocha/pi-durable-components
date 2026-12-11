@@ -111,10 +111,6 @@ export class JsNotebookClient implements NotebookExecutionClient {
 			new Map(tools.map((tool) => [tool.name, tool])),
 			cell.controller.signal,
 		);
-		const abort = () => {
-			void this.stop(execution);
-		};
-		signal?.addEventListener("abort", abort, { once: true });
 		const run = () => {
 			delete execution.cancelQueued;
 			if (!cell.isCompleted()) return this.run(execution, definitions);
@@ -132,9 +128,6 @@ export class JsNotebookClient implements NotebookExecutionClient {
 			this.liveQueue = scheduled;
 			execution.done = Promise.race([scheduled, cancelled]);
 		}
-		execution.done = execution.done.finally(() =>
-			signal?.removeEventListener("abort", abort),
-		);
 		return this.observe(execution, parsed.yieldTimeMs ?? 30000, signal);
 	}
 	async wait(
@@ -157,12 +150,6 @@ export class JsNotebookClient implements NotebookExecutionClient {
 			setBlocked: (key, active) => execution.cell.setBlocked(key, active),
 		};
 		this.delegate.updateCellContext(id, execution.cell.context);
-		const abort = () => {
-			void this.stop(execution);
-		};
-		if (signal?.aborted) abort();
-		else signal?.addEventListener("abort", abort, { once: true });
-		void execution.done.then(() => signal?.removeEventListener("abort", abort));
 		return this.observe(execution, yieldTimeMs, signal);
 	}
 	async terminate(
@@ -484,9 +471,15 @@ export class JsNotebookClient implements NotebookExecutionClient {
 		ms: number,
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
-		const kind = await execution.cell.observe(ms, signal);
-		if (kind === "result") await execution.cell.waitForCompletion();
-		return this.response(execution, kind);
+		try {
+			const kind = await execution.cell.observe(ms, signal);
+			return this.response(execution, kind);
+		} catch (error) {
+			await this.stop(execution);
+			this.cells.delete(execution.cell.id);
+			this.delegate.closeCell(execution.cell.id);
+			throw error;
+		}
 	}
 	private response(
 		execution: Execution,

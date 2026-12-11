@@ -4,6 +4,11 @@ export const VM_HEAP_MIN_MIB = 64;
 // The Bun budget includes the IPC host and runtime overhead.
 export const VM_BUN_PROCESS_OVERHEAD_MIB = 64;
 export const VM_BUN_WATCHDOG_EXIT = 86;
+export const VM_RESULT_MAX = 32 * 1024 * 1024;
+// Bun forwards JSON through a second process inside the VM's memory cap.
+export const VM_AUDIO_RESULT_MAX = process.versions["bun"]
+	? VM_RESULT_MAX
+	: 64 * 1024 * 1024;
 export const VM_STORE_VALUE_MAX = 256 * 1024;
 export const VM_STORE_TOTAL_MAX = 1024 * 1024;
 

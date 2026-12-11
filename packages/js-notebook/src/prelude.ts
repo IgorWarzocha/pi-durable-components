@@ -1,4 +1,7 @@
-import { contentOutputFactorySource } from "../../execution/src/content-output.ts";
+import {
+	audioOutputFactorySource,
+	contentOutputFactorySource,
+} from "../../execution/src/content-output.ts";
 import { commandOutputFormatterSource } from "../../notebook/src/command-output.ts";
 
 // Adapts Pi v1.4's tools-only JSON bridge and output-helper approach for a
@@ -28,9 +31,12 @@ export const JS_PRELUDE = String.raw`(bridge => {
     if (!['auto','low','high','original'].includes(detail)) throw new TypeError('Invalid image detail');
     bridge('image', stringify({ type: 'input_image', image_url: url, detail }));
   };
+  const makeAudio = ${audioOutputFactorySource};
+  let emitAudio;
+  const audio = value => emitAudio(value);
   const helpers = {
-    text, image,
-    content: (${contentOutputFactorySource})(text, image),
+    text, image, audio,
+    content: (${contentOutputFactorySource})(text, image, audio),
     generatedImage: value => { image(value); if (value?.output_hint !== undefined) text(value.output_hint); },
     notify: value => bridge('notify', format(value)),
     yield_control: async () => { bridge('yield', ''); },
@@ -44,6 +50,7 @@ export const JS_PRELUDE = String.raw`(bridge => {
   Object.defineProperty(globalThis, 'ALL_TOOLS', { get: () => metadata });
   return Object.freeze({
     configure(json) {
+      emitAudio = makeAudio(url => bridge("audio", url), text);
       done = false; failure = undefined;
       const definitions = parse(json), table = Object.create(null);
       for (const tool of definitions) table[tool.exposed] = (...args) => new Promise((resolve, reject) => {

@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { createGrammarToolInputProperties } from "@earendil-works/pi-ai/api/constrained-sampling";
 import { normalizeCodexConfigurationUpdates } from "./configuration-updates.ts";
+import { prepareToolAudio } from "./openai-codex/audio-input.ts";
 import { buildRequestBody } from "./openai-codex/request-body.ts";
 import {
 	applyResponsesLiteRequest,
@@ -122,5 +123,5 @@ export async function prepareRequestBody<TApi extends Api>(
 	if (!body.previous_response_id)
 		body = { ...body, input: normalizeResponsesToolHistory(body.input) };
 	options?.signal?.throwIfAborted();
-	return normalizeCodexConfigurationUpdates(body);
+	return prepareToolAudio(normalizeCodexConfigurationUpdates(body), mode);
 }

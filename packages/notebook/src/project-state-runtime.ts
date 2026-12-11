@@ -22,8 +22,7 @@ export function parseProjectBindingNames(
 	if (result.status !== "ok")
 		throw new Error(result.errorText ?? "Project binding selection failed");
 	const output = result.items
-		.filter(({ type }) => type === "input_text")
-		.map(({ text }) => text ?? "")
+		.map((item) => (item.type === "input_text" ? item.text : ""))
 		.join("");
 	const start = output.indexOf(marker);
 	if (start === -1)

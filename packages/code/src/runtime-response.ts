@@ -1,3 +1,4 @@
+import { omitAudioUrls } from "../../execution/src/content-output.ts";
 import type {
 	RuntimeContentItem,
 	RuntimeResponse,
@@ -30,7 +31,7 @@ export function parseRuntimeResponse(value: unknown): RuntimeResponse {
 		cellId: body["cell_id"],
 		contentItems,
 		...(kind === "result" && typeof body["error_text"] === "string"
-			? { errorText: body["error_text"] }
+			? { errorText: omitAudioUrls(body["error_text"]) }
 			: {}),
 	};
 }
@@ -43,7 +44,7 @@ function parseContentItems(value: unknown): RuntimeContentItem[] {
 		if (!isRecord(item))
 			throw new Error("Code-mode host returned an invalid content item");
 		if (item["type"] === "input_text" && typeof item["text"] === "string")
-			return { type: "input_text", text: item["text"] };
+			return { type: "input_text", text: omitAudioUrls(item["text"]) };
 		if (
 			item["type"] === "input_image" &&
 			typeof item["image_url"] === "string" &&
@@ -54,8 +55,8 @@ function parseContentItems(value: unknown): RuntimeContentItem[] {
 				image_url: item["image_url"],
 				...(item["detail"] === undefined ? {} : { detail: item["detail"] }),
 			};
-		if (item["type"] === "input_audio")
-			throw new Error("Code-mode audio output is not supported by Pi");
+		if (item["type"] === "input_audio" && typeof item["audio_url"] === "string")
+			return { type: "input_audio", audio_url: item["audio_url"] };
 		throw new Error("Code-mode host returned an invalid content item");
 	});
 }

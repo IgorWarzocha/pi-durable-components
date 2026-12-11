@@ -22,6 +22,8 @@ import {
 	responsesWebSocketUrl,
 	type WebSocketFallback,
 } from "../protocol.ts";
+import { prepareToolAudio, supportsToolAudio } from "./audio-input.ts";
+import { AudioRecovery } from "./audio-recovery.ts";
 import {
 	DEFAULT_MAX_RETRY_DELAY_MS,
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
@@ -49,18 +51,15 @@ import { applyResponsesLiteWebSocketMetadata } from "./responses-lite.ts";
 import {
 	captureCanonicalSessionToken,
 	recordCanonicalSessionResponse,
-	validateCanonicalSessionRequest,
+	resolveCanonicalSessionRequest,
 } from "./session-continuity.ts";
-import {
-	compressRequestBodyZstd,
-	normalizeTimeoutMs,
-	parseSSE,
-} from "./sse.ts";
-import { openCodexSSE } from "./sse-request.ts";
+import { normalizeTimeoutMs, parseSSE } from "./sse.ts";
+import { encodeCodexSSE, openCodexSSE } from "./sse-request.ts";
 import {
 	assertSuccessfulCodexOutput,
 	CodexProtocolError,
 	isCodexApiError,
+	isCombinedAudioLimit,
 	isRetryableCodexStreamError,
 	processCodexResponsesStream,
 	runCodexCompletionObserver,
@@ -68,7 +67,6 @@ import {
 import type { CodexTransportState } from "./transport-state.ts";
 import { type CodexTurnState, withCodexTurnState } from "./turn-state.ts";
 import type {
-	CanonicalHistoryDecision,
 	CodexDiagnosticsLane,
 	CodexDiagnosticsSink,
 	CodexProviderStreamOptions,
@@ -321,7 +319,17 @@ export function createCodexTransportStream<TApi extends Api>(
 				effectiveOptions,
 				responsesLite,
 			);
-			const body = reconstructedBody;
+			const { body: preparedBody, canonicalHistory } =
+				effectiveOptions.canonicalCompaction
+					? { body: reconstructedBody, canonicalHistory: "compaction" as const }
+					: resolveCanonicalSessionRequest(
+							deps.transportState,
+							effectiveOptions.sessionId,
+							websocketUrl,
+							accountId,
+							reconstructedBody,
+						);
+			let body = preparedBody;
 			if (hasRemoteCompactionV2Input(body.input))
 				effectiveOptions.headers = withRemoteCompactionV2Feature(
 					effectiveOptions.headers,
@@ -372,17 +380,9 @@ export function createCodexTransportStream<TApi extends Api>(
 					});
 				}
 			}
+			const preparedModel = body.model;
 			await deps.onPreparedRequest?.(body, model);
-			const canonicalHistory: CanonicalHistoryDecision | undefined =
-				effectiveOptions?.canonicalCompaction
-					? "compaction"
-					: validateCanonicalSessionRequest(
-							deps.transportState,
-							effectiveOptions?.sessionId,
-							websocketUrl,
-							accountId,
-							body,
-						);
+			if (body.model !== preparedModel) body = prepareToolAudio(body, mode);
 			lane = diagnosticsLane(body);
 			const baseSseHeaders =
 				mode === "direct"
@@ -407,7 +407,6 @@ export function createCodexTransportStream<TApi extends Api>(
 				originator,
 				body,
 			);
-			const bodyJson = serializeCodexRequest(body);
 			const pricingModel = deps.usageModel(model, body.model);
 			const observe = async (
 				sent: string,
@@ -449,15 +448,6 @@ export function createCodexTransportStream<TApi extends Api>(
 					}),
 				);
 			};
-			const websocketBody = responsesLite
-				? applyResponsesLiteWebSocketMetadata(body)
-				: body;
-			const compressedBody =
-				allowFallback || effectiveTransport === "sse"
-					? compressRequestBodyZstd(bodyJson)
-					: null;
-			if (compressedBody) baseSseHeaders.set("content-encoding", "zstd");
-			const sseBody = compressedBody ?? bodyJson;
 			// Final-body preparation may prewarm the main lane and discover a sticky
 			// WebSocket incompatibility. Re-read session routing before the real send.
 			const transport = getEffectiveCodexTransport(
@@ -472,10 +462,43 @@ export function createCodexTransportStream<TApi extends Api>(
 			recoveryForCleanup = recovery;
 			let websocketRecoveryRetries = 0;
 
+			const audio =
+				lane === "response" &&
+				!effectiveOptions.canonicalCompaction &&
+				supportsToolAudio(mode, body.model)
+					? AudioRecovery.forRequest(body)
+					: undefined;
+			const retryAudio = async (
+				error: unknown,
+				via: "websocket" | "sse",
+				attempt: number,
+			) => {
+				if (!isCombinedAudioLimit(error) || recovery.expired()) return false;
+				const next = audio?.retry(body);
+				if (!next) return false;
+				await deps.onPreparedRequest?.(next, model);
+				callerSignal?.throwIfAborted();
+				if (next.model !== body.model)
+					throw new CodexProtocolError(
+						"Cannot change model during audio recovery",
+					);
+				body = next;
+				diagnostics?.({
+					type: "retry",
+					lane,
+					transport: via,
+					attempt: attempt + 1,
+					delayMs: 0,
+					failure: codexDiagnosticsFailure(error),
+				});
+				return true;
+			};
+
 			let streamStarted = false;
 			if (transport !== "sse") {
 				validateWebSocketTimeoutOptions(effectiveOptions);
-				for (let attempt = 0; attempt <= streamMaxRetries; attempt++) {
+				for (let attempt = 0; attempt <= streamMaxRetries; ) {
+					const ordinal = attempt + 1 + (audio?.retries ?? 0);
 					// Live tool-call events must never be replayed by transport recovery.
 					if (attempt > 0) output = createInitialAssistantMessage(model);
 					if (recovery.recoveryDeadlineAt !== undefined)
@@ -490,6 +513,9 @@ export function createCodexTransportStream<TApi extends Api>(
 						// A failed speculative handshake is the initial attempt, not a free reconnect.
 						if (attempt === 0 && preconnectFailure)
 							throw preconnectFailure.error;
+						const websocketBody = responsesLite
+							? applyResponsesLiteWebSocketMetadata(body)
+							: body;
 						await processWebSocketStream(
 							deps.transportState,
 							websocketUrl,
@@ -518,7 +544,7 @@ export function createCodexTransportStream<TApi extends Api>(
 							},
 							deps.turnState,
 							diagnostics
-								? { lane, attempt: attempt + 1, record: diagnostics }
+								? { lane, attempt: ordinal, record: diagnostics }
 								: undefined,
 							{
 								reconstructedRequestBody: reconstructedBody,
@@ -526,6 +552,7 @@ export function createCodexTransportStream<TApi extends Api>(
 								decision: canonicalHistory,
 							},
 							(sent, id) => observe(sent, id, "websocket"),
+							audio,
 						);
 						if (callerSignal?.aborted) throw new Error("Request was aborted");
 						finalizeUsage(output);
@@ -541,6 +568,8 @@ export function createCodexTransportStream<TApi extends Api>(
 						return;
 					} catch (error) {
 						if (callerSignal?.aborted) throw error;
+						if (audio && (await retryAudio(error, "websocket", ordinal)))
+							continue;
 						const upgradeRequired = isWebSocketUpgradeRequiredError(error);
 						const messageTooBig = isWebSocketMessageTooBigError(error);
 						const unauthorized = isWebSocketUnauthorizedError(error);
@@ -606,7 +635,9 @@ export function createCodexTransportStream<TApi extends Api>(
 									phase: websocketStarted
 										? "after_message_stream_start"
 										: "before_message_stream_start",
-									requestBytes: new TextEncoder().encode(bodyJson).byteLength,
+									requestBytes: new TextEncoder().encode(
+										serializeCodexRequest(body),
+									).byteLength,
 								},
 							),
 						);
@@ -638,7 +669,7 @@ export function createCodexTransportStream<TApi extends Api>(
 								type: "retry",
 								lane,
 								transport: "websocket",
-								attempt: attempt + 2,
+								attempt: ordinal + 1,
 								...(retryPlan.delayMs !== undefined
 									? { delayMs: retryPlan.delayMs }
 									: {}),
@@ -651,6 +682,7 @@ export function createCodexTransportStream<TApi extends Api>(
 									retryPlan,
 									true,
 								);
+								attempt++;
 								continue;
 							} catch (waitError) {
 								if (callerSignal?.aborted || !recovery.expired())
@@ -719,7 +751,9 @@ export function createCodexTransportStream<TApi extends Api>(
 				effectiveOptions?.timeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS,
 				"timeoutMs",
 			);
-			for (let attempt = 0; attempt <= streamMaxRetries; attempt++) {
+			let sseBody = encodeCodexSSE(body, baseSseHeaders);
+			for (let attempt = 0; attempt <= streamMaxRetries; ) {
+				const ordinal = attempt + 1 + (audio?.retries ?? 0);
 				if (attempt > 0) output = createInitialAssistantMessage(model);
 				if (callerSignal?.aborted) throw new Error("Request was aborted");
 				if (recovery.expired()) throw recovery.deadlineError();
@@ -745,7 +779,7 @@ export function createCodexTransportStream<TApi extends Api>(
 						type: "request",
 						lane,
 						transport: "sse",
-						attempt: attempt + 1,
+						attempt: ordinal,
 						fullInputItems: body.input.length,
 						sentInputItems: body.input.length,
 						model: body.model,
@@ -760,8 +794,8 @@ export function createCodexTransportStream<TApi extends Api>(
 					});
 					const response = await openCodexSSE(
 						model,
-						sseBody,
-						baseSseHeaders,
+						sseBody.data,
+						sseBody.headers,
 						sseOptions,
 						deps.turnState,
 						() => {
@@ -798,13 +832,14 @@ export function createCodexTransportStream<TApi extends Api>(
 							},
 							onOutputItemDone: (item) => responseItems.push(item),
 						},
+						audio,
 					);
 					finalizeUsage(output);
 					if (callerSignal?.aborted) throw new Error("Request was aborted");
 					assertSuccessfulCodexOutput(output);
 					if (recovery.expired()) throw recovery.deadlineError();
 					if (completedId && completedId === output.responseId)
-						await observe(bodyJson, completedId, "sse");
+						await observe(sseBody.json, completedId, "sse");
 					recordUsage(diagnostics, lane, "sse", output);
 					await runCodexCompletionObserver("output item", async () => {
 						for (const item of responseItems)
@@ -829,6 +864,10 @@ export function createCodexTransportStream<TApi extends Api>(
 					return;
 				} catch (error) {
 					if (callerSignal?.aborted) throw error;
+					if (audio && (await retryAudio(error, "sse", ordinal))) {
+						sseBody = encodeCodexSSE(body, baseSseHeaders);
+						continue;
+					}
 					const retryable =
 						!(error instanceof NonRetryableProviderError) &&
 						isRetryableCodexStreamError(error);
@@ -867,7 +906,7 @@ export function createCodexTransportStream<TApi extends Api>(
 									output.content.length > 0
 										? "after_message_stream_start"
 										: "before_message_stream_start",
-								requestBytes: new TextEncoder().encode(bodyJson).byteLength,
+								requestBytes: new TextEncoder().encode(sseBody.json).byteLength,
 							},
 						),
 					);
@@ -887,13 +926,14 @@ export function createCodexTransportStream<TApi extends Api>(
 							type: "retry",
 							lane,
 							transport: "sse",
-							attempt: attempt + 2,
+							attempt: ordinal + 1,
 							...(retryPlan.delayMs !== undefined
 								? { delayMs: retryPlan.delayMs }
 								: {}),
 							failure: codexDiagnosticsFailure(error),
 						});
 						await recovery.waitBeforeRetry(error, attempt + 1, retryPlan);
+						attempt++;
 						continue;
 					}
 					if (adviceBudgetExhausted && retryable) {

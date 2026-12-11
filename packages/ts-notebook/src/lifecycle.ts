@@ -298,7 +298,7 @@ export function formatSkipped(capture: PortableCapture): string {
 /** Enums have both value and type authority; retain them with type declarations for pinned values. */
 export function selectProjectPins(state: PortableState): PortableState {
 	const names = new Set(state.pins);
-	if (!names.size) return { ...state, roots: {}, nodes: {}, bindings: {} };
+	if (!names.size) return emptyState();
 	for (const binding of Object.values(state.bindings))
 		if (binding.kind === "type" || binding.kind === "enum")
 			names.add(binding.name);

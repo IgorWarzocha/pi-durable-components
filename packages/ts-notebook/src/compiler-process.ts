@@ -15,7 +15,7 @@ export interface TsCompilerProcess {
 /** Own the API server so its optimization policy never changes Pi's environment. */
 export async function startTsCompiler(
 	runtime: TsRuntime,
-	options: { cwd: string; tsserverPath?: string },
+	options: { cwd: string },
 ): Promise<TsCompilerProcess> {
 	const directory = join(tmpdir(), `pi-ts-${randomUUID()}`);
 	const pipe =
@@ -31,16 +31,12 @@ export async function startTsCompiler(
 		process.platform === "win32" ? pipe : directory,
 	];
 	// Keep the notebook's optimized compiler policy; an explicit user environment wins.
-	const child = spawn(
-		options.tsserverPath ?? process.execPath,
-		options.tsserverPath ? args : [runtime.launcher, ...args],
-		{
-			cwd: options.cwd,
-			env: { ...process.env, TSRS_FAST: process.env["TSRS_FAST"] ?? "1" },
-			detached: process.platform !== "win32",
-			stdio: ["ignore", "ignore", "inherit"],
-		},
-	);
+	const child = spawn(process.execPath, [runtime.launcher, ...args], {
+		cwd: options.cwd,
+		env: { ...process.env, TSRS_FAST: process.env["TSRS_FAST"] ?? "1" },
+		detached: process.platform !== "win32",
+		stdio: ["ignore", "ignore", "inherit"],
+	});
 	let failure: Error | undefined;
 	child.once("error", (error) => {
 		failure = error;

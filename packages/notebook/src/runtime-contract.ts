@@ -1,3 +1,4 @@
+import type { CellBlock } from "../../execution/src/audio-output.ts";
 import type { JsToolNamespace } from "../../execution/src/tool-namespaces.ts";
 import type { NotebookStorageRetention } from "./storage-retention.ts";
 export interface NotebookSessionContext {
@@ -15,13 +16,7 @@ export interface ToolExecutionContext {
 	cwd: string;
 	sessionContext: NotebookSessionContext;
 	onUpdate?:
-		| ((result: {
-				content: Array<
-					| { type: "text"; text: string }
-					| { type: "image"; data: string; mimeType: string }
-				>;
-				details?: unknown;
-		  }) => void)
+		| ((result: { content: CellBlock[]; details?: unknown }) => void)
 		| undefined;
 	setBlocked?: ((id: string, active: boolean) => void) | undefined;
 	onYield?: (() => Promise<void>) | undefined;
@@ -44,12 +39,12 @@ export interface NotebookToolDefinition {
 		signal: AbortSignal,
 	): Promise<unknown>;
 }
-export interface NotebookExecutionClient {
+export interface NotebookExecutionClient<Tool = NotebookToolDefinition> {
 	execute(
 		source: string,
 		context: ToolExecutionContext,
 		signal?: AbortSignal,
-		tools?: NotebookToolDefinition[],
+		tools?: Tool[],
 	): Promise<RuntimeResponse>;
 	wait(
 		cellId: string,
@@ -64,12 +59,14 @@ export interface NotebookExecutionClient {
 	): Promise<RuntimeResponse>;
 	shutdown(): Promise<void>;
 }
-export interface RuntimeContentItem {
-	type: "input_text" | "input_image";
-	text?: string;
-	image_url?: string;
-	detail?: "auto" | "low" | "high" | "original" | null;
-}
+export type RuntimeContentItem =
+	| { type: "input_text"; text: string }
+	| { type: "input_audio"; audio_url: string }
+	| {
+			type: "input_image";
+			image_url: string;
+			detail?: "auto" | "low" | "high" | "original" | null;
+	  };
 
 export interface NotebookMemoryUsage {
 	heapUsedBytes: number;

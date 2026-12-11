@@ -161,21 +161,8 @@ export class NotebookExecutionRuntime {
 			`await globalThis.__piNotebook.flush(${JSON.stringify(id)});`,
 			"undefined;",
 		].join("\n");
-		const abort = () => {
-			cell.controller.abort();
-			void this.stopAndCloseCell(cell).catch(() => undefined);
-		};
-		signal?.addEventListener("abort", abort, { once: true });
-		void this.settlement
-			.run(cell, wrapped, journaled)
-			.finally(() => signal?.removeEventListener("abort", abort));
-		try {
-			return await this.observe(cell, effectiveYieldTime, signal);
-		} catch (error) {
-			if (signal?.aborted)
-				await this.stopAndCloseCell(cell).catch(() => undefined);
-			throw error;
-		}
+		void this.settlement.run(cell, wrapped, journaled);
+		return this.observe(cell, effectiveYieldTime, signal);
 	}
 
 	async wait(
@@ -194,12 +181,7 @@ export class NotebookExecutionRuntime {
 			});
 		cell.context = this.withCellContext(cell, context);
 		this.delegate.updateCellContext(cellId, cell.context);
-		try {
-			return await this.observe(cell, yieldTimeMs, signal);
-		} catch (error) {
-			if (signal?.aborted) await this.stopAndCloseCell(cell);
-			throw error;
-		}
+		return this.observe(cell, yieldTimeMs, signal);
 	}
 
 	async terminate(
@@ -241,11 +223,15 @@ export class NotebookExecutionRuntime {
 		yieldTimeMs: number,
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
-		signal?.throwIfAborted();
-		return this.finishObservation(
-			cell,
-			await cell.observe(yieldTimeMs, signal),
-		);
+		try {
+			return this.finishObservation(
+				cell,
+				await cell.observe(yieldTimeMs, signal),
+			);
+		} catch (error) {
+			await this.stopAndCloseCell(cell);
+			throw error;
+		}
 	}
 
 	private finishObservation(

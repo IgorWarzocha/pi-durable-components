@@ -12,18 +12,14 @@ import type {
 	CellEngine,
 	CellEngineApi,
 } from "../../execution/src/cell-contract.ts";
-import {
-	type ExecutionToolRegistration,
-	readToolContract,
-} from "../../execution/src/tool-contract.ts";
+import { readToolContract } from "../../execution/src/tool-contract.ts";
 import { toolValue } from "../../execution/src/tool-value.ts";
+import { runNotebookCell } from "../../notebook/src/observe-cell.ts";
 import { TsNotebookClient } from "./client.ts";
 import type {
 	NativeToolDefinition,
 	NotebookControlRequest,
 	NotebookControlResult,
-	RuntimeContentItem,
-	RuntimeResponse,
 	ToolExecutionContext,
 } from "./runtime-contract.ts";
 
@@ -137,18 +133,13 @@ export function createTsNotebookEngine(
 			if (typeof input["code"] !== "string")
 				throw new Error("Notebook exec requires code");
 			const current = await session(api.toolApi, context);
-			let yieldPending = false;
-			current.context.onYield = async () => {
-				yieldPending = true;
-			};
 			const tools: NativeToolDefinition[] = api.registrations.map(
 				(registration) => {
 					const contract = readToolContract(registration);
-					const selected: ExecutionToolRegistration = registration;
 					return {
 						kind: "function" as const,
 						inputSchema: contract.inputSchema,
-						discovery: selected.executionHints?.discovery,
+						discovery: contract.discovery,
 						name: registration.name,
 						hidden: contract.nestedHidden,
 						description: contract.description,
@@ -173,47 +164,7 @@ export function createTsNotebookEngine(
 					};
 				},
 			);
-			const items: RuntimeContentItem[] = [];
-			const budget =
-				typeof input["max_output_tokens"] === "number"
-					? input["max_output_tokens"]
-					: 10000;
-			let response = await current.client.execute(
-				"// @exec: " +
-					JSON.stringify({
-						yield_time_ms: 100,
-						max_output_tokens: budget,
-						isolated: input["isolated"] === true,
-					}) +
-					"\n" +
-					input["code"],
-				current.context,
-				api.signal,
-				tools,
-			);
-			while (true) {
-				items.push(...response.contentItems);
-				const result = notebookResponseResult({
-					...response,
-					contentItems: items,
-				});
-				await api.publish(result, context);
-				if (yieldPending) {
-					yieldPending = false;
-					await api.requestYield(context);
-				}
-				if (response.kind !== "yielded") return result;
-				response = await current.client.wait(
-					response.cellId,
-					100,
-					current.context,
-					api.signal,
-				);
-				if (response.missingCell)
-					throw new Error(
-						"Notebook cell was stopped by lifecycle control. External side effects were not rolled back",
-					);
-			}
+			return runNotebookCell(current, input, tools, api, context);
 		},
 		async close() {
 			if (closed) return;
@@ -224,35 +175,6 @@ export function createTsNotebookEngine(
 			clients.clear();
 			const failed = settled.find((result) => result.status === "rejected");
 			if (failed?.status === "rejected") throw failed.reason;
-		},
-	};
-}
-
-function notebookResponseResult(
-	response: RuntimeResponse,
-): ToolExecutionResult {
-	const content: NonNullable<ToolExecutionResult["output"]> = [];
-	for (const item of response.contentItems) {
-		if (item.type === "input_text" && item.text)
-			content.push({ type: "text", text: item.text });
-		if (item.type === "input_image") {
-			const match = item.image_url?.match(/^data:([^;,]+);base64,(.+)$/s);
-			if (match)
-				content.push({ type: "image", mimeType: match[1]!, data: match[2]! });
-		}
-	}
-	if (response.kind === "result" && response.errorText)
-		content.push({ type: "text", text: response.errorText });
-	return {
-		output: content,
-		...(response.kind === "result" && response.errorText
-			? { isError: true }
-			: {}),
-		details: {
-			runtimeCellId: response.cellId,
-			...(response.notebookMemory
-				? { memory: { ...response.notebookMemory } }
-				: {}),
 		},
 	};
 }

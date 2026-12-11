@@ -57,6 +57,7 @@ declare const ALL_TOOLS: ReadonlyArray<{name:keyof typeof tools;description:stri
 declare function text(value: unknown): void;
 declare function content(value: unknown): void;
 declare function image(value: unknown, detail?: "auto" | "low" | "high" | "original" | null): void;
+declare function audio(value: unknown): void;
 declare function generatedImage(value: unknown): void;
 declare function notify(value: unknown): void;
 declare function yield_control(): void;

@@ -80,7 +80,6 @@ export function prepareNestedInput(
 	)
 		return input;
 	const text = input.trim();
-	if (contract.discovery === "help" && text === "help") return {};
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);

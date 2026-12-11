@@ -1,32 +1,26 @@
-interface NotebookSessionContext {
-	cwd: string;
-	sessionId: string;
-}
+import type {
+	NotebookExecutionClient as SharedNotebookClient,
+	ToolExecutionContext,
+} from "../../notebook/src/runtime-contract.ts";
+
+export type {
+	RuntimeContentItem,
+	RuntimeResponse,
+	ToolExecutionContext,
+} from "../../notebook/src/runtime-contract.ts";
+
+export type NotebookExecutionClient =
+	SharedNotebookClient<NativeToolDefinition>;
 export interface NotebookRuntimeOptions {
 	maxHeapMiB: number;
 	agentDir: string;
 	profile?: string | undefined;
 }
-export interface ToolExecutionContext {
-	cwd: string;
-	sessionContext: NotebookSessionContext;
-	onUpdate?:
-		| ((result: {
-				content: Array<
-					| { type: "text"; text: string }
-					| { type: "image"; data: string; mimeType: string }
-				>;
-				details?: unknown;
-		  }) => void)
-		| undefined;
-	setBlocked?: ((id: string, active: boolean) => void) | undefined;
-	onYield?: (() => Promise<void>) | undefined;
-}
 export interface NativeToolDefinition {
 	hidden?: boolean;
 	kind: "function";
 	inputSchema: unknown;
-	discovery?: "help" | undefined;
+	discovery?: "empty" | undefined;
 	inputOptional?: boolean | undefined;
 	name: string;
 	description: string;
@@ -38,40 +32,6 @@ export interface NativeToolDefinition {
 		context: ToolExecutionContext,
 		signal: AbortSignal,
 	): Promise<unknown>;
-}
-export interface NotebookExecutionClient {
-	execute(
-		source: string,
-		context: ToolExecutionContext,
-		signal?: AbortSignal,
-		tools?: NativeToolDefinition[],
-	): Promise<RuntimeResponse>;
-	wait(
-		cellId: string,
-		yieldTimeMs: number,
-		context: ToolExecutionContext,
-		signal?: AbortSignal,
-	): Promise<RuntimeResponse>;
-	terminate(
-		cellId: string,
-		context: ToolExecutionContext,
-		signal?: AbortSignal,
-	): Promise<RuntimeResponse>;
-	shutdown(): Promise<void>;
-}
-export interface RuntimeContentItem {
-	type: "input_text" | "input_image";
-	text?: string;
-	image_url?: string;
-	detail?: "auto" | "low" | "high" | "original" | null;
-}
-
-interface NotebookMemoryUsage {
-	heapUsedBytes: number;
-	heapTotalBytes: number;
-	rssBytes: number;
-	externalBytes: number;
-	heapLimitBytes: number;
 }
 
 type NotebookHook = "startup" | "tool_result";
@@ -100,18 +60,3 @@ export interface NotebookControlResult {
 	message: string;
 	details: Record<string, unknown>;
 }
-
-export type RuntimeResponse = (
-	| { kind: "yielded"; cellId: string; contentItems: RuntimeContentItem[] }
-	| { kind: "terminated"; cellId: string; contentItems: RuntimeContentItem[] }
-	| {
-			kind: "result";
-			cellId: string;
-			contentItems: RuntimeContentItem[];
-			errorText?: string | undefined;
-	  }
-) & {
-	maxOutputTokens?: number | undefined;
-	missingCell?: true | undefined;
-	notebookMemory?: NotebookMemoryUsage | undefined;
-};

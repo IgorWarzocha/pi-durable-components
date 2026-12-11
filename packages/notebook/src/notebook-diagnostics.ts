@@ -14,6 +14,7 @@ import type { NotebookRuntimeHealthState } from "./runtime-health.ts";
 const DIAGNOSTIC_TIMEOUT_MS = 30_000;
 const HOST_BINDINGS = new Set([
 	"ALL_TOOLS",
+	"audio",
 	"content",
 	"exit",
 	"generatedImage",
