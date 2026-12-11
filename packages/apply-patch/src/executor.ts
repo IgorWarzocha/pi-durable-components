@@ -119,6 +119,7 @@ async function applyActions(
 			error instanceof Error ? error.message : String(error),
 			summarize(env, changes, files.exact),
 			current,
+			{ cause: error },
 		);
 	}
 }
@@ -130,9 +131,10 @@ export async function executePatch(
 	context: Context,
 ): Promise<PatchOutcome> {
 	checkAbort(context);
-	// Preserve the pinned executor's empty-stdin failure at its native output boundary.
 	if (input === "")
-		throw new Error("apply_patch returned invalid structured JSON output");
+		throw new Error(
+			"apply_patch failed: Usage: apply_patch 'PATCH'\n       echo 'PATCH' | apply_patch",
+		);
 	const seen = new Set<string>();
 	for (const source of sourcePathsForDuplicateGuard(input) ?? []) {
 		const path = getOrThrow(await env.absolutePath(source, context));
@@ -151,6 +153,7 @@ export async function executePatch(
 			error instanceof Error ? error.message : String(error),
 			summarize(env, [], true),
 			undefined,
+			{ cause: error },
 		);
 	}
 	const actions = await resolveActions(env, patch.actions, context);

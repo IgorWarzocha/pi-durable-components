@@ -1,10 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai";
-import {
-	defineTool,
-	type ModelRef,
-	type ToolRegistration,
-} from "@earendil-works/pi-durable";
+import { defineTool, type ModelRef } from "@earendil-works/pi-durable";
 import {
 	type FileInfo,
 	type FileSystem,
@@ -40,11 +36,9 @@ const schema = Type.Object({
 });
 
 /** Durable registration. Ordinary registry discovery also exposes this tool to Code and Notebook. */
-export function createViewImageTool(
-	options: ViewImageOptions,
-): ToolRegistration<typeof schema, ViewImageDetails> {
+export function createViewImageTool(options: ViewImageOptions) {
 	const loadImage = createImageCodec();
-	return defineTool<typeof schema, ViewImageDetails>({
+	const tool = defineTool<typeof schema, ViewImageDetails>({
 		name: "view_image",
 		description: "View image",
 		parameters: schema,
@@ -101,6 +95,22 @@ export function createViewImageTool(
 			};
 		},
 	});
+	return {
+		...tool,
+		executionHints: {
+			deferLoading: false,
+			usage:
+				'await tools.view_image({ path, detail: "original" }) // Pass image results to image()',
+			available(ref: ModelRef | undefined) {
+				if (!ref) return true;
+				const model = options.models.getModel(ref.provider, ref.modelId);
+				return (
+					!!model &&
+					(model.input.includes("image") || !!options.describeForTextModels)
+				);
+			},
+		},
+	};
 }
 
 function prepareArguments(args: unknown): {

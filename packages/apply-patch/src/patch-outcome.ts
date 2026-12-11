@@ -39,8 +39,9 @@ export class ExecutePatchError extends Error {
 		message: string,
 		outcome: PatchOutcome,
 		action: Action | undefined,
+		options?: ErrorOptions,
 	) {
-		super(message);
+		super(message, options);
 		this.name = "ExecutePatchError";
 		this.outcome = outcome;
 		this.action = action;
@@ -55,7 +56,7 @@ export class ExecutePatchError extends Error {
 function unique(values: string[], value: string): void {
 	if (!values.includes(value)) values.push(value);
 }
-function displayPath(env: ExecutionEnv, path: string): string {
+export function displayPath(env: ExecutionEnv, path: string): string {
 	const separator = /^[A-Za-z]:[\\/]|^\\\\/.test(env.cwd) ? "\\" : "/";
 	const prefix = env.cwd.replace(/[/\\]$/, "") + separator;
 	return pathIdentity(path).startsWith(pathIdentity(prefix))

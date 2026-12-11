@@ -1,6 +1,7 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import { executePatch } from "./executor.ts";
+import { describeFailure } from "./failure-diagnostics.ts";
 import {
 	ExecutePatchError,
 	type ExecutePatchResult,
@@ -16,7 +17,7 @@ export type {
 export { ExecutePatchError } from "./patch-outcome.ts";
 
 const patchSyntax =
-	"*** Begin Patch / *** End Patch; actions: *** Add File: path | *** Update File: path | *** Delete File: path. *** Move to: path must immediately follow its Update File header and needs a nonempty @@ hunk (one unchanged context line for pure moves). Update hunks follow file order; copy exact context and indentation. @@ text is context, not a line range; reread a file before patching if it changed since your last read";
+	"*** Begin Patch / *** End Patch. Actions: *** Add File: path (+ on every line) | *** Update File: path | *** Delete File: path. *** Move to: path immediately follows its Update File header; include a nonempty @@ hunk (one unchanged context line for a pure move). Hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Copy exact context and indentation. @@ text is context, not a line range";
 
 const parameters = Type.Object({
 	input: Type.String({
@@ -33,6 +34,7 @@ export type ApplyPatchToolDetails = {
 };
 
 function prepareArguments(args: unknown): { input: string } {
+	if (typeof args === "string") return { input: args };
 	if (args && typeof args === "object") {
 		if ("input" in args && typeof args.input === "string")
 			return { input: args.input };
@@ -42,60 +44,6 @@ function prepareArguments(args: unknown): { input: string } {
 			return { input: args.patch };
 	}
 	throw new Error("apply_patch requires a string 'input' parameter");
-}
-function counts(result: ExecutePatchResult): string {
-	return `changed ${result.changedFiles.length} file${result.changedFiles.length === 1 ? "" : "s"}, created ${result.createdFiles.length}, deleted ${result.deletedFiles.length}, moved ${result.movedFiles.length}`;
-}
-function failedTargets(error: ExecutePatchError): string[] {
-	const action = error.action;
-	return action === undefined
-		? []
-		: [
-				action.type === "update" && action.movePath !== undefined
-					? `${action.path} -> ${action.movePath}`
-					: action.path,
-			];
-}
-function failureMessage(error: ExecutePatchError, partial: boolean): string {
-	const targets = failedTargets(error);
-	const prefix = partial
-		? `apply_patch partially failed after ${counts(error.result)}`
-		: "apply_patch failed";
-	const preview = error.message.startsWith("Failed to find expected lines")
-		? error.message
-				.split("\n")
-				.slice(1)
-				.find((line) => line.trim() !== "")
-				?.trim()
-		: undefined;
-	const cause =
-		preview === undefined
-			? error.message
-			: `expected context not found\nExpected near: ${preview}`;
-	let message = `${prefix}${targets.length ? ` while patching ${targets.join(", ")}` : ""}: ${cause}`;
-	const action = error.action;
-	const paths =
-		action === undefined
-			? []
-			: [
-					...new Set([
-						action.path,
-						...(action.type === "update" && action.movePath !== undefined
-							? [action.movePath]
-							: []),
-					]),
-				];
-	if (partial) {
-		if (paths.length)
-			message += `\nFailed file${paths.length === 1 ? "" : "s"}: ${paths.join(", ")}\nRecovery: MUST read ${paths.join(", ")} before retrying`;
-		if (error.result.changedFiles.some((path) => !paths.includes(path))) {
-			message +=
-				"\nEarlier file actions in this patch were already applied\nRecovery: MUST NOT reread other files from this patch unless a specific dependency requires it";
-		}
-	} else if (preview !== undefined) {
-		message += `\nRecovery: MUST read ${targets.join(", ") || "the failed file"} and retry only the failed edit against current contents`;
-	}
-	return message;
 }
 
 /** A normal Durable registration, automatically discoverable by Code and Notebook. */
@@ -118,12 +66,13 @@ export function createApplyPatchTool() {
 				throw new Error("apply_patch requires an execution environment");
 			try {
 				const outcome = await executePatch(api.env, args.input, context);
-				const result = outcome.result;
 				return {
 					output: [
 						{
 							type: "text",
-							text: `Applied patch successfully\nChanged files: ${result.changedFiles.length}\nCreated files: ${result.createdFiles.length}\nDeleted files: ${result.deletedFiles.length}\nMoved files: ${result.movedFiles.length}\nFuzz: ${result.fuzz}`,
+							text: outcome.exact
+								? "OK"
+								: "Applied patch. Change details may be incomplete. Inspect the affected paths",
 						},
 					],
 					details: { status: "success", ...outcome, failedTargets: [] },
@@ -134,18 +83,22 @@ export function createApplyPatchTool() {
 				};
 			} catch (error) {
 				if (!(error instanceof ExecutePatchError)) throw error;
-				const partial = error.hasPartialSuccess();
-				const message = failureMessage(error, partial);
+				const { message, failedTargets } = describeFailure(
+					api.env,
+					error,
+					args.input,
+				);
 				for (const warning of error.outcome.serializationWarnings ?? [])
 					api.diagnostic({ severity: "warn", message: warning });
-				if (!partial) throw new Error(message, { cause: error });
+				if (!error.hasPartialSuccess())
+					throw new Error(message, { cause: error });
 				return {
 					output: [{ type: "text", text: message }],
 					isError: true,
 					details: {
 						status: "partial_failure",
 						...error.outcome,
-						failedTargets: failedTargets(error),
+						failedTargets,
 					},
 				};
 			}
@@ -155,7 +108,17 @@ export function createApplyPatchTool() {
 		...tool,
 		executionHints: {
 			deferLoading: false,
-			usage: `await tools.apply_patch({ input: patch }) // ${patchSyntax}\nUse apply_patch for text edits, creates, deletes and moves. Patch each file in one call; split oversized patches sequentially and batch independent files with Promise.allSettled. Reserve shell/Python for formatting and bulk rewrites.`,
+			inputSchema: {
+				anyOf: [
+					{ type: "string" },
+					{
+						type: "object",
+						required: ["input"],
+						properties: { input: { type: "string" } },
+					},
+				],
+			},
+			usage: `await tools.apply_patch(patch) // ${patchSyntax}. Reread changed files before patching.\nOne patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Use for targeted edits. Reserve shell/Python for formatting and bulk rewrites. Finish related patches before formatting; changed context can make patches fail`,
 		},
 	};
 }

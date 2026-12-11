@@ -1,5 +1,7 @@
 // TypeScript translation of OpenAI Codex's parser.rs and streaming_parser.rs.
 // Source revisions and license notices are recorded in ../LICENSE.
+import { PatchDiagnostic } from "./failure-diagnostics.ts";
+
 export type Chunk = {
 	context: string | undefined;
 	oldLines: string[];
@@ -38,8 +40,10 @@ export function trimRust(text: string, endOnly = false): string {
 function invalidPatch(message: string): never {
 	throw new Error(`invalid patch: ${message}`);
 }
-function invalidHunk(line: number, message: string): never {
-	throw new Error(`invalid hunk at line ${line}, ${message}`);
+function invalidHunk(line: number, message: string, hint?: string): never {
+	const raw = `invalid hunk at line ${line}, ${message}`;
+	if (hint) throw new PatchDiagnostic(raw, raw + "\nHint: " + hint);
+	throw new Error(raw);
 }
 function unexpected(line: number, text: string): never {
 	return invalidHunk(
@@ -161,6 +165,9 @@ export function parsePatch(input: string): ParsedPatch {
 			invalidHunk(
 				line,
 				`'${trimmed}' is not a valid hunk header. Valid hunk headers: '*** Add File: {path}', '*** Delete File: {path}', '*** Update File: {path}'`,
+				action?.type === "add"
+					? "every content line in *** Add File must start with '+'."
+					: undefined,
 			);
 		}
 		let chunk = action.chunks.at(-1);

@@ -205,7 +205,7 @@ test("differential outcomes, deltas, parser errors, and bytes match the pinned n
 						fixture.input,
 						BACKGROUND_CONTEXT,
 					),
-					/invalid structured JSON output/,
+					{ message: "apply_patch failed: " + native.stderr.trim() },
 				);
 				continue;
 			}

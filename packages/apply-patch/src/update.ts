@@ -1,4 +1,5 @@
 // Derived from Codex file_update.rs, text_file.rs, and seek_sequence.rs. See ../LICENSE.
+import { contextMismatch, type PatchSource } from "./failure-diagnostics.ts";
 import { type Chunk, trimRust } from "./parser.ts";
 
 function normalize(text: string): string {
@@ -41,17 +42,16 @@ function seekSequence(
 
 type Replacement = { start: number; oldLength: number; newLines: string[] };
 function computeReplacements(
-	lines: string[],
-	path: string,
+	source: PatchSource,
 	chunks: Chunk[],
 ): Replacement[] {
+	const { lines } = source;
 	const replacements: Replacement[] = [];
 	let lineIndex = 0;
 	for (const chunk of chunks) {
 		if (chunk.context !== undefined) {
 			const index = seekSequence(lines, [chunk.context], lineIndex, false);
-			if (index === undefined)
-				throw new Error(`Failed to find context '${chunk.context}' in ${path}`);
+			if (index === undefined) throw contextMismatch(source, chunk.context);
 			lineIndex = index + 1;
 		}
 		if (chunk.oldLines.length === 0) {
@@ -70,10 +70,7 @@ function computeReplacements(
 			if (newLines.at(-1) === "") newLines = newLines.slice(0, -1);
 			found = seekSequence(lines, pattern, lineIndex, chunk.eof);
 		}
-		if (found === undefined)
-			throw new Error(
-				`Failed to find expected lines in ${path}:\n${chunk.oldLines.join("\n")}`,
-			);
+		if (found === undefined) throw contextMismatch(source, chunk.oldLines);
 		let oldStart = 0;
 		let newStart = 0;
 		for (const context of chunk.contextLines) {
@@ -118,8 +115,7 @@ export function updateContents(
 		lines.push({ text: contents.slice(cursor), ending: undefined });
 	preferredEnding ??= "\n";
 	const replacements = computeReplacements(
-		lines.map((line) => line.text),
-		path,
+		{ path, contents, lines: lines.map((line) => line.text) },
 		chunks,
 	);
 	const output: typeof lines = [];
